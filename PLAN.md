@@ -1,0 +1,266 @@
+# CRAB: Completely Reversible Audio Bitstream
+
+Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
+
+**Status:** plan under review, no code written yet.
+
+Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. The choices that most need your input are under [Open questions](#open-questions).
+
+## Goals
+
+| Goal | How we know it is met |
+| --- | --- |
+| Lossless | Decoded audio is bit-identical to the input for every supported format, checked by tests, fuzzing and a hash stored in each file |
+| Reversible WAV files | WAV → CRAB → WAV gives back the original file byte for byte, including its header and extra chunks |
+| Smaller than FLAC | On the test corpus, the default preset is smaller than `flac -8 -e -p` in total and on at least 95% of the files. Target: 3% smaller in total, 5% with the `max` preset |
+| Fast through parallelism | Encoding and decoding both use all cores, with at least 70% of ideal scaling across the physical cores on files of a few minutes or longer |
+| Tags like FLAC | Tags and pictures from a FLAC file survive FLAC → CRAB → FLAC unchanged |
+| `.crab` files | One file extension, a documented format, and a version number in the file |
+
+The percentages are targets, not measurements. Milestone 2 tests them before the format is fixed.
+
+### Not in the first version
+
+- Lossy or hybrid modes
+- DSD audio
+- Player plugins, and support in ffmpeg or other tools
+- GPU encoding
+- Hardware or embedded decoders
+
+## The main trade-off
+
+FLAC computes fixed prediction coefficients per block and stores them. That makes decoding extremely cheap, but limits compression. Codecs that compress better, such as Monkey's Audio and OptimFROG, use predictors that keep adapting to each sample. The decoder must then repeat the same work as the encoder.
+
+CRAB takes the second route and uses parallelism to win back speed. The consequences are:
+
+- **Decoding costs about as much as encoding.** Per core, CRAB will decode more slowly than FLAC. Using all cores makes up for some or all of that in elapsed time, but not in energy use.
+- **Frames must be independent** to run in parallel, so the predictors restart in every frame. Longer frames compress better; shorter frames give better parallelism and faster seeking.
+- **Very short files gain little** from extra cores, because they contain only a few frames.
+
+## Codec design
+
+```text
+PCM → split into frames → per frame, in parallel:
+      analyse → decorrelate channels → predict → entropy-code residual → checksum
+    → write in order
+```
+
+### Frames *(proposed)*
+
+- Each frame decodes without any other frame.
+- Starting point: about 4 seconds per frame. Milestone 2 tests 1 to 10 seconds.
+- Frame types: silence/constant, compressed, and raw PCM. The raw fallback means incompressible audio grows only by the size of the headers.
+- Detect unused low bits, for example 16-bit audio stored as 24-bit.
+
+### Prediction *(proposed)*
+
+1. **Stereo:** predict one channel from the other, including its current sample. Try both channel orders and keep the smaller.
+2. **Cascade of adaptive filters:** a long filter captures slow structure and shorter ones refine the result, for example 256 → 32 → 16 taps. The `max` preset adds longer filters.
+3. **Final mix:** combine the stage outputs with weights that also adapt.
+4. **Warm start:** optionally store a small set of starting coefficients per frame, to reduce the cost of restarting. Keep this only if it helps.
+
+**All arithmetic that affects decoding uses integers.** Floating-point results can differ between CPUs and compilers, which would break losslessness. The specification must define word sizes, rounding, shifts and overflow behaviour exactly.
+
+### Entropy coding *(proposed)*
+
+An adaptive range coder that models the residual from recent magnitudes, instead of FLAC's Rice codes with a fixed parameter per partition. Milestone 2 also tests adaptive Rice coding, as a simpler and faster baseline.
+
+### Presets *(proposed)*
+
+| Preset | Purpose |
+| --- | --- |
+| `fast` | Short filters, for quick encoding and decoding |
+| `normal` | Default; must meet the FLAC size goal |
+| `max` | Longest filters, smallest files, slowest in both directions |
+
+The filter settings are stored in the file, so the decoder does not need to know about presets.
+
+## Parallelism and speed
+
+- **Between frames:** a reader hands frames to a pool of workers, and a writer puts the results back in order. Queues are bounded, so memory use depends on the thread count and not on the file length.
+- **Dynamic scheduling:** workers take the next frame when they are free. This matters on CPUs with mixed fast and slow cores, such as the i7-12700H in the development machine.
+- **Decoding:** the frame index lets workers start anywhere in the file. For piped input, a reader finds the frames in sequence and still passes them to the workers.
+- **Many files:** all files share one pool, so short files keep every core busy too.
+- **Within a frame:** SIMD for the filter loops, with AVX2 and NEON chosen at runtime. A plain Rust version is the reference, and every SIMD version must match it bit for bit.
+- **Control:** `--threads N`, defaulting to all available threads. Output is byte-identical for any thread count.
+
+## File format
+
+All integers are little-endian. The layout is provisional until milestone 5.
+
+| Part | Contents |
+| --- | --- |
+| Header | Magic bytes `CRAB`, format version, sample rate, bit depth, channel count and layout, frame length, filter settings |
+| Metadata blocks | Tags, pictures, cue sheet, original-file data, padding. Unknown block types are skipped |
+| Audio frames | Sync marker, frame number, sample count, payload length, header and payload checksums, payload |
+| Footer | Total sample count, BLAKE3 hash of all audio, frame index, and the footer's own length and checksum |
+
+- **The index is at the end**, so the encoder can write to a pipe without knowing the length in advance. If the footer is missing or damaged, the decoder rebuilds the index by walking the frames.
+- **Damage stays local:** a corrupt frame is reported, and the rest of the file remains decodable.
+- **Supported audio:** integer PCM from 8 to 24 bits, 1 to 8 channels, any sample rate up to 768 kHz. 32-bit integer and 32-bit float come after version 1, with room reserved in the format. Until then, `encode` refuses them with a clear error.
+
+### Restoring the original WAV file
+
+- Store everything in the WAV file outside the audio samples: the header, extra chunks, padding bytes and any trailing data. Compress it when that makes it smaller.
+- Store a BLAKE3 hash of the original file, so that `decode` and `test` can confirm the restored file is identical.
+- `encode --discard-wav-data` leaves this data out. Decoding then writes a standard WAV header, and only the audio is guaranteed to be identical.
+- Editing CRAB tags does not change the stored WAV data, so the original file can still be restored. Tags inside the WAV file are also copied to CRAB tags where possible.
+- If a WAV file is malformed or uses an unsupported audio format, `encode` refuses it with a clear error instead of storing something it cannot restore.
+
+## Tags
+
+- Use the FLAC/Vorbis comment model: UTF-8 `NAME=value` pairs, case-insensitive names, repeated names allowed, order preserved.
+- Support the usual fields, such as `TITLE`, `ARTIST`, `ALBUM`, `TRACKNUMBER`, `DATE` and `REPLAYGAIN_*`, along with any custom name.
+- Store pictures with the same fields as FLAC: type, MIME type, description, dimensions and data.
+- Store tags at the front with padding, so most edits do not rewrite the audio.
+- Copy tags, pictures and cue sheets when converting from and to FLAC.
+
+## Command line *(proposed)*
+
+```text
+crab encode input.wav [-o output.crab] [--preset fast|normal|max] [--threads N]
+crab decode input.crab [-o output.wav]
+crab test   input.crab
+crab info   input.crab [--md5]
+crab tag    input.crab --set ARTIST=Name --remove COMMENT --import-picture cover.jpg
+```
+
+- Input: WAV, FLAC and raw PCM. Output: WAV, FLAC and raw PCM. AIFF can follow later.
+- `encode` accepts several files at once.
+- `info --md5` decodes the audio and calculates its MD5, for comparison with the hash stored in a FLAC file.
+- Until version 1.0, `encode` decodes its own output and compares it with the input by default. This costs time, but a new codec should prove itself first.
+- Never overwrite an existing file without `--force`. Write to a temporary file and rename it when finished.
+
+## Project layout *(proposed)*
+
+```text
+crab-codec/
+├── PLAN.md
+├── SPEC.md              format specification
+├── crates/
+│   ├── crab-codec/      library: codec, container, tags, streaming API
+│   └── crab-cli/        the `crab` command
+├── benches/             speed benchmarks
+├── fuzz/                fuzz targets
+└── corpus/              test audio, ignored by git
+```
+
+- Keep dependencies few: candidates are `rayon` or standard threads, `blake3`, a CRC crate and `clap`. Check each crate's licence and maintenance before adding it.
+- `unsafe` is allowed only in the SIMD module.
+
+## Milestones
+
+Each milestone ends with its "Done when" condition met.
+
+### 0. Project setup
+
+- [ ] Create the git repository and Cargo workspace
+- [x] Choose a licence: `MIT OR Apache-2.0`
+- [ ] Add `LICENSE-MIT`, `LICENSE-APACHE`, the `Cargo.toml` licence field and a contribution note in the README
+- [ ] Set up CI: formatting, Clippy, tests on x86-64 and ARM64
+- [ ] Check that the names are free on crates.io
+
+**Done when** CI passes on an empty workspace.
+
+### 1. Measurement tools
+
+- [ ] Assemble the corpus: varied genres, quiet and loud masters, mono, speech, 16- and 24-bit, high sample rates
+- [ ] Split it into a tuning set and a held-out set, so that we do not tune to the test
+- [ ] Generate edge cases: silence, full-scale noise, impulses, single samples, extreme values
+- [ ] Write the benchmark script: size and speed against FLAC, with tool versions recorded
+- [ ] Record the FLAC baseline
+
+**Done when** one command produces a repeatable comparison table.
+
+### 2. Compression prototype
+
+- [ ] Single-threaded integer predictor and entropy coder, with a working decoder
+- [ ] Compare frame lengths, filter lengths, stereo methods, warm start and entropy coders
+- [ ] Measure decoding speed per core for each option
+- [ ] Record the results and the chosen design in this file
+
+**Done when** the prototype round-trips the corpus and beats `flac -8 -e -p` on the held-out set. **If it misses the 3% target, we stop and reconsider the design before building further.**
+
+### 3. Core library
+
+- [ ] Frame encoder and decoder based on the chosen design
+- [ ] Container reading and writing, including footer recovery
+- [ ] Frame checksums and BLAKE3 hash of all audio
+- [ ] Streaming API and seeking to an exact sample
+- [ ] Property tests over sample values, lengths, bit depths and channel counts
+
+**Done when** all supported formats round-trip through `.crab` files.
+
+### 4. Parallelism and SIMD
+
+- [ ] Parallel encoder and decoder with bounded memory
+- [ ] AVX2 and NEON filter loops, tested against the plain version
+- [ ] Test that output is identical for different thread counts
+- [ ] Measure scaling from one thread to all threads, and fix bottlenecks
+
+**Done when** the scaling goal is met in both directions.
+
+### 5. Format specification
+
+- [ ] Write `SPEC.md` in enough detail for an independent decoder
+- [ ] Define behaviour for every invalid or unknown value
+- [ ] Commit small reference files with expected hashes
+- [ ] Freeze format version 1
+
+**Done when** the reference files decode correctly and you have approved the specification.
+
+### 6. Tags and conversion
+
+- [ ] Tags, pictures, cue sheets and padding
+- [ ] Tag editing in place, with a safe rewrite when the padding runs out
+- [ ] WAV and FLAC input and output
+- [ ] Byte-for-byte WAV restoration, tested with unusual headers, odd-sized chunks, trailing data and RF64 files over 4 GB
+- [ ] `--discard-wav-data` option
+
+**Done when** FLAC → CRAB → FLAC keeps the audio, tags and pictures unchanged, and WAV → CRAB → WAV gives identical files.
+
+### 7. Command-line tool
+
+- [ ] `encode`, `decode`, `test`, `info` (including `--md5`) and `tag`
+- [ ] Multiple files, pipes, progress display and useful exit codes
+- [ ] End-to-end tests
+
+**Done when** every command works on the corpus.
+
+### 8. Hardening and release
+
+- [ ] Fuzz the decoder and metadata parser: no panics, hangs or unbounded memory use
+- [ ] Limit allocations based on untrusted sizes in the file
+- [ ] Final benchmarks, published with settings and versions
+- [ ] README, API documentation and version 1.0
+
+**Done when** fuzzing runs clean and all goals above are met or revised.
+
+## Risks
+
+| Risk | Response |
+| --- | --- |
+| Compression gain is smaller than hoped | Milestone 2 tests this first, before most of the work |
+| Decoding is too slow on weak devices | Measure per-core speed early; `fast` limits the cost |
+| Restarting predictors in each frame costs too much | Tune the frame length and try the warm start |
+| Encoder and decoder disagree on some CPU | Integer arithmetic only, reference files, tests on two architectures |
+| Heavily limited, noisy masters barely shrink | Report results per file, not only as an average |
+
+## Open questions
+
+1. **Test corpus:** which music can we use? It has to be placed in `corpus/`, or you can point me to a folder I may read.
+
+## Decision log
+
+| Date | Decision |
+| --- | --- |
+| 2026-12-27 | Name: CRAB, "CRAB: Completely Reversible Audio Bitstream". Project: `crab-codec`. Extension: `.crab` |
+| 2026-12-27 | Slower per-core decoding than FLAC is acceptable in exchange for smaller files, so CRAB uses adaptive prediction |
+| 2026-12-27 | "Completely reversible" means that WAV files are restored byte for byte by default, with an option to leave the non-audio data out |
+| 2026-12-27 | 32-bit audio comes after version 1, with room reserved in the format |
+| 2026-12-27 | Hashes use BLAKE3, because it can run in parallel. MD5 is calculated only on request |
+| 2026-12-27 | Licence: `MIT OR Apache-2.0`, so that players and tools can adopt CRAB easily |
+
+## Results
+
+No measurements yet. Benchmark results go here from milestone 1 onward.
