@@ -1,47 +1,42 @@
-use crab_codec::{Filter, Settings, decode_frame, encode_frame};
-use crab_test_signals::{Signal, all};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::thread;
+mod common;
 
-fn split(signal: &Signal) -> Vec<Vec<i32>> {
-    (0..signal.channels)
-        .map(|channel| {
-            let samples = signal.samples.iter().skip(channel);
-            samples.step_by(signal.channels).copied().collect()
-        })
-        .collect()
+use common::{Decoded, Random, decode, encode, for_each};
+use crab_codec::{
+    AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, MetadataBlock, Settings,
+};
+use crab_test_signals::{Signal, all};
+use std::io::Cursor;
+
+fn format(signal: &Signal) -> AudioFormat {
+    AudioFormat::new(signal.sample_rate, signal.channels as u8, signal.bits as u8)
 }
 
-fn for_each(signals: &[Signal], test: impl Fn(&Signal) + Sync) {
-    let next = AtomicUsize::new(0);
-    let workers = thread::available_parallelism().map_or(1, |count| count.get().min(8));
-    thread::scope(|scope| {
-        for _ in 0..workers {
-            scope.spawn(|| {
-                while let Some(signal) = signals.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    test(signal);
-                }
-            });
-        }
-    });
+fn options(settings: Settings) -> EncoderOptions {
+    let mut options = EncoderOptions::default();
+    options.settings = settings;
+    options
 }
 
 fn check(signal: &Signal, settings: &Settings) -> usize {
-    let channels = split(signal);
-    let slices: Vec<_> = channels.iter().map(Vec::as_slice).collect();
-    let frame = encode_frame(&slices, signal.bits, settings);
-    let decoded = decode_frame(&frame, signal.channels, signal.frames(), signal.bits);
-    assert!(decoded.as_ref() == Ok(&channels), "{}", signal.name);
-    frame.len()
+    let file = encode(format(signal), options(settings.clone()), &signal.samples);
+    assert!(decode(&file) == signal.samples, "{}", signal.name);
+    file.len()
 }
 
 #[test]
 fn every_edge_case_survives() {
+    const FILE_OVERHEAD: usize = 24 + 13 + 60;
     for_each(&all(), |signal| {
         let raw = signal.samples.len() * signal.bits.div_ceil(8) as usize;
         for settings in [Settings::fast(), Settings::normal(), Settings::max()] {
             let size = check(signal, &settings);
-            assert!(size <= raw + 1 + 3 * signal.channels, "{}", signal.name);
+            let frames = signal.frames().div_ceil(1 << 14);
+            let per_frame = 28 + 1 + 3 * signal.channels;
+            assert!(
+                size <= FILE_OVERHEAD + raw + frames * per_frame,
+                "{}",
+                signal.name
+            );
         }
     });
 }
@@ -68,45 +63,131 @@ fn unusual_settings_survive() {
 }
 
 #[test]
-fn damaged_frames_never_panic() {
-    let signal = all()
-        .into_iter()
-        .find(|signal| signal.name == "stereo-independent-16bit")
-        .unwrap();
-    let dense = |sample: i32| sample >> 3;
-    let sparse = |sample: i32| (sample >> 9) * 3;
-    damage(&signal, dense);
-    damage(&signal, sparse);
-}
+fn random_audio_survives() {
+    let seeds: Vec<u64> = (0..1_500).collect();
+    for_each(&seeds, |&seed| {
+        let mut random = Random::new(seed);
+        let bits = 8 + random.below(17) as u8;
+        let channels = 1 + random.below(8) as u8;
+        let rate = random.pick(&[1, 8_000, 44_100, 48_000, 192_000, 768_000]);
+        let frames = random.pick(&[0, 1, 2, 17, 100, 5_000, 20_000]);
+        let frames = frames + random.below(3);
+        let samples = random.audio(bits.into(), channels.into(), frames);
 
-fn damage(signal: &Signal, change: impl Fn(i32) -> i32) {
-    let channels: Vec<Vec<_>> = split(signal)
-        .into_iter()
-        .map(|channel| channel.iter().take(500).map(|&s| change(s)).collect())
-        .collect();
-    let slices: Vec<_> = channels.iter().map(Vec::as_slice).collect();
-    let frame = encode_frame(&slices, 16, &Settings::fast());
-    for length in 0..frame.len().min(100) {
-        let _ = decode_frame(&frame[..length], 2, 500, 16);
-    }
-    for at in 0..frame.len().min(300) {
-        for flip in [0x01, 0x80, 0xFF] {
-            let mut damaged = frame.clone();
-            damaged[at] ^= flip;
-            let _ = decode_frame(&damaged, 2, 500, 16);
+        let mut format = AudioFormat::new(rate, channels, bits);
+        format.channel_mask = random.below(1 << 18) as u32;
+        let mut options = options(random.pick(&[
+            Settings::fast as fn() -> Settings,
+            Settings::normal,
+            Settings::max,
+        ])());
+        let frame_length = random.pick(&[1, 7, 16, 17, 64, 1_000, 4_096]);
+        if frames / frame_length < 500 && random.below(4) > 0 {
+            options.frame_length = Some(frame_length as u32);
         }
-    }
+
+        let mut encoder = Encoder::with_options(Vec::new(), format, options).unwrap();
+        let mut rest = &samples[..];
+        while !rest.is_empty() {
+            let count = 1 + random.below(rest.len().min(9_000));
+            encoder.write(&rest[..count]).unwrap();
+            rest = &rest[count..];
+        }
+        let file = encoder.finish().unwrap();
+
+        let mut decoder = Decoder::new(Cursor::new(&file)).unwrap();
+        assert_eq!(decoder.format(), format, "seed {seed}");
+        assert!(
+            Decoded::read(&mut decoder).samples() == samples,
+            "seed {seed}"
+        );
+        assert_eq!(decoder.total_samples().unwrap(), frames as u64);
+        for _ in 0..5 {
+            let start = random.below(frames + 1);
+            decoder.seek(start as u64).unwrap();
+            let mut expected = &samples[start * usize::from(channels)..];
+            for _ in 0..3 {
+                let Some(block) = decoder.read().unwrap() else {
+                    break;
+                };
+                let done = samples.len() - expected.len();
+                assert_eq!(block.position, (done / usize::from(channels)) as u64);
+                assert!(expected.starts_with(&block.samples), "seed {seed}");
+                expected = &expected[block.samples.len()..];
+            }
+        }
+        let start = random.below(frames + 1);
+        decoder.seek(start as u64).unwrap();
+        let rest = Decoded::read(&mut decoder).samples();
+        assert!(rest == samples[start * usize::from(channels)..]);
+    });
 }
 
 #[test]
 fn skipped_values_cost_little() {
-    let mut state = 1_u32;
-    let mut noise = || {
-        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        state as i32 >> 21
-    };
+    let mut random = Random::new(1);
+    let mut noise = || random.below(2_048) as i32 - 1_024;
     let dense: Vec<_> = (0..100_000).map(|_| noise() + noise()).collect();
     let sparse: Vec<_> = dense.iter().map(|sample| sample * 3).collect();
-    let size = |samples: &[i32]| encode_frame(&[samples], 16, &Settings::fast()).len();
+    let size = |samples: &[i32]| {
+        let format = AudioFormat::new(44_100, 1, 16);
+        encode(format, options(Settings::fast()), samples).len()
+    };
     assert!(size(&sparse) < size(&dense) * 101 / 100);
+}
+
+#[test]
+fn total_samples_does_not_change_the_position() {
+    let samples = Random::new(2).audio(16, 2, 1_000);
+    let mut options = EncoderOptions::default();
+    options.frame_length = Some(100);
+    let file = encode(AudioFormat::new(44_100, 2, 16), options, &samples);
+    let mut decoder = Decoder::new(Cursor::new(file)).unwrap();
+    let mut decoded = Vec::new();
+    while let Some(block) = decoder.read().unwrap() {
+        decoded.extend(block.samples);
+        assert_eq!(decoder.total_samples().unwrap(), 1_000);
+    }
+    assert_eq!(decoded, samples);
+}
+
+#[test]
+fn metadata_survives() {
+    let block = |kind, data: &[u8]| MetadataBlock {
+        kind,
+        data: data.to_vec(),
+    };
+    let mut options = EncoderOptions::default();
+    options.metadata = vec![block(1, b"title"), block(255, b""), block(1, &[7; 100_000])];
+    let file = encode(AudioFormat::new(44_100, 1, 16), options.clone(), &[1, 2, 3]);
+    let decoder = Decoder::new(&file[..]).unwrap();
+    assert_eq!(decoder.metadata(), options.metadata);
+    assert!(decoder.metadata_is_intact());
+    assert_eq!(decode(&file), [1, 2, 3]);
+}
+
+#[test]
+fn invalid_input_is_refused() {
+    let refuses = |rate, channels, bits| {
+        let format = AudioFormat::new(rate, channels, bits);
+        matches!(
+            Encoder::new(Vec::new(), format),
+            Err(Error::UnsupportedAudio(_))
+        )
+    };
+    assert!(refuses(0, 2, 16));
+    assert!(refuses(768_001, 2, 16));
+    assert!(refuses(44_100, 0, 16));
+    assert!(refuses(44_100, 9, 16));
+    assert!(refuses(44_100, 2, 7));
+    assert!(refuses(44_100, 2, 32));
+
+    let format = AudioFormat::new(44_100, 2, 16);
+    let mut encoder = Encoder::new(Vec::new(), format).unwrap();
+    assert!(matches!(
+        encoder.write(&[0, 32_768]),
+        Err(Error::InvalidInput(_))
+    ));
+    encoder.write(&[1, 2, 3]).unwrap();
+    assert!(matches!(encoder.finish(), Err(Error::InvalidInput(_))));
 }

@@ -1,0 +1,226 @@
+//! Damaged files must never crash the decoder or give wrong audio without an error.
+
+mod common;
+
+use common::{Decoded, Random, encode, for_each};
+use crab_codec::{AudioFormat, Decoder, EncoderOptions, Error, MetadataBlock, Settings};
+use std::io::Cursor;
+
+const CHANNELS: usize = 2;
+const FRAME_LENGTH: usize = 100;
+const FRAMES: usize = 10;
+const SAMPLES: usize = FRAMES * FRAME_LENGTH - 50;
+
+struct Example {
+    samples: Vec<i32>,
+    file: Vec<u8>,
+}
+
+impl Example {
+    fn new() -> Self {
+        let samples = Random::new(5).audio(12, CHANNELS, SAMPLES);
+        let mut options = EncoderOptions::default();
+        options.settings = Settings::fast();
+        options.frame_length = Some(FRAME_LENGTH as u32);
+        options.metadata = vec![
+            MetadataBlock {
+                kind: 1,
+                data: b"some text".to_vec(),
+            },
+            MetadataBlock {
+                kind: 2,
+                data: vec![9; 40],
+            },
+        ];
+        let file = encode(AudioFormat::new(44_100, 2, 16), options, &samples);
+        Self { samples, file }
+    }
+
+    /// Decodes a changed file and checks that its audio is right and that every gap is reported.
+    fn check(&self, file: &[u8]) -> Option<Decoded> {
+        let mut decoder = Decoder::new(Cursor::new(file)).ok()?;
+        let decoded = Decoded::read(&mut decoder);
+        let mut found = [false; SAMPLES];
+        for (position, samples) in &decoded.blocks {
+            let start = *position as usize;
+            assert!(self.samples[start * CHANNELS..].starts_with(samples));
+            found[start..start + samples.len() / CHANNELS].fill(true);
+        }
+        let mut incomplete = false;
+        for error in &decoded.errors {
+            match error {
+                Error::DamagedAudio { start, end } => {
+                    let gap = &mut found[*start as usize..*end as usize];
+                    assert!(gap.iter().all(|found| !found));
+                    gap.fill(true);
+                }
+                Error::Incomplete => incomplete = true,
+                _ => panic!("{error}"),
+            }
+        }
+        assert!(incomplete || found.iter().all(|&found| found));
+
+        let total = decoder.total_samples().unwrap();
+        assert!(total <= SAMPLES as u64);
+        for start in [0, 1, 99, 100, 555, 949, 950, u64::MAX] {
+            decoder.seek(start).unwrap();
+            for (position, samples) in Decoded::read(&mut decoder).blocks {
+                assert!(position >= start);
+                assert!(self.samples[position as usize * CHANNELS..].starts_with(&samples));
+            }
+        }
+        Some(decoded)
+    }
+
+    fn lost_samples(&self, file: &[u8]) -> usize {
+        let decoded = self.check(file).unwrap();
+        let read: usize = decoded.blocks.iter().map(|(_, s)| s.len()).sum();
+        SAMPLES - read / CHANNELS
+    }
+
+    fn positions(&self) -> Vec<usize> {
+        (0..self.file.len()).collect()
+    }
+}
+
+#[test]
+fn one_changed_byte_loses_at_most_one_frame() {
+    let example = Example::new();
+    for_each(&example.positions(), |&at| {
+        for flip in [0x01, 0x80, 0xFF] {
+            let mut file = example.file.clone();
+            file[at] ^= flip;
+            if at < 24 {
+                assert!(Decoder::new(&file[..]).is_err());
+            } else {
+                assert!(example.lost_samples(&file) <= FRAME_LENGTH, "byte {at}");
+            }
+        }
+    });
+}
+
+#[test]
+fn a_removed_or_added_byte_loses_at_most_one_frame() {
+    let example = Example::new();
+    for_each(&example.positions()[24..], |&at| {
+        let mut shorter = example.file.clone();
+        shorter.remove(at);
+        assert!(example.lost_samples(&shorter) <= FRAME_LENGTH, "byte {at}");
+        let mut longer = example.file.clone();
+        longer.insert(at, 0xCB);
+        assert!(example.lost_samples(&longer) <= FRAME_LENGTH, "byte {at}");
+    });
+}
+
+#[test]
+fn a_file_that_ends_early_keeps_its_complete_frames() {
+    let example = Example::new();
+    for_each(&example.positions(), |&length| {
+        let decoded = example.check(&example.file[..length]);
+        let is_reported = decoded.is_none_or(|decoded| {
+            // The last 8 bytes only help to find the footer from the end of the file.
+            let only_lacks_tail = length + 8 >= example.file.len() && decoded.errors.is_empty();
+            only_lacks_tail || matches!(decoded.errors.last(), Some(Error::Incomplete))
+        });
+        assert!(is_reported, "length {length}");
+    });
+}
+
+#[test]
+fn data_after_the_end_is_ignored() {
+    let example = Example::new();
+    let mut file = example.file.clone();
+    file.extend([b'x'; 128]);
+    assert_eq!(example.lost_samples(&file), 0);
+    let twice = example.file.repeat(2);
+    assert!(example.check(&twice[..]).unwrap().errors.is_empty());
+}
+
+#[test]
+fn losing_every_frame_is_reported() {
+    let example = Example::new();
+    let first = [0xCB, 0xA7, 0x5D, b'F'];
+    let mut file = example.file.clone();
+    while let Some(at) = file.windows(4).position(|window| window == first) {
+        file[at] = 0;
+    }
+    let decoded = example.check(&file).unwrap();
+    assert!(decoded.blocks.is_empty());
+    assert!(matches!(
+        decoded.errors[..],
+        [Error::DamagedAudio { start: 0, end }] if end == SAMPLES as u64
+    ));
+}
+
+#[test]
+fn damaged_metadata_is_reported_and_the_audio_survives() {
+    let example = Example::new();
+    let text = example.file.windows(4).position(|w| w == b"some").unwrap();
+    let mut file = example.file.clone();
+    file[text] ^= 1;
+    let decoder = Decoder::new(&file[..]).unwrap();
+    assert!(!decoder.metadata_is_intact());
+    assert_eq!(decoder.metadata().len(), 1);
+    assert_eq!(example.lost_samples(&file), 0);
+}
+
+#[test]
+fn random_damage_never_panics() {
+    let example = Example::new();
+    let seeds: Vec<u64> = (0..5_000).collect();
+    for_each(&seeds, |&seed| {
+        let mut random = Random::new(seed);
+        let mut file = example.file.clone();
+        for _ in 0..1 + random.below(5) {
+            let start = random.below(file.len());
+            let end = (start + random.below(300)).min(file.len());
+            match random.below(3) {
+                0 => drop(file.drain(start..end)),
+                1 => file[start..end].fill_with(|| random.below(256) as u8),
+                _ => {
+                    let copy = file[start..end].to_vec();
+                    let at = random.below(file.len());
+                    file.splice(at..at, copy);
+                }
+            }
+            if file.is_empty() {
+                return;
+            }
+        }
+        example.check(&file);
+    });
+}
+
+#[test]
+fn other_files_are_refused() {
+    for file in [&b""[..], b"CRA", b"RIFF\0\0\0\0WAVEfmt ", b"fLaC\0\0\0\x22"] {
+        assert!(matches!(Decoder::new(file), Err(Error::NotCrab)));
+    }
+    let mut newer = Example::new().file;
+    newer[4] = 200;
+    assert!(matches!(
+        Decoder::new(&newer[..]),
+        Err(Error::UnsupportedVersion(200))
+    ));
+}
+
+#[test]
+fn audio_that_differs_from_the_hash_is_reported() {
+    let example = Example::new();
+    let footer_marker = [0xCB, 0xA7, 0x5D, b'E'];
+    let mut file = example.file.clone();
+    let footer = file.windows(4).position(|w| w == footer_marker).unwrap();
+    let checksum = file.len() - 12;
+    file[footer + 12] ^= 1;
+    let valid = crc32fast::hash(&file[footer..checksum]).to_le_bytes();
+    file[checksum..checksum + 4].copy_from_slice(&valid);
+
+    let mut decoder = Decoder::new(Cursor::new(&file)).unwrap();
+    let from_start = Decoded::read(&mut decoder);
+    assert!(matches!(from_start.errors[..], [Error::HashMismatch]));
+    decoder.seek(1).unwrap();
+    assert!(Decoded::read(&mut decoder).errors.is_empty());
+    decoder.seek(0).unwrap();
+    let again = Decoded::read(&mut decoder);
+    assert!(matches!(again.errors[..], [Error::HashMismatch]));
+}

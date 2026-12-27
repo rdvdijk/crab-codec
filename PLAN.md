@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 and 2 are done, and milestone 3 is next.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 3 are done, and milestone 4 is next.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -91,13 +91,15 @@ All integers are little-endian. The layout is provisional until milestone 5.
 
 | Part | Contents |
 | --- | --- |
-| Header | Magic bytes `CRAB`, format version, sample rate, bit depth, channel count and layout, frame length |
-| Metadata blocks | Tags, pictures, cue sheet, original-file data, padding. Unknown block types are skipped |
-| Audio frames | Sync marker, frame number, sample count, payload length, filter settings, header and payload checksums, payload |
-| Footer | Total sample count, BLAKE3 hash of all audio, frame index, and the footer's own length and checksum |
+| Header | Magic bytes `CRAB`, format version, sample type, bit depth, channel count, sample rate, channel layout, frame length, checksum |
+| Metadata blocks | Kind, length and two checksums, then the data. Milestone 6 defines the kinds: tags, pictures, cue sheet, original-file data, padding. Unknown kinds are skipped |
+| Audio frames | Marker, frame number, sample count, payload length, payload and header checksums, then the payload, which includes the filter settings |
+| Footer | Marker, total sample count, BLAKE3 hash of all audio, size of every frame, checksum, the footer's own length, end marker |
 
 - **The index is at the end**, so the encoder can write to a pipe without knowing the length in advance. If the footer is missing or damaged, the decoder rebuilds the index by walking the frames.
-- **Damage stays local:** a corrupt frame is reported, and the rest of the file remains decodable.
+- **Damage stays local:** a corrupt frame is reported with the range of samples that is missing, and the rest of the file remains decodable. Only the file header has no backup.
+- **All checksums are CRC-32.** They find damage before decoding. The BLAKE3 hash confirms the decoded audio.
+- **Frames have a fixed length** within a file, at most 4,194,304 samples per channel. That gives every frame a known position and limits the memory that a decoder needs.
 - **Supported audio:** integer PCM from 8 to 24 bits, 1 to 8 channels, any sample rate up to 768 kHz. 32-bit integer and 32-bit float come after version 1, with room reserved in the format. Until then, `encode` refuses them with a clear error.
 
 ### Restoring the original WAV file
@@ -154,7 +156,7 @@ crab-codec/
 └── corpus/              test audio, ignored by git
 ```
 
-- Keep dependencies few: candidates are `rayon` or standard threads, `blake3`, a CRC crate and `clap`. Check each crate's licence and maintenance before adding it.
+- Keep dependencies few: the library uses `blake3` and `crc32fast`, and its tests use `claxon` to read FLAC. Further candidates are `rayon` or standard threads, and `clap`. Check each crate's licence and maintenance before adding it.
 - `unsafe` is allowed only in the SIMD module.
 
 ## Milestones
@@ -216,12 +218,12 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 
 ### 3. Core library
 
-- [ ] Frame encoder and decoder based on the chosen design
-- [ ] Container reading and writing, including footer recovery
-- [ ] Frame checksums and BLAKE3 hash of all audio
-- [ ] Streaming API and seeking to an exact sample
-- [ ] Property tests over sample values, lengths, bit depths and channel counts
-- [ ] CI check that fails when the CI audio set gets larger or its output changes unexpectedly
+- [x] Frame encoder and decoder based on the chosen design
+- [x] Container reading and writing, including footer recovery
+- [x] Frame checksums and BLAKE3 hash of all audio
+- [x] Streaming API and seeking to an exact sample
+- [x] Property tests over sample values, lengths, bit depths and channel counts
+- [x] CI check that fails when the CI audio set gets larger or its output changes unexpectedly
 
 **Done when** all supported formats round-trip through `.crab` files.
 
@@ -266,6 +268,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 
 - [ ] Fuzz the decoder and metadata parser: no panics, hangs or unbounded memory use
 - [ ] Limit allocations based on untrusted sizes in the file
+- [ ] Limit the time spent searching for frames in a file made to slow the decoder down, with many valid frame headers that claim large payloads
 - [ ] Final benchmarks, published with settings and versions
 - [ ] README, API documentation and version 1.0
 
@@ -308,6 +311,7 @@ None at the moment.
 | 2026-12-27 | The size target for `max` is 4% instead of 5%, because the baselines show that 5% would mean beating OptimFROG near its maximum |
 | 2026-12-27 | Left out, because milestone 2 showed almost no gain: a warm start, replaying the frame start, choosing filters per frame, trying both channel orders, and learned blending of entropy models |
 | 2026-12-27 | Minimum decoding speed on one core: 30× (`fast`), 20× (`normal`) and 10× (`max`) |
+| 2026-12-27 | Checksums use CRC-32, which is fast and enough to find accidental damage. The BLAKE3 hash covers the rest |
 
 ## Results
 
@@ -359,3 +363,10 @@ What each option was worth for `normal` on the quick set, in percentage points o
 | Solving the first stage every 32 samples instead of 64 | 0.03 | No |
 
 The held-out set was used once for this check, after all settings were fixed.
+
+### Core library, 2026-12-27
+
+- **The container costs 0.007%** of the file size on the quick set, including checksums and the frame index.
+- **Round trips:** 1,500 random files with 8 to 24 bits, 1 to 8 channels, frames of 1 sample and longer, and random seeks, as well as every generated edge case.
+- **Damage:** in a small file, every single byte was changed in turn, or removed, or had a byte added before it. Each time at most one frame was lost, and the loss was reported. The file header is the exception: damage there makes the file unreadable. 5,000 files with heavier random damage never crashed the decoder or gave wrong audio.
+- **Pinned output:** `testdata/expected.tsv` holds the size and hash of 24 encoded files, so any change to the output fails a test.

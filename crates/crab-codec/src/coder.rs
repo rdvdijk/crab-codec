@@ -1,6 +1,6 @@
 //! Binary range coder.
 //!
-//! [`Encoder`] and [`Decoder`] implement the same trait, so that the models are written only once.
+//! [`RangeEncoder`] and [`RangeDecoder`] implement the same trait, so that the models are written only once.
 //! The encoder codes the value it is given. The decoder ignores that value and returns the one
 //! it reads.
 
@@ -17,13 +17,13 @@ pub trait Coder {
     fn raw(&mut self, value: u32, count: u32) -> u32;
 }
 
-pub struct Encoder {
+pub struct RangeEncoder {
     low: u64,
     range: u64,
     out: Vec<u8>,
 }
 
-impl Encoder {
+impl RangeEncoder {
     pub fn new(out: Vec<u8>) -> Self {
         Self {
             low: 0,
@@ -80,7 +80,7 @@ impl Encoder {
     }
 }
 
-impl Coder for Encoder {
+impl Coder for RangeEncoder {
     #[inline]
     fn bit(&mut self, bit: bool, one: u16) -> bool {
         let bound = (self.range >> PROBABILITY_BITS) * u64::from(one);
@@ -104,14 +104,14 @@ impl Coder for Encoder {
     }
 }
 
-pub struct Decoder<'a> {
+pub struct RangeDecoder<'a> {
     /// Position of the coded value inside the current range.
     offset: u64,
     range: u64,
     input: &'a [u8],
 }
 
-impl<'a> Decoder<'a> {
+impl<'a> RangeDecoder<'a> {
     pub fn new(input: &'a [u8]) -> Self {
         let mut decoder = Self {
             offset: 0,
@@ -143,7 +143,7 @@ impl<'a> Decoder<'a> {
     }
 }
 
-impl Coder for Decoder<'_> {
+impl Coder for RangeDecoder<'_> {
     #[inline]
     fn bit(&mut self, _: bool, one: u16) -> bool {
         let bound = (self.range >> PROBABILITY_BITS) * u64::from(one);
@@ -194,17 +194,17 @@ mod tests {
     #[test]
     fn decoder_returns_what_was_encoded() {
         for seed in 0..200 {
-            let mut encoder = Encoder::new(vec![0xFF, 0xAB]);
+            let mut encoder = RangeEncoder::new(vec![0xFF, 0xAB]);
             let expected = code(&mut encoder, seed);
             let bytes = encoder.finish();
             assert_eq!(bytes[..2], [0xFF, 0xAB], "a carry reached the header");
-            assert_eq!(code(&mut Decoder::new(&bytes[2..]), seed), expected);
+            assert_eq!(code(&mut RangeDecoder::new(&bytes[2..]), seed), expected);
         }
     }
 
     #[test]
     fn likely_bits_cost_almost_nothing() {
-        let mut encoder = Encoder::new(Vec::new());
+        let mut encoder = RangeEncoder::new(Vec::new());
         for _ in 0..10_000 {
             encoder.bit(true, u16::MAX);
         }
@@ -213,12 +213,12 @@ mod tests {
 
     #[test]
     fn unlikely_bits_can_repeat() {
-        let mut encoder = Encoder::new(Vec::new());
+        let mut encoder = RangeEncoder::new(Vec::new());
         for i in 0..1_000 {
             encoder.bit(i % 2 == 0, if i % 2 == 0 { 1 } else { u16::MAX });
         }
         let bytes = encoder.finish();
-        let mut decoder = Decoder::new(&bytes);
+        let mut decoder = RangeDecoder::new(&bytes);
         for i in 0..1_000 {
             let one = if i % 2 == 0 { 1 } else { u16::MAX };
             assert_eq!(decoder.bit(false, one), i % 2 == 0);

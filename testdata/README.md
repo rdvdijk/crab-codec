@@ -2,7 +2,13 @@
 
 Five-second excerpts for automated tests, so that they do not need the full corpus. They come from the `tuning` set, shortened, recompressed as FLAC and with embedded artwork removed. The full recordings and their sources are listed in [tools/corpus/manifest.tsv](../tools/corpus/manifest.tsv).
 
-These files are not covered by CRAB's own licence:
+`expected.tsv` lists the size and hash of each file after encoding with every preset. A test compares them with the current encoder. After an intended change, run it with `UPDATE_EXPECTED=1`:
+
+```sh
+UPDATE_EXPECTED=1 cargo test -p crab-codec --test testdata
+```
+
+The recordings are not covered by CRAB's own licence:
 
 | File | Recording | Creator | Licence |
 | --- | --- | --- | --- |

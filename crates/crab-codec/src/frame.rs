@@ -1,37 +1,21 @@
 //! Frames: stretches of audio that can be decoded without any other data.
 
-use crate::coder::{Coder, Decoder, Encoder};
+use crate::coder::{Coder, RangeDecoder, RangeEncoder};
 use crate::least_squares::{PADDING, PREDICTION_BITS};
 use crate::predictor::{Predictor, choose_scale};
 use crate::residual::ResidualModel;
 use crate::settings::{Filter, Settings};
 use crate::sparse::UsedValues;
-use std::fmt;
+use std::ops::RangeInclusive;
 
 const VERBATIM: u8 = 0;
 const COMPRESSED: u8 = 1;
 /// All samples of each channel have the same value.
 const CONSTANT: u8 = 2;
+const CONSTANT_BYTES: usize = 3;
 
 /// Flag in a channel's scale byte: the channel is renumbered with [`UsedValues`].
 const SPARSE: u8 = 0x80;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DecodeError {
-    Truncated,
-    Invalid,
-}
-
-impl fmt::Display for DecodeError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(match self {
-            Self::Truncated => "the frame is incomplete",
-            Self::Invalid => "the frame contains invalid values",
-        })
-    }
-}
-
-impl std::error::Error for DecodeError {}
 
 /// Encodes channels of equal length whose samples fit in `bits`, at most 24.
 pub fn encode_frame(channels: &[&[i32]], bits: u32, settings: &Settings) -> Vec<u8> {
@@ -48,7 +32,7 @@ pub fn encode_frame(channels: &[&[i32]], bits: u32, settings: &Settings) -> Vec<
         let mut out = vec![CONSTANT];
         for channel in channels {
             let value = channel.first().copied().unwrap_or(0);
-            out.extend(&value.to_le_bytes()[..3]);
+            out.extend(&value.to_le_bytes()[..CONSTANT_BYTES]);
         }
         return out;
     }
@@ -133,7 +117,7 @@ fn encode_samples(
     let flags = scales.iter().zip(used_values);
     out.extend(flags.map(|(scale, used)| scale | if used.is_some() { SPARSE } else { 0 }));
 
-    let mut coder = Encoder::new(out);
+    let mut coder = RangeEncoder::new(out);
     for used in used_values.iter().flatten() {
         UsedValues::code(&mut coder, Some(used), limit);
     }
@@ -143,34 +127,46 @@ fn encode_samples(
     coder.finish()
 }
 
+/// The most bytes that [`encode_frame`] can produce.
+pub fn max_frame_bytes(channels: usize, samples: usize, bits: u32) -> usize {
+    let verbatim = samples * bits.div_ceil(8) as usize;
+    1 + channels * verbatim.max(CONSTANT_BYTES)
+}
+
 /// Decodes a frame with the given number of channels, samples per channel and bits per sample.
+///
+/// Returns `None` if the data is invalid.
 pub fn decode_frame(
     data: &[u8],
     channels: usize,
     samples: usize,
     bits: u32,
-) -> Result<Vec<Vec<i32>>, DecodeError> {
-    if !(1..=24).contains(&bits) {
-        return Err(DecodeError::Invalid);
-    }
+) -> Option<Vec<Vec<i32>>> {
     let mut input = Input(data);
-    match input.byte()? {
+    let decoded = match input.byte()? {
         CONSTANT => (0..channels)
-            .map(|_| Ok(vec![read_sample(input.take(3)?); samples]))
-            .collect(),
+            .map(|_| Some(vec![read_sample(input.take(CONSTANT_BYTES)?); samples]))
+            .collect::<Option<Vec<_>>>()?,
         VERBATIM => {
             let bytes = bits.div_ceil(8) as usize;
             (0..channels)
                 .map(|_| {
-                    let data =
-                        input.take(samples.checked_mul(bytes).ok_or(DecodeError::Invalid)?)?;
-                    Ok(data.chunks_exact(bytes).map(read_sample).collect())
+                    let data = input.take(samples.checked_mul(bytes)?)?;
+                    Some(data.chunks_exact(bytes).map(read_sample).collect())
                 })
-                .collect()
+                .collect::<Option<Vec<_>>>()?
         }
-        COMPRESSED => decode_compressed(input, channels, samples, bits),
-        _ => Err(DecodeError::Invalid),
-    }
+        COMPRESSED => return decode_compressed(input, channels, samples, bits),
+        _ => return None,
+    };
+    let range = sample_range(bits);
+    let valid = decoded.iter().flatten().all(|s| range.contains(s));
+    valid.then_some(decoded)
+}
+
+pub fn sample_range(bits: u32) -> RangeInclusive<i32> {
+    let limit = 1 << (bits - 1);
+    -limit..=limit - 1
 }
 
 fn decode_compressed(
@@ -178,10 +174,10 @@ fn decode_compressed(
     channels: usize,
     samples: usize,
     bits: u32,
-) -> Result<Vec<Vec<i32>>, DecodeError> {
+) -> Option<Vec<Vec<i32>>> {
     let unused_bits = u32::from(input.byte()?);
     if unused_bits >= bits {
-        return Err(DecodeError::Invalid);
+        return None;
     }
     let limit = 1 << (bits - unused_bits - 1);
     let count = usize::from(input.byte()?);
@@ -197,16 +193,16 @@ fn decode_compressed(
     let flags = input.take(channels)?;
     let scales: Vec<_> = flags.iter().map(|flags| flags & !SPARSE).collect();
     if !settings.is_valid() || scales.iter().any(|&scale| scale > 32) {
-        return Err(DecodeError::Invalid);
+        return None;
     }
 
-    let mut coder = Decoder::new(input.0);
+    let mut coder = RangeDecoder::new(input.0);
     let mut used_values = Vec::with_capacity(channels);
     for flags in flags {
         used_values.push(if flags & SPARSE == 0 {
             None
         } else {
-            Some(UsedValues::code(&mut coder, None, limit).ok_or(DecodeError::Invalid)?)
+            Some(UsedValues::code(&mut coder, None, limit)?)
         });
     }
     let mut decoded = vec![vec![0; PADDING + samples]; channels];
@@ -222,7 +218,7 @@ fn decode_compressed(
             *sample <<= unused_bits;
         }
     }
-    Ok(decoded)
+    Some(decoded)
 }
 
 /// Codes one channel, or two that are predicted from each other.
@@ -275,21 +271,55 @@ fn read_sample(bytes: &[u8]) -> i32 {
 struct Input<'a>(&'a [u8]);
 
 impl<'a> Input<'a> {
-    fn take(&mut self, count: usize) -> Result<&'a [u8], DecodeError> {
-        let (taken, rest) = self
-            .0
-            .split_at_checked(count)
-            .ok_or(DecodeError::Truncated)?;
+    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
+        let (taken, rest) = self.0.split_at_checked(count)?;
         self.0 = rest;
-        Ok(taken)
+        Some(taken)
     }
 
-    fn byte(&mut self) -> Result<u8, DecodeError> {
-        Ok(self.take(1)?[0])
+    fn byte(&mut self) -> Option<u8> {
+        Some(self.take(1)?[0])
     }
 
-    fn u16(&mut self) -> Result<u16, DecodeError> {
+    fn u16(&mut self) -> Option<u16> {
         let bytes = self.take(2)?;
-        Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
+        Some(u16::from_le_bytes([bytes[0], bytes[1]]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Damaged frames usually fail their checksum, but the decoder must not depend on that.
+    #[test]
+    fn damaged_frames_never_panic() {
+        let mut state = 1_u32;
+        let mut noise = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            state as i32 >> 19
+        };
+        let dense: Vec<_> = (0..500).map(|_| noise()).collect();
+        let sparse: Vec<_> = dense.iter().map(|sample| (sample >> 6) * 3).collect();
+        for other in [&dense, &sparse] {
+            let frame = encode_frame(&[&sparse, other], 16, &Settings::fast());
+            for length in 0..frame.len().min(100) {
+                decode_frame(&frame[..length], 2, 500, 16);
+            }
+            for at in 0..frame.len().min(300) {
+                for flip in [0x01, 0x80, 0xFF] {
+                    let mut damaged = frame.clone();
+                    damaged[at] ^= flip;
+                    decode_frame(&damaged, 2, 500, 16);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn samples_outside_the_bit_depth_are_rejected() {
+        let frame = encode_frame(&[&[70_000; 10]], 24, &Settings::fast());
+        assert!(decode_frame(&frame, 1, 10, 24).is_some());
+        assert!(decode_frame(&frame, 1, 10, 16).is_none());
     }
 }

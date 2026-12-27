@@ -159,16 +159,16 @@ impl Probability {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::coder::{Decoder, Encoder};
+    use crate::coder::{RangeDecoder, RangeEncoder};
 
     fn round_trip(values: &[i32]) -> usize {
-        let mut encoder = Encoder::new(Vec::new());
+        let mut encoder = RangeEncoder::new(Vec::new());
         let mut model = ResidualModel::new();
         for &value in values {
             assert_eq!(model.code(&mut encoder, value), value);
         }
         let bytes = encoder.finish();
-        let mut decoder = Decoder::new(&bytes);
+        let mut decoder = RangeDecoder::new(&bytes);
         let mut model = ResidualModel::new();
         for &value in values {
             assert_eq!(model.code(&mut decoder, 0), value);

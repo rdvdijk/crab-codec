@@ -95,7 +95,7 @@ impl UsedValues {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::coder::{Decoder, Encoder};
+    use crate::coder::{RangeDecoder, RangeEncoder};
 
     fn amplified(numerator: i32, denominator: i32) -> Vec<i32> {
         (0..200_000)
@@ -108,7 +108,7 @@ mod tests {
         for (numerator, denominator) in [(3, 1), (3, 2), (137, 100)] {
             let samples = amplified(numerator, denominator);
             let used = UsedValues::find(&samples).unwrap();
-            let mut encoder = Encoder::new(Vec::new());
+            let mut encoder = RangeEncoder::new(Vec::new());
             UsedValues::code(&mut encoder, Some(&used), 1 << 15);
             let bytes = encoder.finish();
             assert!(
@@ -116,7 +116,7 @@ mod tests {
                 "{numerator}/{denominator}: {}",
                 bytes.len()
             );
-            let decoded = UsedValues::code(&mut Decoder::new(&bytes), None, 1 << 15);
+            let decoded = UsedValues::code(&mut RangeDecoder::new(&bytes), None, 1 << 15);
             assert_eq!(decoded.as_ref(), Some(&used));
             for sample in samples {
                 let number = used.number(sample);

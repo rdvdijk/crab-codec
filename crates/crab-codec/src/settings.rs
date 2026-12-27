@@ -13,6 +13,12 @@ pub struct Settings {
     pub filters: Vec<Filter>,
 }
 
+impl Default for Settings {
+    fn default() -> Self {
+        Self::normal()
+    }
+}
+
 impl Settings {
     pub(crate) const MAX_FILTERS: usize = 8;
     pub(crate) const MAX_TAPS: u16 = 4096;
