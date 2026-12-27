@@ -1,0 +1,47 @@
+# CRAB
+
+**CRAB: Completely Reversible Audio Bitstream** is a lossless audio codec in development, written in Rust. Its files use the `.crab` extension.
+
+CRAB aims to:
+
+- make smaller files than FLAC
+- use all CPU cores for both encoding and decoding
+- support tags and pictures the way FLAC does
+- restore original WAV files byte for byte
+
+**There is no working codec yet.** See [PLAN.md](PLAN.md) for the design and progress.
+
+## Development
+
+```bash
+cargo test --workspace
+```
+
+Compression tests use about 2 GB of openly licensed recordings. This command downloads and verifies them:
+
+```bash
+tools/corpus/fetch.sh
+```
+
+Benchmarks compare CRAB with FLAC, WavPack, Monkey's Audio and OptimFROG. FLAC and WavPack are available from most package managers. These scripts install the other two in `tools/codecs/bin`, inside this project only:
+
+```bash
+tools/codecs/install-monkeys-audio.sh
+```
+
+```bash
+tools/codecs/install-optimfrog.sh
+```
+
+OptimFROG is optional. It is closed source and is downloaded over an unencrypted connection, so the script only checks that the file is the same one we first tested.
+
+The recordings are not part of this project and keep their own licences, listed in [tools/corpus/manifest.tsv](tools/corpus/manifest.tsv).
+
+## Licence
+
+Licensed under either of these, at your option:
+
+- [Apache License, Version 2.0](LICENSE-APACHE)
+- [MIT License](LICENSE-MIT)
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project by you, as defined in the Apache-2.0 licence, shall be dual licensed as above, without any additional terms or conditions.

@@ -1,0 +1,14 @@
+[package]
+name = "crab-cli"
+description = "Command-line tool for the CRAB lossless audio codec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "crab"
+path = "src/main.rs"
+
+[lints]
+workspace = true

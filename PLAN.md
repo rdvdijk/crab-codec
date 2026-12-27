@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** plan under review, no code written yet.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestone 1 is next.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -149,6 +149,7 @@ crab-codec/
 │   ├── crab-codec/      library: codec, container, tags, streaming API
 │   └── crab-cli/        the `crab` command
 ├── tools/corpus/        corpus manifest and download script
+├── tools/codecs/        install scripts for the codecs we compare with
 ├── benches/             speed benchmarks
 ├── fuzz/                fuzz targets
 └── corpus/              test audio, ignored by git
@@ -163,11 +164,12 @@ Each milestone ends with its "Done when" condition met.
 
 ### 0. Project setup
 
-- [ ] Create the git repository and Cargo workspace
+- [x] Create the git repository and Cargo workspace
 - [x] Choose a licence: `MIT OR Apache-2.0`
-- [ ] Add `LICENSE-MIT`, `LICENSE-APACHE`, the `Cargo.toml` licence field and a contribution note in the README
-- [ ] Set up CI: formatting, Clippy, tests on x86-64 and ARM64
-- [ ] Check that the names are free on crates.io
+- [x] Add `LICENSE-MIT`, `LICENSE-APACHE`, the `Cargo.toml` licence field and a contribution note in the README
+- [x] Write the CI workflow: formatting, Clippy, documentation, tests on x86-64 and ARM64
+- [ ] Push to GitHub and see CI pass on both architectures (postponed; until then, run the same checks locally before each commit)
+- [x] Check that the names are free on crates.io: `crab-codec` and `crab-cli` were free on 2026-12-27. `crab` is taken, so only the command uses that name
 
 **Done when** CI passes on an empty workspace.
 
@@ -179,6 +181,7 @@ Each milestone ends with its "Done when" condition met.
 - [x] Download the full corpus and check every file for signs of earlier lossy compression
 - [ ] Pick about 10 minutes of excerpts from the tuning set for quick checks
 - [ ] Generate edge cases: silence, full-scale noise, impulses, single samples, extreme values
+- [x] Write install scripts for Monkey's Audio and OptimFROG, which put both in `tools/codecs/bin/` (ignored by git)
 - [ ] Write the benchmark script: size and speed against FLAC, Monkey's Audio, OptimFROG and WavPack, with tool versions recorded
 - [ ] Record the baselines. FLAC is the one to beat; the others show how much room is left
 - [ ] Add a small set of freely licensed or generated audio to the repository for CI
@@ -236,6 +239,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [ ] Write `SPEC.md` in enough detail for an independent decoder
 - [ ] Define behaviour for every invalid or unknown value
 - [ ] Commit small reference files with expected hashes
+- [ ] Confirm that the reference files decode identically on ARM64
 - [ ] Freeze format version 1
 
 **Done when** the reference files decode correctly and you have approved the specification.
@@ -300,6 +304,7 @@ None at the moment.
 | 2026-12-27 | Licence: `MIT OR Apache-2.0`, so that players and tools can adopt CRAB easily |
 | 2026-12-27 | Filter settings are stored per frame, so the encoder can choose the best ones for each frame |
 | 2026-12-27 | Test corpus: openly licensed recordings only for now, so that anyone can repeat the measurements |
+| 2026-12-27 | The project stays local for now. ARM64 must be tested before the format is frozen in milestone 5 |
 
 ## Results
 
