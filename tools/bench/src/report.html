@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRAB compared with other lossless codecs</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f9f9f9, #0b0b0b);
+  --surface: light-dark(#ffffff, #191919);
+  --ink: light-dark(#191919, #efefef);
+  --ink-2: light-dark(#666666, #9c9c9c);
+  --grid: light-dark(#e7e7e7, #303030);
+  --axis: light-dark(#c2c2c2, #474747);
+  --border: light-dark(rgba(11,11,11,.1), rgba(255,255,255,.1));
+  --crab: light-dark(#257de0, #338ced);
+  --other: light-dark(#8f8f8f, #7c7c7c);
+  --smaller: light-dark(#257de0, #338ced);
+  --larger: light-dark(#dc3c3d, #dc3c3d);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 18px; margin: 0 0 4px; }
+p { margin: 0 0 12px; max-width: 75ch; }
+.sub, figcaption, .note { color: var(--ink-2); font-size: 14px; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 20px 0; }
+.filters label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
+.tiles, .pair { display: grid; gap: 16px; margin-bottom: 16px; }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px; margin: 0 0 16px; min-width: 0; }
+.pair .card, .tiles .card { margin: 0; }
+.tile b { display: block; font-size: 30px; line-height: 1.25; font-weight: 600; }
+.legend { display: flex; gap: 18px; font-size: 13px; color: var(--ink-2); margin: 8px 0; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--c); }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--ink); font-size: 13px; }
+svg text.dim { fill: var(--ink-2); font-size: 12px; }
+svg .grid { stroke: var(--grid); }
+svg .axis { stroke: var(--axis); }
+svg .hit { fill: transparent; outline: none; }
+svg .mark:hover .shape, svg .mark:focus-within .shape { filter: brightness(1.2); }
+svg .hit:focus-visible { stroke: var(--ink); stroke-width: 1.5; }
+.scroll { overflow-x: auto; }
+#size-note:not(:empty) { margin: 14px 0 0; }
+table { border-collapse: collapse; font-size: 13px; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 9px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--grid); }
+th { color: var(--ink-2); font-weight: 500; white-space: normal; vertical-align: bottom; }
+th:first-child, td:first-child, .left th, .left td { text-align: left; }
+#groups th, #groups td { padding-inline: 6px; }
+.crab { font-weight: 600; color: var(--ink); }
+code { font: 12px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; white-space: nowrap; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 11px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 2; max-width: 300px; }
+#tip b { display: block; }
+#tip span { display: block; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<main>
+<h1>CRAB compared with other lossless codecs</h1>
+<p class="sub" id="about"></p>
+<p>Every codec here gives back exactly the same audio. They differ in how small the files get and how long that takes. Sizes are compared with FLAC at its strongest standard settings (<code>flac -8 -e -p</code>).</p>
+<div class="filters" id="filters"></div>
+<div class="tiles" id="tiles"></div>
+<section class="card">
+  <h2>File size compared with FLAC</h2>
+  <p class="sub">Total size of all selected recordings. Bars to the left are smaller than FLAC, which is better.</p>
+  <div class="legend"><span style="--c:var(--crab)">CRAB</span><span style="--c:var(--other)">Other codecs</span></div>
+  <div id="size"></div>
+  <p class="note" id="size-note"></p>
+</section>
+<div class="pair">
+  <section class="card"><h2>Size and encoding time</h2><p class="sub">Towards the bottom left is better: smaller and faster. Each step to the right takes longer by the same factor.</p><div class="legend"><span style="--c:var(--crab)">CRAB</span><span style="--c:var(--other)">Other codecs</span></div><div id="trade-encode"></div></section>
+  <section class="card"><h2>Size and decoding time</h2><p class="sub">The same sizes, against the time to turn the file back into audio.</p><div class="legend"><span style="--c:var(--crab)">CRAB</span><span style="--c:var(--other)">Other codecs</span></div><div id="trade-decode"></div></section>
+</div>
+<div class="pair">
+  <section class="card"><h2>Time to encode one hour of music</h2><p class="sub" id="encode-note"></p><div id="encode"></div></section>
+  <section class="card"><h2>Time to decode one hour of music</h2><p class="sub" id="decode-note"></p><div id="decode"></div></section>
+</div>
+<div class="pair">
+  <section class="card"><h2>Memory to encode</h2><p class="sub memory"></p><div id="encode-memory"></div></section>
+  <section class="card"><h2>Memory to decode</h2><p class="sub memory"></p><div id="decode-memory"></div></section>
+</div>
+<section class="card">
+  <h2>File size for each group of recordings</h2>
+  <p class="sub">Compared with <code>flac -8 -e -p</code>. Blue is smaller, red is larger, and the strongest colour stands for 8% or more.</p>
+  <div class="scroll" id="groups"></div>
+</section>
+<section class="card">
+  <h2>Changes since an earlier run</h2>
+  <div id="changes"></div>
+</section>
+<section class="card">
+  <h2>All numbers</h2>
+  <p class="sub">Speeds are multiples of playing speed: at 100×, one hour of music takes 36 seconds.</p>
+  <div class="scroll" id="numbers"></div>
+</section>
+<section class="card">
+  <h2>How this was measured</h2>
+  <div id="method"></div>
+  <div class="scroll" id="commands"></div>
+</section>
+</main>
+<div id="tip" role="status"></div>
+<script>
+const RUNS = "RUNS";
+
+const parse = text => {
+  const [head, ...lines] = text.trim().split("\n").map(line => line.split("\t"));
+  return lines.map(line => Object.fromEntries(head.map((name, i) => [name, line[i]])));
+};
+const runs = RUNS.map(run => ({
+  info: Object.fromEntries(parse(run.run).map(row => [row.key, row.value])),
+  codecs: parse(run.codecs),
+  sizes: parse(run.sizes),
+}));
+const run = runs.at(-1);
+const BASE = "flac -8 -e -p";
+const SETS = {
+  heldout: "Held-out recordings (never used to choose CRAB's settings)",
+  tuning: "Tuning recordings (used to choose CRAB's settings)",
+  quick: "Excerpts of the tuning recordings",
+};
+// These recordings are 16-bit audio in 24-bit files, which Monkey's Audio and ALAC do not detect.
+const PADDED = ["musopen-schubert", "musopen-goldberg"];
+
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, ...children) => {
+  const svg = ["svg", "g", "rect", "path", "line", "text", "circle"].includes(tag);
+  const node = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+};
+const isCrab = codec => codec.family === "CRAB";
+const signed = (value, digits = 2) => `${value < 0 ? "−" : value > 0 ? "+" : ""}${Math.abs(value).toFixed(digits)}%`;
+const time = seconds => seconds >= 90 ? `${(seconds / 60).toFixed(1)} min` : `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
+const sum = (rows, name) => rows.reduce((total, row) => total + Number(row[name]), 0);
+const change = (rows, name) => 100 * (sum(rows, name) / sum(rows, BASE) - 1);
+
+function select(id, label, options, initial) {
+  const input = el("select", { id });
+  for (const [value, text] of options) input.append(el("option", { value }, text));
+  input.value = initial;
+  input.addEventListener("change", draw);
+  $("filters").append(el("label", {}, label, input));
+}
+const sets = run.info.sets.split(" ");
+select("set", "Recordings", sets.map(set => [set, SETS[set]]), sets.includes("heldout") ? "heldout" : sets.at(-1));
+select("padded", "Special files", [["with", "All files"], ["without", "Without 16-bit audio in 24-bit files"]], "with");
+select("threads", "Processor use", [["1", "One thread"], ["all", `All ${run.info.threads} threads`]], "all");
+
+const rowsOf = from => from.sizes.filter(row => row.set === $("set").value && ($("padded").value === "with" || !PADDED.includes(row.group)));
+
+function showTip(event, title, lines) {
+  const tip = $("tip");
+  tip.replaceChildren(el("b", {}, title), ...lines.map(line => el("span", {}, line)));
+  tip.style.display = "block";
+  const box = event.target.getBoundingClientRect();
+  const x = event.clientX ?? box.right, y = event.clientY ?? box.top;
+  tip.style.left = `${Math.max(8, Math.min(x + 14, innerWidth - tip.offsetWidth - 8))}px`;
+  tip.style.top = `${Math.max(8, Math.min(y + 14, innerHeight - tip.offsetHeight - 8))}px`;
+}
+function hover(node, title, lines) {
+  for (const name of ["pointermove", "focus"]) node.addEventListener(name, event => showTip(event, title, lines));
+  for (const name of ["pointerleave", "blur"]) node.addEventListener(name, () => $("tip").style.display = "none");
+  node.setAttribute("tabindex", "0");
+  node.setAttribute("role", "img");
+  node.setAttribute("aria-label", [title, ...lines].join(", "));
+}
+
+/// Horizontal bars from zero, with the value at the end of each bar.
+function bars(target, items, format) {
+  const width = Math.max(320, target.clientWidth);
+  const left = 128, room = 74, step = 27, height = items.length * step;
+  const low = Math.min(0, ...items.map(item => item.value)), high = Math.max(0, ...items.map(item => item.value));
+  const start = left + (low < 0 ? room : 0), end = width - (high > 0 ? room : 8);
+  const x = value => start + (value - low) / (high - low || 1) * (end - start);
+  const svg = el("svg", { viewBox: `0 0 ${width} ${height}` });
+  items.forEach((item, i) => {
+    const y = i * step + 5, thick = 16, zero = x(0), tip = x(item.value);
+    const size = Math.abs(tip - zero), r = Math.min(4, size), way = tip < zero ? -1 : 1;
+    const shape = el("path", {
+      class: "shape", fill: isCrab(item.codec) ? "var(--crab)" : "var(--other)",
+      d: `M${zero} ${y}H${tip - way * r}Q${tip} ${y} ${tip} ${y + r}V${y + thick - r}Q${tip} ${y + thick} ${tip - way * r} ${y + thick}H${zero}Z`,
+    });
+    const hit = el("rect", { class: "hit", x: 0, y: i * step, width, height: step });
+    hover(hit, item.codec.name, item.lines);
+    svg.append(el("g", { class: "mark" },
+      el("text", { x: 0, y: y + 13, class: isCrab(item.codec) ? "crab" : "" }, item.codec.name),
+      shape,
+      el("text", { x: tip + way * 6, y: y + 13, "text-anchor": way < 0 ? "end" : "start" }, format(item.value)),
+      hit));
+  });
+  svg.append(el("line", { class: "axis", x1: x(0), x2: x(0), y1: 0, y2: height }));
+  target.replaceChildren(svg);
+}
+
+const context = el("canvas").getContext("2d");
+function textWidth(text, bold) {
+  context.font = `${bold ? 600 : 400} 12px ${getComputedStyle(document.body).fontFamily}`;
+  return context.measureText(text).width + 2;
+}
+
+function scatter(target, points) {
+  const width = 480, height = 370, left = 46, right = 14, top = 10, bottom = 44;
+  const ticks = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 3600];
+  const xs = points.map(point => point.seconds), ys = points.map(point => point.size);
+  const x0 = Math.log(Math.min(...xs) / 1.35), x1 = Math.log(Math.max(...xs) * 1.35);
+  const y0 = Math.floor(Math.min(...ys) - 0.6), y1 = Math.ceil(Math.max(...ys) + 0.4);
+  const x = value => left + (Math.log(value) - x0) / (x1 - x0) * (width - left - right);
+  const y = value => top + (y1 - value) / (y1 - y0) * (height - top - bottom);
+  const svg = el("svg", { viewBox: `0 0 ${width} ${height}` });
+  const every = y1 - y0 > 12 ? 5 : y1 - y0 > 7 ? 2 : 1;
+  for (let value = Math.ceil(y0 / every) * every; value <= y1; value += every) {
+    svg.append(el("line", { class: "grid", x1: left, x2: width - right, y1: y(value), y2: y(value) }),
+      el("text", { class: "dim", x: left - 7, y: y(value) + 4, "text-anchor": "end" }, signed(value, 0)));
+  }
+  let last = -Infinity;
+  for (const value of ticks.filter(value => Math.log(value) >= x0 && Math.log(value) <= x1)) {
+    if (x(value) - last < 42) continue;
+    last = x(value);
+    svg.append(el("text", { class: "dim", x: x(value), y: height - bottom + 18, "text-anchor": "middle" }, value < 120 ? `${value} s` : `${value / 60} min`));
+  }
+  svg.append(el("line", { class: "axis", x1: left, x2: width - right, y1: height - bottom, y2: height - bottom }),
+    el("text", { class: "dim", x: (left + width - right) / 2, y: height - 6, "text-anchor": "middle" }, "Time for one hour of music"));
+
+  const taken = points.map(point => [x(point.seconds) - 7, y(point.size) - 7, 14, 14]);
+  const overlap = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+  const labels = el("g");
+  for (const point of [...points].sort((a, b) => isCrab(b.codec) - isCrab(a.codec))) {
+    const px = x(point.seconds), py = y(point.size), w = textWidth(point.codec.name, isCrab(point.codec)), h = 14;
+    const options = [[9, -7], [-w - 9, -7], [-w / 2, -23], [-w / 2, 9], [12, -24], [12, 11], [-w - 12, -24], [-w - 12, 11],
+      [16, -38], [16, 25], [-w - 16, -38], [-w - 16, 25], [22, -54], [22, 41], [-w - 22, -54], [-w - 22, 41]];
+    const cost = ([dx, dy], i) => {
+      const box = [px + dx, py + dy, w, h];
+      const outside = box[0] < left || box[0] + w > width || box[1] < 0 || box[1] + h > height - bottom;
+      return taken.reduce((total, other) => total + overlap(box, other), 0) * 10 + (outside ? 1e5 : 0) + i;
+    };
+    const [dx, dy] = options.reduce((best, option, i) => cost(option, i) < cost(best, options.indexOf(best)) ? option : best);
+    taken.push([px + dx, py + dy, w, h]);
+    if (Math.abs(dy + 7) > 20) {
+      labels.append(el("line", { class: "axis", x1: px, y1: py, x2: dx > 0 ? px + dx : px + dx + w, y2: py + dy + 7 }));
+    }
+    labels.append(el("text", { x: px + dx, y: py + dy + 11, class: isCrab(point.codec) ? "crab" : "", style: "font-size:12px" }, point.codec.name));
+  }
+  svg.append(labels);
+  for (const point of points) {
+    const hit = el("circle", { class: "hit", cx: x(point.seconds), cy: y(point.size), r: 12 });
+    hover(hit, point.codec.name, point.lines);
+    svg.append(el("g", { class: "mark" },
+      el("circle", { class: "shape", cx: x(point.seconds), cy: y(point.size), r: 5.5, fill: isCrab(point.codec) ? "var(--crab)" : "var(--other)", stroke: "var(--surface)", "stroke-width": 2 }), hit));
+  }
+  target.replaceChildren(svg);
+}
+
+function table(target, head, rows, style = () => "") {
+  const body = rows.map((row, r) => el("tr", {}, ...row.map((cell, c) => {
+    const node = el("td", { style: style(r, c) });
+    if (c === 0 && String(cell).startsWith("crab")) node.className = "crab";
+    node.append(cell);
+    return node;
+  })));
+  target.replaceChildren(el("table", {}, el("thead", {}, el("tr", {}, ...head.map(text => el("th", {}, text)))), el("tbody", {}, ...body)));
+}
+
+function draw() {
+  const rows = rowsOf(run), threads = $("threads").value, wav = sum(rows, "wav");
+  const facts = run.codecs.map(codec => {
+    const encode = 3600 / codec[`encode_${threads}`], decode = 3600 / codec[`decode_${threads}`], size = change(rows, codec.name);
+    const lines = [`Size against FLAC: ${signed(size)}`, `Encoding one hour: ${time(encode)}`, `Decoding one hour: ${time(decode)}`];
+    return { codec, encode, decode, size, lines };
+  });
+  const sorted = key => [...facts].sort((a, b) => key(a) - key(b));
+  const normal = facts.find(fact => fact.codec.name === "crab normal");
+
+  $("tiles").replaceChildren(...(normal ? [
+    ["Size against FLAC", signed(normal.size, 1), "CRAB normal, the default setting"],
+    ["Encoding one hour", time(normal.encode), `CRAB normal, ${threads === "1" ? "one thread" : "all threads"}`],
+    ["Decoding one hour", time(normal.decode), `CRAB normal, ${threads === "1" ? "one thread" : "all threads"}`],
+    ["Codecs with larger files", `${facts.filter(fact => fact.size > normal.size && !isCrab(fact.codec)).length} of ${facts.filter(fact => !isCrab(fact.codec)).length}`, "settings of other codecs, against CRAB normal"],
+  ].map(([label, value, note]) => el("div", { class: "card tile" }, label, el("b", {}, value), el("span", { class: "sub" }, note))) : []));
+
+  bars($("size"), sorted(fact => fact.size).map(fact => ({ ...fact, value: fact.size })), signed);
+  const hasPadded = rows.some(row => PADDED.includes(row.group));
+  $("size-note").textContent = hasPadded ? "Some selected files hold 16-bit audio in a 24-bit file. Monkey's Audio and ALAC do not detect that and make them about three times as large as FLAC does, which adds a lot to their totals. Choose “Without 16-bit audio in 24-bit files” to leave them out." : "";
+  for (const way of ["encode", "decode"]) {
+    scatter($(`trade-${way}`), facts.map(fact => ({ ...fact, seconds: fact[way] })));
+    bars($(way), sorted(fact => fact[way]).map(fact => ({ ...fact, value: fact[way] })), time);
+    const memory = fact => Number(fact.codec[`${way}_mib`]);
+    bars($(`${way}-memory`), sorted(memory).map(fact => ({ ...fact, value: memory(fact), lines: [`${memory(fact).toFixed(1)} MiB`] })), value => `${value.toFixed(0)} MiB`);
+  }
+  for (const way of ["encode", "decode"]) {
+    const limited = run.codecs.filter(codec => !codec[`${way}r`].includes("{threads}")).map(codec => codec.name);
+    $(`${way}-note`).textContent = "Shorter is better. " + (threads === "1" ? "Every program used one thread."
+      : `Every program could use ${run.info.threads} threads, but these can only use one: ${limited.join(", ")}.`);
+  }
+  document.querySelectorAll(".memory").forEach(node => node.textContent = `Highest use with ${run.info.threads} threads allowed. Shorter is better.`);
+
+  const groups = [...new Set(rows.map(row => row.group))];
+  const values = groups.map(group => run.codecs.slice(1).map(codec => change(rows.filter(row => row.group === group), codec.name)));
+  table($("groups"), ["Recordings", ...run.codecs.slice(1).map(codec => codec.name)],
+    groups.map((group, g) => [group, ...values[g].map(value => signed(value, 1))]),
+    (r, c) => c === 0 ? "" : `background:color-mix(in srgb, var(--${values[r][c - 1] < 0 ? "smaller" : "larger"}) ${Math.min(1, Math.abs(values[r][c - 1]) / 8) * 45}%, var(--surface))`);
+
+  table($("numbers"), ["Codec", "Size", "Of WAV", "Against FLAC", "Encode, 1 thread", `Encode, ${run.info.threads}`, "Decode, 1 thread", `Decode, ${run.info.threads}`, "Encode memory", "Decode memory"],
+    facts.map(({ codec, size }) => [codec.name, `${(sum(rows, codec.name) / 1e6).toFixed(1)} MB`, `${(100 * sum(rows, codec.name) / wav).toFixed(2)}%`, codec.name === BASE ? "—" : signed(size),
+      ...["encode_1", "encode_all", "decode_1", "decode_all"].map(key => `${Number(codec[key]).toFixed(0)}×`),
+      ...["encode_mib", "decode_mib"].map(key => `${Number(codec[key]).toFixed(0)} MiB`)]));
+  drawChanges(rows);
+}
+
+function drawChanges(rows) {
+  const target = $("changes");
+  const earlier = runs.slice(0, -1);
+  if (earlier.length === 0) {
+    target.replaceChildren(el("p", { class: "sub" }, "This is the first recorded run. After the next one, this part shows what changed in CRAB's file sizes and speeds."));
+    return;
+  }
+  const old = $("earlier")?.value ?? String(earlier.length - 1);
+  const before = earlier[old];
+  const files = new Set(rows.map(row => [row.set, row.group, row.file].join("/")));
+  const beforeRows = rowsOf(before).filter(row => files.has([row.set, row.group, row.file].join("/")));
+  const same = new Set(beforeRows.map(row => [row.set, row.group, row.file].join("/")));
+  const nowRows = rows.filter(row => same.has([row.set, row.group, row.file].join("/")));
+  const input = el("select", { id: "earlier" });
+  earlier.forEach((item, i) => input.append(el("option", { value: i }, `${item.info.date} (${item.info.commit})`)));
+  input.value = old;
+  input.addEventListener("change", draw);
+  const place = el("div", { class: "scroll" });
+  target.replaceChildren(el("p", { class: "sub" }, "Compare with: ", input),
+    el("p", { class: "sub" }, `Positive speed changes are faster. Small speed changes are normal between runs: look at FLAC and the other codecs, which did not change, to see how much.${before.info.processor === run.info.processor ? "" : " The earlier run used another processor, so its speeds cannot be compared."}`), place);
+  const pairs = run.codecs.map(codec => [codec, before.codecs.find(other => other.name === codec.name)]).filter(([, other]) => other);
+  table(place, ["Codec", "Size", "Encode, 1 thread", "Encode, all", "Decode, 1 thread", "Decode, all"], pairs.map(([codec, other]) => [
+    codec.name,
+    nowRows.length ? signed(100 * (sum(nowRows, codec.name) / sum(beforeRows, codec.name) - 1)) : "—",
+    ...["encode_1", "encode_all", "decode_1", "decode_all"].map(key => signed(100 * (codec[key] / other[key] - 1), 0)),
+  ]));
+}
+
+$("about").textContent = `Measured on ${run.info.date} with CRAB commit ${run.info.commit}, on ${run.info.processor} (${run.info.threads} threads), ${run.info.system}.`;
+const count = sets.map(set => {
+  const rows = run.sizes.filter(row => row.set === set);
+  return `${rows.length} ${set === "heldout" ? "held-out" : set} files (${(sum(rows, "seconds") / 60).toFixed(0)} minutes)`;
+}).join(" and ");
+$("method").append(
+  el("p", {}, `Sizes: ${count}, all freely licensed. Every encoded file was decoded and compared with the original. For programs and settings that did not change, sizes can come from an earlier run.`),
+  el("p", {}, "Speed with one thread: 25 seconds of every tuning recording. Speed with all threads: the first 3 minutes of one recording from each tuning group. The recordings differ, so do not compare the two exactly. Files were handled one at a time, and times include starting the program and reading and writing files. The best of up to three rounds counts; slow codecs get fewer rounds."),
+  el("p", {}, "CRAB ran without its check after encoding, because the other codecs do not check either. By default, the crab command does check, which takes longer."),
+  el("p", {}, "Speeds depend on the computer, and on a laptop also on its temperature. Differences of a few percent mean little."));
+table($("commands"), ["Codec", "Version", "Encoding", "Decoding"], run.codecs.map(codec => [codec.name, codec.version, el("code", {}, codec.encoder), el("code", {}, codec.decoder)]));
+$("commands").classList.add("left");
+draw();
+let lastWidth = innerWidth;
+addEventListener("resize", () => {
+  if (innerWidth !== lastWidth) draw();
+  lastWidth = innerWidth;
+});
+</script>
+</body>
+</html>

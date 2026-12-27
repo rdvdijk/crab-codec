@@ -1,121 +1,152 @@
-//! The codecs under comparison and how to call them, limited to one thread each.
+//! The codecs under comparison and how to call them.
 
-use crate::{Result, crab};
-use crab_codec::Settings;
+use crate::{Result, project_root};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 
 pub struct Codec {
     pub name: &'static str,
+    /// Settings of the same program share a family.
+    pub family: &'static str,
     extension: &'static str,
-    implementation: Implementation,
+    encoder: Tool,
+    decoder: Tool,
 }
 
-enum Implementation {
-    Crab(fn() -> Settings),
-    Installed { encoder: Tool, decoder: Tool },
-}
-
-struct Tool {
+pub struct Tool {
     program: &'static str,
-    /// `{in}` and `{out}` stand for the input and output file.
+    /// `{in}` and `{out}` stand for the input and output file, `{threads}` for the number of
+    /// threads, and `{pcm}` for ffmpeg's name of the sample format.
     args: &'static str,
     version_args: &'static str,
+    /// 1 if the program cannot use more.
+    max_threads: usize,
 }
+
+/// What a tool has to do.
+#[derive(Clone, Copy)]
+pub struct Task<'a> {
+    pub input: &'a Path,
+    pub output: &'a Path,
+    /// Bits per sample.
+    pub bits: u16,
+    pub threads: usize,
+}
+
+const MANY: usize = usize::MAX;
 
 /// Every other codec is compared with the first one.
 pub const CODECS: &[Codec] = &[
-    flac("flac -8 -e -p", "-8 -e -p -j1 -s -f -o {out} {in}"),
-    flac("flac -8", "-8 -j1 -s -f -o {out} {in}"),
+    flac("flac -8 -e -p", "-8 -e -p -j{threads} -s -f -o {out} {in}"),
+    flac("flac -8", "-8 -j{threads} -s -f -o {out} {in}"),
+    flac("flac -5 (default)", "-5 -j{threads} -s -f -o {out} {in}"),
     Codec {
-        name: "wavpack -hh -x3",
-        extension: "wv",
-        implementation: Implementation::Installed {
-            encoder: Tool {
-                program: "wavpack",
-                args: "-hh -x3 --threads=1 -q -y {in} -o {out}",
-                version_args: "--version",
-            },
-            decoder: Tool {
-                program: "wvunpack",
-                args: "--threads=1 -q -y {in} -o {out}",
-                version_args: "--version",
-            },
-        },
+        name: "alac (ffmpeg)",
+        family: "ALAC",
+        extension: "m4a",
+        encoder: ffmpeg("-v error -y -i {in} -map_metadata -1 -c:a alac {out}"),
+        decoder: ffmpeg("-v error -y -threads {threads} -i {in} -bitexact -c:a {pcm} {out}"),
     },
-    mac("mac normal", "{in} {out} -c2000 -threads=1"),
-    mac("mac extra high", "{in} {out} -c4000 -threads=1"),
+    wavpack(
+        "wavpack (default)",
+        "--threads={threads} -q -y {in} -o {out}",
+    ),
+    wavpack(
+        "wavpack -hh -x3",
+        "-hh -x3 --threads={threads} -q -y {in} -o {out}",
+    ),
+    mac("mac normal", "{in} {out} -c2000 -threads={threads}"),
+    mac("mac extra high", "{in} {out} -c4000 -threads={threads}"),
     ofr("ofr 2 (default)", "--encode --preset 2 {in} --output {out}"),
     ofr("ofr 10", "--encode --preset 10 {in} --output {out}"),
-    crab("crab fast", Settings::fast),
-    crab("crab normal", Settings::normal),
-    crab("crab max", Settings::max),
+    crab(
+        "crab fast",
+        "encode -q -f --no-verify --threads {threads} -p fast {in} -o {out}",
+    ),
+    crab(
+        "crab normal",
+        "encode -q -f --no-verify --threads {threads} {in} -o {out}",
+    ),
+    crab(
+        "crab max",
+        "encode -q -f --no-verify --threads {threads} -p max {in} -o {out}",
+    ),
 ];
 
-const fn crab(name: &'static str, settings: fn() -> Settings) -> Codec {
+const fn tool(program: &'static str, args: &'static str, max_threads: usize) -> Tool {
+    Tool {
+        program,
+        args,
+        version_args: "--version",
+        max_threads,
+    }
+}
+
+const fn crab(name: &'static str, args: &'static str) -> Codec {
     Codec {
         name,
+        family: "CRAB",
         extension: "crab",
-        implementation: Implementation::Crab(settings),
+        encoder: tool("crab", args, MANY),
+        decoder: tool(
+            "crab",
+            "decode -q -f --threads {threads} {in} -o {out}",
+            MANY,
+        ),
     }
 }
 
 const fn flac(name: &'static str, args: &'static str) -> Codec {
     Codec {
         name,
+        family: "FLAC",
         extension: "flac",
-        implementation: Implementation::Installed {
-            encoder: Tool {
-                program: "flac",
-                args,
-                version_args: "--version",
-            },
-            decoder: Tool {
-                program: "flac",
-                args: "-d -s -f -o {out} {in}",
-                version_args: "--version",
-            },
-        },
+        encoder: tool("flac", args, MANY),
+        decoder: tool("flac", "-d -s -f -o {out} {in}", 1),
+    }
+}
+
+const fn ffmpeg(args: &'static str) -> Tool {
+    let mut tool = tool("ffmpeg", args, MANY);
+    tool.version_args = "-version";
+    tool
+}
+
+const fn wavpack(name: &'static str, args: &'static str) -> Codec {
+    Codec {
+        name,
+        family: "WavPack",
+        extension: "wv",
+        encoder: tool("wavpack", args, 12),
+        decoder: tool("wvunpack", "--threads={threads} -q -y {in} -o {out}", 12),
     }
 }
 
 const fn mac(name: &'static str, args: &'static str) -> Codec {
     Codec {
         name,
+        family: "Monkey's Audio",
         extension: "ape",
-        implementation: Implementation::Installed {
-            encoder: Tool {
-                program: "mac",
-                args,
-                version_args: "",
-            },
-            decoder: Tool {
-                program: "mac",
-                args: "{in} {out} -d -threads=1",
-                version_args: "",
-            },
-        },
+        encoder: silent(tool("mac", args, 32)),
+        decoder: silent(tool("mac", "{in} {out} -d -threads={threads}", 32)),
     }
 }
 
 const fn ofr(name: &'static str, args: &'static str) -> Codec {
     Codec {
         name,
+        family: "OptimFROG",
         extension: "ofr",
-        implementation: Implementation::Installed {
-            encoder: Tool {
-                program: "ofr",
-                args,
-                version_args: "",
-            },
-            decoder: Tool {
-                program: "ofr",
-                args: "--decode {in} --output {out}",
-                version_args: "",
-            },
-        },
+        encoder: silent(tool("ofr", args, 1)),
+        decoder: silent(tool("ofr", "--decode {in} --output {out}", 1)),
     }
+}
+
+/// For programs that only show their version if they get no arguments.
+const fn silent(mut tool: Tool) -> Tool {
+    tool.version_args = "";
+    tool
 }
 
 impl Codec {
@@ -123,43 +154,45 @@ impl Codec {
         dir.join(format!("{stem}.{}", self.extension))
     }
 
-    pub fn encode(&self, input: &Path, output: &Path) -> Result<()> {
-        match &self.implementation {
-            Implementation::Crab(settings) => crab::encode(input, output, &settings()),
-            Implementation::Installed { encoder, .. } => Ok(encoder.run(input, output)?),
-        }
+    pub fn is_crab(&self) -> bool {
+        self.family == "CRAB"
     }
 
-    pub fn decode(&self, input: &Path, output: &Path) -> Result<()> {
-        match &self.implementation {
-            Implementation::Crab(_) => crab::decode(input, output),
-            Implementation::Installed { decoder, .. } => Ok(decoder.run(input, output)?),
-        }
+    pub fn encode(&self, task: Task) -> Result<()> {
+        Ok(self.encoder.run(task)?)
+    }
+
+    pub fn decode(&self, task: Task) -> Result<()> {
+        Ok(self.decoder.run(task)?)
+    }
+
+    pub fn encoder(&self) -> &Tool {
+        &self.encoder
+    }
+
+    pub fn decoder(&self) -> &Tool {
+        &self.decoder
     }
 
     pub fn is_installed(&self) -> bool {
-        match &self.implementation {
-            Implementation::Crab(_) => true,
-            Implementation::Installed { encoder, decoder } => [encoder, decoder]
-                .iter()
-                .all(|tool| tool.start(&[]).is_ok()),
-        }
+        [&self.encoder, &self.decoder]
+            .iter()
+            .all(|tool| tool.start(&[]).is_ok())
     }
 
     pub fn version(&self) -> String {
-        match &self.implementation {
-            Implementation::Crab(_) => "crab-codec from this repository".to_owned(),
-            Implementation::Installed { encoder, .. } => encoder.version(),
-        }
+        self.encoder.version()
     }
 }
 
 impl Tool {
     /// Prefers the copy that the install scripts put inside the project.
     fn command(&self) -> Command {
-        let local = crate::project_root()
-            .join("tools/codecs/bin")
-            .join(self.program);
+        let local = if self.program == "crab" {
+            project_root().join("target/release/crab")
+        } else {
+            project_root().join("tools/codecs/bin").join(self.program)
+        };
         if local.exists() {
             Command::new(local)
         } else {
@@ -186,23 +219,42 @@ impl Tool {
         self.command().args(args).stdin(Stdio::null()).output()
     }
 
-    fn run(&self, input: &Path, output: &Path) -> io::Result<()> {
+    /// As a user would type it.
+    pub fn description(&self) -> String {
+        format!("{} {}", self.program, self.args)
+    }
+
+    fn prepare(&self, task: Task) -> Command {
+        let threads = task.threads.min(self.max_threads).to_string();
         let mut command = self.command();
         for arg in self.args.split_whitespace() {
             match arg {
-                "{in}" => command.arg(input),
-                "{out}" => command.arg(output),
-                _ => command.arg(arg),
+                "{in}" => command.arg(task.input),
+                "{out}" => command.arg(task.output),
+                "{pcm}" => command.arg(format!("pcm_s{}le", task.bits)),
+                _ => command.arg(arg.replace("{threads}", &threads)),
             };
         }
-        let result = command.stdin(Stdio::null()).output()?;
+        command.stdin(Stdio::null());
+        command
+    }
+
+    pub fn spawn(&self, task: Task) -> io::Result<Child> {
+        self.prepare(task)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    }
+
+    fn run(&self, task: Task) -> io::Result<()> {
+        let result = self.prepare(task).output()?;
         if result.status.success() {
             return Ok(());
         }
         Err(io::Error::other(format!(
             "{} failed on {}: {}",
             self.program,
-            input.display(),
+            task.input.display(),
             String::from_utf8_lossy(&result.stderr).trim()
         )))
     }

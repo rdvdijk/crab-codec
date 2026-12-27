@@ -1,0 +1,8 @@
+name	version	encoder
+flac -8 -e -p	flac 1.5.0	flac -8 -e -p -j{threads} -s -f -o {out} {in}
+flac -8	flac 1.5.0	flac -8 -j{threads} -s -f -o {out} {in}
+wavpack -hh -x3	wavpack 5.9.0	wavpack -hh -x3 --threads={threads} -q -y {in} -o {out}
+mac normal	Monkey's Audio Console Front End (v 13.73)	mac {in} {out} -c2000 -threads={threads}
+mac extra high	Monkey's Audio Console Front End (v 13.73)	mac {in} {out} -c4000 -threads={threads}
+ofr 2 (default)	OptimFROG Lossless Audio Codec (Linux/x64) v5.100 [2016-09-02]	ofr --encode --preset 2 {in} --output {out}
+ofr 10	OptimFROG Lossless Audio Codec (Linux/x64) v5.100 [2016-09-02]	ofr --encode --preset 10 {in} --output {out}

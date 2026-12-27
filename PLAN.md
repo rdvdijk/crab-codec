@@ -147,7 +147,7 @@ crab-codec/
 ├── tools/codecs/        install scripts for the codecs we compare with
 ├── tools/bench/         comparison with other codecs
 ├── tools/reference-decoder/  slow Python decoder that checks SPEC.md
-├── benchmarks/          recorded results
+├── benchmarks/          recorded results and report.html, with graphs
 ├── testdata/            small audio set for automated tests
 ├── benches/             speed benchmarks
 ├── fuzz/                fuzz targets
@@ -442,3 +442,28 @@ All commands were used on the tuning set: 24 recordings, 134 minutes.
 - **FLAC:** for all 21 recordings, `info --md5` gives the hash in the FLAC file, and the exported tags equal those of `metaflac`. So do all 8 covers, and a cue sheet apart from the file name in it.
 - **The way back to FLAC works:** `metaflac` imports the exported tags without changes.
 - **Damage:** the tests cover a damaged frame, a damaged file header and bad files among good ones.
+
+### Comparison with other codecs, 2026-12-27
+
+[benchmarks/report.html](benchmarks/report.html) shows this with graphs. Repeat it with `cargo run --release -p crab-bench -- --record tuning heldout`. Sizes are totals compared with `flac -8 -e -p`. Speeds are multiples of real time with 20 threads allowed, for the installed programs including reading and writing files.
+
+| Codec | Tuning | Held-out | Encoding | Decoding |
+| --- | ---: | ---: | ---: | ---: |
+| `ofr 10` | -4.66% | -5.79% | 7× | 14× |
+| `crab max` | -4.08% | -5.26% | 64× | 75× |
+| `crab normal` | -3.72% | -4.87% | 102× | 127× |
+| `crab fast` | -2.72% | -4.13% | 119× | 157× |
+| `ofr 2` | -2.32% | -3.97% | 68× | 90× |
+| `wavpack -hh -x3` | -0.23% | -0.35% | 78× | 630× |
+| `flac -8 -e -p` | baseline | baseline | 23× | 391× |
+| `flac -8` | +0.09% | +0.11% | 698× | 453× |
+| `flac -5` | +0.66% | +0.79% | 1050× | 520× |
+| `wavpack` | +1.90% | +1.94% | 538× | 928× |
+| `mac extra high` | +4.28% | +2.61% | 423× | 416× |
+| `mac normal` | +5.54% | +3.74% | 707× | 662× |
+| `alac` (`ffmpeg`) | +10.99% | +9.27% | 144× | 668× |
+
+- **CRAB makes every one of the 47 files smaller than FLAC does**, with all three presets. Only OptimFROG at its strongest setting makes smaller files in total.
+- **One group of held-out recordings, `hairy-larry`, is unusual:** CRAB and OptimFROG save more than 20% there. Without it, CRAB saves 2.8%, 3.5% and 3.9% (`fast`, `normal`, `max`).
+- **Monkey's Audio and ALAC do not detect 16-bit audio in 24-bit files.** Without those files, Monkey's Audio at extra high saves 2.4% (tuning) and 2.6% (held-out).
+- **Memory is CRAB's weak point:** about 150 MiB for encoding and 70 MiB for decoding with 20 threads. FLAC needs 16 and 3 MiB.

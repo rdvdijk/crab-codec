@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRAB compared with other lossless codecs</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f9f9f9, #0b0b0b);
+  --surface: light-dark(#ffffff, #191919);
+  --ink: light-dark(#191919, #efefef);
+  --ink-2: light-dark(#666666, #9c9c9c);
+  --grid: light-dark(#e7e7e7, #303030);
+  --axis: light-dark(#c2c2c2, #474747);
+  --border: light-dark(rgba(11,11,11,.1), rgba(255,255,255,.1));
+  --crab: light-dark(#257de0, #338ced);
+  --other: light-dark(#8f8f8f, #7c7c7c);
+  --smaller: light-dark(#257de0, #338ced);
+  --larger: light-dark(#dc3c3d, #dc3c3d);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 18px; margin: 0 0 4px; }
+p { margin: 0 0 12px; max-width: 75ch; }
+.sub, figcaption, .note { color: var(--ink-2); font-size: 14px; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 20px 0; }
+.filters label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
+.tiles, .pair { display: grid; gap: 16px; margin-bottom: 16px; }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px; margin: 0 0 16px; min-width: 0; }
+.pair .card, .tiles .card { margin: 0; }
+.tile b { display: block; font-size: 30px; line-height: 1.25; font-weight: 600; }
+.legend { display: flex; gap: 18px; font-size: 13px; color: var(--ink-2); margin: 8px 0; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--c); }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--ink); font-size: 13px; }
+svg text.dim { fill: var(--ink-2); font-size: 12px; }
+svg .grid { stroke: var(--grid); }
+svg .axis { stroke: var(--axis); }
+svg .hit { fill: transparent; outline: none; }
+svg .mark:hover .shape, svg .mark:focus-within .shape { filter: brightness(1.2); }
+svg .hit:focus-visible { stroke: var(--ink); stroke-width: 1.5; }
+.scroll { overflow-x: auto; }
+#size-note:not(:empty) { margin: 14px 0 0; }
+table { border-collapse: collapse; font-size: 13px; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 9px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--grid); }
+th { color: var(--ink-2); font-weight: 500; white-space: normal; vertical-align: bottom; }
+th:first-child, td:first-child, .left th, .left td { text-align: left; }
+#groups th, #groups td { padding-inline: 6px; }
+.crab { font-weight: 600; color: var(--ink); }
+code { font: 12px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; white-space: nowrap; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 11px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 2; max-width: 300px; }
+#tip b { display: block; }
+#tip span { display: block; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<main>
+<h1>CRAB compared with other lossless codecs</h1>
+<p class="sub" id="about"></p>
+<p>Every codec here gives back exactly the same audio. They differ in how small the files get and how long that takes. Sizes are compared with FLAC at its strongest standard settings (<code>flac -8 -e -p</code>).</p>
+<div class="filters" id="filters"></div>
+<div class="tiles" id="tiles"></div>
+<section class="card">
+  <h2>File size compared with FLAC</h2>
+  <p class="sub">Total size of all selected recordings. Bars to the left are smaller than FLAC, which is better.</p>
+  <div class="legend"><span style="--c:var(--crab)">CRAB</span><span style="--c:var(--other)">Other codecs</span></div>
+  <div id="size"></div>
+  <p class="note" id="size-note"></p>
+</section>
+<div class="pair">
+  <section class="card"><h2>Size and encoding time</h2><p class="sub">Towards the bottom left is better: smaller and faster. Each step to the right takes longer by the same factor.</p><div class="legend"><span style="--c:var(--crab)">CRAB</span><span style="--c:var(--other)">Other codecs</span></div><div id="trade-encode"></div></section>
+  <section class="card"><h2>Size and decoding time</h2><p class="sub">The same sizes, against the time to turn the file back into audio.</p><div class="legend"><span style="--c:var(--crab)">CRAB</span><span style="--c:var(--other)">Other codecs</span></div><div id="trade-decode"></div></section>
+</div>
+<div class="pair">
+  <section class="card"><h2>Time to encode one hour of music</h2><p class="sub" id="encode-note"></p><div id="encode"></div></section>
+  <section class="card"><h2>Time to decode one hour of music</h2><p class="sub" id="decode-note"></p><div id="decode"></div></section>
+</div>
+<div class="pair">
+  <section class="card"><h2>Memory to encode</h2><p class="sub memory"></p><div id="encode-memory"></div></section>
+  <section class="card"><h2>Memory to decode</h2><p class="sub memory"></p><div id="decode-memory"></div></section>
+</div>
+<section class="card">
+  <h2>File size for each group of recordings</h2>
+  <p class="sub">Compared with <code>flac -8 -e -p</code>. Blue is smaller, red is larger, and the strongest colour stands for 8% or more.</p>
+  <div class="scroll" id="groups"></div>
+</section>
+<section class="card">
+  <h2>Changes since an earlier run</h2>
+  <div id="changes"></div>
+</section>
+<section class="card">
+  <h2>All numbers</h2>
+  <p class="sub">Speeds are multiples of playing speed: at 100×, one hour of music takes 36 seconds.</p>
+  <div class="scroll" id="numbers"></div>
+</section>
+<section class="card">
+  <h2>How this was measured</h2>
+  <div id="method"></div>
+  <div class="scroll" id="commands"></div>
+</section>
+</main>
+<div id="tip" role="status"></div>
+<script>
+const RUNS = [{"run":"key\tvalue\ndate\t2026-12-27 20:23\ncommit\t3e493aa\nprocessor\t12th Gen Intel(R) Core(TM) i7-12700H\nthreads\t20\nsystem\tLinux 6.18.58.1-microsoft-standard-WSL2\nsets\theldout tuning\n","codecs":"name\tfamily\tversion\tencoder\tdecoder\tencode_1\tdecode_1\tencode_all\tdecode_all\tencode_mib\tdecode_mib\nflac -8 -e -p\tFLAC\tflac 1.5.0\tflac -8 -e -p -j{threads} -s -f -o {out} {in}\tflac -d -s -f -o {out} {in}\t5.71\t506.85\t23.06\t391.30\t16.3\t3.1\nflac -8\tFLAC\tflac 1.5.0\tflac -8 -j{threads} -s -f -o {out} {in}\tflac -d -s -f -o {out} {in}\t170.09\t600.41\t698.24\t452.95\t15.9\t3.1\nflac -5 (default)\tFLAC\tflac 1.5.0\tflac -5 -j{threads} -s -f -o {out} {in}\tflac -d -s -f -o {out} {in}\t422.39\t636.44\t1050.00\t519.91\t16.6\t3.1\nalac (ffmpeg)\tALAC\tffmpeg version 8.0.1-3ubuntu2\tffmpeg -v error -y -i {in} -map_metadata -1 -c:a alac {out}\tffmpeg -v error -y -threads {threads} -i {in} -bitexact -c:a {pcm} {out}\t116.39\t156.72\t144.19\t667.78\t57.4\t57.3\nwavpack (default)\tWavPack\twavpack 5.9.0\twavpack --threads={threads} -q -y {in} -o {out}\twvunpack --threads={threads} -q -y {in} -o {out}\t268.22\t316.88\t537.77\t928.38\t13.9\t10.2\nwavpack -hh -x3\tWavPack\twavpack 5.9.0\twavpack -hh -x3 --threads={threads} -q -y {in} -o {out}\twvunpack --threads={threads} -q -y {in} -o {out}\t21.67\t194.02\t78.48\t630.25\t18.4\t12.0\nmac normal\tMonkey's Audio\tMonkey's Audio Console Front End (v 13.73)\tmac {in} {out} -c2000 -threads={threads}\tmac {in} {out} -d -threads={threads}\t166.21\t167.88\t706.69\t662.26\t24.1\t13.2\nmac extra high\tMonkey's Audio\tMonkey's Audio Console Front End (v 13.73)\tmac {in} {out} -c4000 -threads={threads}\tmac {in} {out} -d -threads={threads}\t114.09\t115.29\t422.72\t415.94\t87.9\t39.0\nofr 2 (default)\tOptimFROG\tOptimFROG Lossless Audio Codec (Linux/x64) v5.100 [2016-09-02]\tofr --encode --preset 2 {in} --output {out}\tofr --decode {in} --output {out}\t77.22\t104.19\t67.62\t90.48\t10.4\t2.0\nofr 10\tOptimFROG\tOptimFROG Lossless Audio Codec (Linux/x64) v5.100 [2016-09-02]\tofr --encode --preset 10 {in} --output {out}\tofr --decode {in} --output {out}\t8.28\t14.87\t7.50\t13.77\t10.4\t2.1\ncrab fast\tCRAB\tcrab 0.1.0\tcrab encode -q -f --no-verify --threads {threads} -p fast {in} -o {out}\tcrab decode -q -f --threads {threads} {in} -o {out}\t31.08\t40.99\t118.84\t156.92\t139.8\t72.5\ncrab normal\tCRAB\tcrab 0.1.0\tcrab encode -q -f --no-verify --threads {threads} {in} -o {out}\tcrab decode -q -f --threads {threads} {in} -o {out}\t26.21\t33.41\t101.87\t127.26\t151.9\t72.7\ncrab max\tCRAB\tcrab 0.1.0\tcrab encode -q -f --no-verify --threads {threads} -p max {in} -o {out}\tcrab decode -q -f --threads {threads} {in} -o {out}\t18.26\t21.53\t64.42\t75.43\t154.1\t68.4\n","sizes":"set\tgroup\tfile\tseconds\twav\tflac -8 -e -p\tflac -8\tflac -5 (default)\talac (ffmpeg)\twavpack (default)\twavpack -hh -x3\tmac normal\tmac extra high\tofr 2 (default)\tofr 10\tcrab fast\tcrab normal\tcrab max\nheldout\tder-rabe\trabe.flac\t661.6\t127030324\t46095972\t46165038\t46384167\t47720422\t46450632\t45761988\t45013104\t44138464\t44634009\t43632007\t44030998\t43651010\t43521827\nheldout\thairy-larry\tand-the-flying-hungarians-blues-for-peace-guitar-blues.flac\t160.5\t28311596\t15791134\t15813193\t16059280\t16284558\t15813246\t15639316\t15437328\t15283864\t13252316\t13022415\t13385928\t13297927\t13255980\nheldout\thairy-larry\tand-the-flying-hungarians-blues-for-peace-ride-me-to-heaven.flac\t185.8\t32768044\t18095962\t18119804\t18272723\t18502426\t18235836\t17939142\t17699240\t17433720\t12242203\t11784109\t12250239\t12078999\t11920013\nheldout\thairy-larry\tthe-flying-hungarians-blues-for-peace-wont-be-down-always.flac\t273.1\t48169004\t26907850\t26935086\t27234287\t28241000\t27296544\t26643552\t26273500\t25759056\t22386178\t21498722\t22540944\t22226752\t21878192\nheldout\thpr3553\thpr3553-source.flac\t1432.1\t189471788\t131569735\t131750173\t132435724\t132171335\t132108786\t130742020\t130432376\t129803060\t128991562\t128072867\t128397306\t128188436\t128223029\nheldout\tloyalty-freak\tinstrumental-r-b-beats-to-sing-or-rap-on-01-sunglasses.flac\t169.6\t29918348\t19863771\t19881884\t19955306\t20163206\t19966694\t19659006\t19624596\t19346080\t19434425\t18841373\t19398929\t19134134\t18954676\nheldout\tloyalty-freak\tinstrumental-r-b-beats-to-sing-or-rap-on-06-talk-to-me.flac\t204.2\t36026592\t19884601\t19910488\t19992954\t20434764\t20677858\t19730882\t19548256\t19353752\t19202715\t18778716\t19166791\t18995426\t18838399\nheldout\tloyalty-freak\tinstrumental-r-b-beats-to-sing-or-rap-on-09-dancing-fool.flac\t256.0\t45158444\t31352098\t31383080\t31538848\t31957908\t31723186\t30774262\t30753460\t30370532\t30489275\t29682783\t30341821\t30070911\t29777861\nheldout\tmusopen-goldberg\tjohannsebastianbach-02-goldbergvariationsbwv-988-variation1.flac\t114.0\t30164444\t6042622\t6044698\t6059380\t16817988\t6229678\t6040662\t15887792\t15652756\t5737241\t5298543\t5702563\t5508340\t5393692\nheldout\tmusopen-goldberg\tjohannsebastianbach-05-goldbergvariationsbwv-988-variation4.flac\t53.7\t14210828\t2893474\t2894803\t2902867\t7978728\t2989516\t2887776\t7522748\t7403136\t2739262\t2508949\t2724083\t2624035\t2559280\nheldout\tmusopen-goldberg\tjohannsebastianbach-14-goldbergvariationsbwv-988-variation13.flac\t338.8\t89657108\t13736121\t13767897\t13855719\t45630549\t15573496\t13988770\t42662344\t42226792\t12529645\t11658197\t12436176\t12018591\t11787367\nheldout\tmusopen-orchestral-loud\tludwigvanbeethoven-coriolanoverture.flac\t498.7\t143626796\t88146315\t88180829\t88212655\t91000957\t88295656\t87835634\t87492756\t86533428\t87089154\t85377075\t87071470\t86102182\t85872922\nheldout\tmusopen-orchestral-loud\tsymphonyno-40ingminork-550-01-moltoallegro.flac\t358.8\t103338908\t65088934\t65115031\t65141085\t67070007\t65121550\t64808364\t64555384\t63875200\t64259811\t62953871\t64245909\t63606940\t63418037\nheldout\tmusopen-orchestral-loud\twolfgangamadeusmozart-marriageoffigaro.flac\t241.0\t69408038\t43977350\t43994901\t44011295\t45275130\t43972158\t43783036\t43616296\t43241124\t43456897\t42760759\t43449503\t43070102\t42971730\nheldout\topen-wtc\tclavier-book-1-15-prelude-no-8-in-e-flat-minor-bwv-853.flac\t238.1\t137172524\t59589437\t59633823\t59823167\t65107554\t63818948\t60608778\t58864892\t58603656\t58378651\t57576229\t58285428\t57992423\t57658496\nheldout\topen-wtc\ttempered-clavier-book-1-01-prelude-no-1-in-c-major-bwv-846.flac\t162.9\t93841964\t39753345\t39790028\t39923661\t44206578\t42750370\t40503182\t39311244\t39176068\t38897301\t38398128\t38826589\t38682303\t38470122\nheldout\torquesta-de-perros\t01lospolacos.wav\t230.7\t40696700\t29168833\t29193944\t29299728\t29592761\t29241894\t28922490\t28652176\t28401440\t28578303\t28108861\t28483670\t28297906\t28148752\nheldout\torquesta-de-perros\t03fotocopias.wav\t130.2\t22967324\t15069193\t15081456\t15190493\t15404201\t15125402\t14874010\t14735484\t14398428\t14653728\t14065369\t14567284\t14355497\t14182444\nheldout\tunfound53\tunfound53-01-raymundo-mendoza-wrist-watch.flac\t322.1\t61848048\t25972381\t26024063\t26220578\t27261175\t26856488\t26091952\t25440168\t25288740\t25033747\t24621747\t24991781\t24938025\t24851374\nheldout\tunfound53\tunfound53-03-raymundo-mendoza-we-lift-offd.flac\t401.7\t77133040\t36173034\t36267127\t37227252\t37821028\t37304332\t36316520\t35238376\t34834296\t34666914\t34399968\t35015268\t34887279\t34908372\nheldout\tunfound53\tunfound53-04-raymundo-mendoza-last-march.flac\t410.2\t78750764\t33151580\t33240311\t34320330\t36227749\t34675462\t32795480\t32338320\t31013608\t30790858\t30008153\t30948665\t30688684\t30682838\nheldout\turban-guerrillas\ta4-sonicrapture.wav\t209.3\t36925948\t23713555\t23738945\t23993915\t24101100\t23706072\t23317880\t23039132\t22863440\t22902875\t22627844\t22840470\t22720579\t22683489\nheldout\turban-guerrillas\tb1-bliss.wav\t321.5\t56715740\t39703515\t39764297\t40260257\t39905710\t39962620\t39126880\t38744920\t38430344\t38390617\t37920250\t38266001\t38097027\t38039764\ntuning\tbat-shimon-burger\t01opening.flac\t277.0\t48854236\t22792796\t22809627\t22849259\t23732854\t22928778\t22630204\t22269984\t21167896\t21954133\t20464548\t21910100\t21119190\t20961578\ntuning\tbat-shimon-burger\t04blackprisonsongmeetsjewishsoul.flac\t501.8\t88513600\t41582627\t41613129\t41680744\t43105919\t41785088\t41121710\t40586300\t38993940\t40102790\t37812124\t40040657\t38833894\t38580323\ntuning\tbat-shimon-burger\t07improvisationing.flac\t319.2\t56299920\t26849838\t26864328\t26917929\t27840916\t27034062\t26572686\t26139192\t25338196\t25926228\t24604862\t25869879\t25270615\t25049703\ntuning\tbroke-for-free\tbroke-for-free-layers-01-as-colourful-as-ever.flac\t234.9\t67644926\t44605804\t44640526\t45126078\t46205014\t45618296\t44672872\t44305992\t43949600\t43968094\t43488330\t43769866\t43558415\t43445566\ntuning\tbroke-for-free\tbroke-for-free-layers-06-murmur.flac\t248.6\t71588618\t48468782\t48500588\t48703770\t50089745\t49015916\t48278060\t48250372\t47997652\t47883048\t47583703\t47715332\t47561576\t47500396\ntuning\tbroke-for-free\tbrokeforfree-layers-09quitbitching.flac\t244.2\t70332680\t50498332\t50550505\t50755524\t51145118\t50765428\t50291626\t50227768\t50018364\t50016372\t49592050\t49646680\t49529988\t49482112\ntuning\thpr2620\thpr2620-source.flac\t1471.1\t194620002\t120953966\t121077528\t121913536\t123012333\t121906594\t120391642\t119035721\t117529397\t117457472\t115904255\t116940934\t116496798\t116388784\ntuning\tmusopen-orchestral-quiet\tbedichsmetana-mvlast-vltava.flac\t770.9\t222007340\t143162835\t143226411\t143532038\t147766570\t144181770\t142614882\t142051816\t140881292\t140988219\t136126968\t140267650\t137936172\t137283159\ntuning\tmusopen-orchestral-quiet\tedvardgrieg-peergyntsuiteno-1op-46-01-morning.flac\t229.2\t66004760\t39216857\t39231786\t39244470\t40557185\t39342716\t39099372\t38901592\t38424236\t38715170\t37758695\t38722631\t38259199\t38082526\ntuning\tmusopen-orchestral-quiet\tpeergyntsuiteno-1op-46-04-inthehallofthemountainking.flac\t154.1\t44378258\t25696070\t25710360\t25731158\t26623115\t25859120\t25614170\t25499676\t25426824\t25380552\t25204552\t25361584\t25275300\t25244517\ntuning\tmusopen-schubert\tfranzschubert-sonatainamajord-664-03-allegro.flac\t347.9\t92045564\t20098555\t20117039\t20198092\t53448063\t20854598\t20042780\t50011252\t49218060\t19089160\t17685305\t18989751\t18304475\t17963136\ntuning\tmusopen-schubert\tfranzschubert-sonatainaminord-784-02-andante.flac\t229.8\t60794540\t11686262\t11699442\t11751432\t33478035\t12351160\t11733416\t31339820\t30915504\t11023577\t10226707\t10954864\t10556119\t10345619\ntuning\tmusopen-schubert\tfranzschubert-sonataincminord-958-03-menuettoallegro.flac\t194.6\t51494732\t10306381\t10319764\t10605197\t28528801\t10704118\t10295976\t26798896\t26465912\t9994457\t9313948\t9767373\t9485128\t9375868\ntuning\topen-goldberg\tj-s-bach-open-goldberg-variations-bwv-988-piano-01-aria.flac\t299.5\t172523564\t78778407\t78829735\t79066173\t85009635\t83760714\t79934600\t78020324\t77691772\t77461716\t76453334\t77346887\t76935725\t76554991\ntuning\topen-goldberg\tvariations-bwv-988-piano-08-variatio-7-a-1-ovvero-2-clav.flac\t132.3\t76177970\t35132800\t35149246\t35286712\t37970492\t37675940\t35763414\t34777624\t34618000\t34531890\t33982258\t34476801\t34255848\t34038282\ntuning\tpaniq\t01-paniq-8-bit-pioneers.flac\t140.6\t24796844\t16076358\t16113901\t16269041\t16259752\t16319494\t15810666\t15820780\t15689316\t15650470\t15503502\t15543791\t15489469\t15480919\ntuning\tpaniq\t07-paniq-i-hope-you-are-believing.flac\t144.0\t25401072\t14626557\t14645613\t14727672\t14817672\t14721488\t14496358\t14314920\t14182108\t14263498\t14034713\t14158386\t14116361\t14119404\ntuning\tpaniq\t10-paniq-nuts-and-bolts.flac\t203.3\t35862792\t26644600\t26698128\t26889274\t26787158\t26579490\t26299118\t26460316\t26282784\t26243290\t25042437\t26045779\t26048660\t26028017\ntuning\tthe-crypts\t01-teenager.wav\t129.4\t22829132\t11982262\t12007256\t12074139\t12593587\t12187264\t11813412\t11669904\t11524896\t11516292\t11330044\t11467346\t11371372\t11326876\ntuning\tthe-crypts\t04-no-life-after-crypts.wav\t255.3\t45041028\t22749959\t22781799\t22905298\t24194432\t23095704\t22542794\t22292764\t22071636\t21962209\t21666272\t21903625\t21774837\t21748538\ntuning\tthe-crypts\t06-shrink-your-head.wav\t271.1\t47817140\t24105499\t24130378\t24273091\t25666397\t24395372\t23895124\t23633520\t23348484\t23342881\t22985515\t23262292\t23106529\t23067222\ntuning\tunfound88\tunfound88-02-fall-apart-everyman.flac\t431.9\t114274856\t74309624\t74381712\t74780707\t75757763\t75219252\t74202986\t73750892\t73141544\t73285243\t72049194\t72796412\t72361554\t72154206\ntuning\tunfound88\tunfound88-05-yoma-box.flac\t398.4\t70277796\t30918492\t30976008\t31474907\t32606687\t32331808\t30980202\t30118920\t29660756\t29314515\t28977101\t29280698\t29063160\t29007559\ntuning\tunfound88\tunfound88-10-klaus-pp-and-sloxxx-salutem.flac\t427.8\t75463956\t35170040\t35238403\t36070059\t36566948\t36345872\t35025418\t34206396\t33675156\t33652834\t33109326\t33611631\t33414267\t33348645\n"}];
+
+const parse = text => {
+  const [head, ...lines] = text.trim().split("\n").map(line => line.split("\t"));
+  return lines.map(line => Object.fromEntries(head.map((name, i) => [name, line[i]])));
+};
+const runs = RUNS.map(run => ({
+  info: Object.fromEntries(parse(run.run).map(row => [row.key, row.value])),
+  codecs: parse(run.codecs),
+  sizes: parse(run.sizes),
+}));
+const run = runs.at(-1);
+const BASE = "flac -8 -e -p";
+const SETS = {
+  heldout: "Held-out recordings (never used to choose CRAB's settings)",
+  tuning: "Tuning recordings (used to choose CRAB's settings)",
+  quick: "Excerpts of the tuning recordings",
+};
+// These recordings are 16-bit audio in 24-bit files, which Monkey's Audio and ALAC do not detect.
+const PADDED = ["musopen-schubert", "musopen-goldberg"];
+
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, ...children) => {
+  const svg = ["svg", "g", "rect", "path", "line", "text", "circle"].includes(tag);
+  const node = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+};
+const isCrab = codec => codec.family === "CRAB";
+const signed = (value, digits = 2) => `${value < 0 ? "−" : value > 0 ? "+" : ""}${Math.abs(value).toFixed(digits)}%`;
+const time = seconds => seconds >= 90 ? `${(seconds / 60).toFixed(1)} min` : `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
+const sum = (rows, name) => rows.reduce((total, row) => total + Number(row[name]), 0);
+const change = (rows, name) => 100 * (sum(rows, name) / sum(rows, BASE) - 1);
+
+function select(id, label, options, initial) {
+  const input = el("select", { id });
+  for (const [value, text] of options) input.append(el("option", { value }, text));
+  input.value = initial;
+  input.addEventListener("change", draw);
+  $("filters").append(el("label", {}, label, input));
+}
+const sets = run.info.sets.split(" ");
+select("set", "Recordings", sets.map(set => [set, SETS[set]]), sets.includes("heldout") ? "heldout" : sets.at(-1));
+select("padded", "Special files", [["with", "All files"], ["without", "Without 16-bit audio in 24-bit files"]], "with");
+select("threads", "Processor use", [["1", "One thread"], ["all", `All ${run.info.threads} threads`]], "all");
+
+const rowsOf = from => from.sizes.filter(row => row.set === $("set").value && ($("padded").value === "with" || !PADDED.includes(row.group)));
+
+function showTip(event, title, lines) {
+  const tip = $("tip");
+  tip.replaceChildren(el("b", {}, title), ...lines.map(line => el("span", {}, line)));
+  tip.style.display = "block";
+  const box = event.target.getBoundingClientRect();
+  const x = event.clientX ?? box.right, y = event.clientY ?? box.top;
+  tip.style.left = `${Math.max(8, Math.min(x + 14, innerWidth - tip.offsetWidth - 8))}px`;
+  tip.style.top = `${Math.max(8, Math.min(y + 14, innerHeight - tip.offsetHeight - 8))}px`;
+}
+function hover(node, title, lines) {
+  for (const name of ["pointermove", "focus"]) node.addEventListener(name, event => showTip(event, title, lines));
+  for (const name of ["pointerleave", "blur"]) node.addEventListener(name, () => $("tip").style.display = "none");
+  node.setAttribute("tabindex", "0");
+  node.setAttribute("role", "img");
+  node.setAttribute("aria-label", [title, ...lines].join(", "));
+}
+
+/// Horizontal bars from zero, with the value at the end of each bar.
+function bars(target, items, format) {
+  const width = Math.max(320, target.clientWidth);
+  const left = 128, room = 74, step = 27, height = items.length * step;
+  const low = Math.min(0, ...items.map(item => item.value)), high = Math.max(0, ...items.map(item => item.value));
+  const start = left + (low < 0 ? room : 0), end = width - (high > 0 ? room : 8);
+  const x = value => start + (value - low) / (high - low || 1) * (end - start);
+  const svg = el("svg", { viewBox: `0 0 ${width} ${height}` });
+  items.forEach((item, i) => {
+    const y = i * step + 5, thick = 16, zero = x(0), tip = x(item.value);
+    const size = Math.abs(tip - zero), r = Math.min(4, size), way = tip < zero ? -1 : 1;
+    const shape = el("path", {
+      class: "shape", fill: isCrab(item.codec) ? "var(--crab)" : "var(--other)",
+      d: `M${zero} ${y}H${tip - way * r}Q${tip} ${y} ${tip} ${y + r}V${y + thick - r}Q${tip} ${y + thick} ${tip - way * r} ${y + thick}H${zero}Z`,
+    });
+    const hit = el("rect", { class: "hit", x: 0, y: i * step, width, height: step });
+    hover(hit, item.codec.name, item.lines);
+    svg.append(el("g", { class: "mark" },
+      el("text", { x: 0, y: y + 13, class: isCrab(item.codec) ? "crab" : "" }, item.codec.name),
+      shape,
+      el("text", { x: tip + way * 6, y: y + 13, "text-anchor": way < 0 ? "end" : "start" }, format(item.value)),
+      hit));
+  });
+  svg.append(el("line", { class: "axis", x1: x(0), x2: x(0), y1: 0, y2: height }));
+  target.replaceChildren(svg);
+}
+
+const context = el("canvas").getContext("2d");
+function textWidth(text, bold) {
+  context.font = `${bold ? 600 : 400} 12px ${getComputedStyle(document.body).fontFamily}`;
+  return context.measureText(text).width + 2;
+}
+
+function scatter(target, points) {
+  const width = 480, height = 370, left = 46, right = 14, top = 10, bottom = 44;
+  const ticks = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 3600];
+  const xs = points.map(point => point.seconds), ys = points.map(point => point.size);
+  const x0 = Math.log(Math.min(...xs) / 1.35), x1 = Math.log(Math.max(...xs) * 1.35);
+  const y0 = Math.floor(Math.min(...ys) - 0.6), y1 = Math.ceil(Math.max(...ys) + 0.4);
+  const x = value => left + (Math.log(value) - x0) / (x1 - x0) * (width - left - right);
+  const y = value => top + (y1 - value) / (y1 - y0) * (height - top - bottom);
+  const svg = el("svg", { viewBox: `0 0 ${width} ${height}` });
+  const every = y1 - y0 > 12 ? 5 : y1 - y0 > 7 ? 2 : 1;
+  for (let value = Math.ceil(y0 / every) * every; value <= y1; value += every) {
+    svg.append(el("line", { class: "grid", x1: left, x2: width - right, y1: y(value), y2: y(value) }),
+      el("text", { class: "dim", x: left - 7, y: y(value) + 4, "text-anchor": "end" }, signed(value, 0)));
+  }
+  let last = -Infinity;
+  for (const value of ticks.filter(value => Math.log(value) >= x0 && Math.log(value) <= x1)) {
+    if (x(value) - last < 42) continue;
+    last = x(value);
+    svg.append(el("text", { class: "dim", x: x(value), y: height - bottom + 18, "text-anchor": "middle" }, value < 120 ? `${value} s` : `${value / 60} min`));
+  }
+  svg.append(el("line", { class: "axis", x1: left, x2: width - right, y1: height - bottom, y2: height - bottom }),
+    el("text", { class: "dim", x: (left + width - right) / 2, y: height - 6, "text-anchor": "middle" }, "Time for one hour of music"));
+
+  const taken = points.map(point => [x(point.seconds) - 7, y(point.size) - 7, 14, 14]);
+  const overlap = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+  const labels = el("g");
+  for (const point of [...points].sort((a, b) => isCrab(b.codec) - isCrab(a.codec))) {
+    const px = x(point.seconds), py = y(point.size), w = textWidth(point.codec.name, isCrab(point.codec)), h = 14;
+    const options = [[9, -7], [-w - 9, -7], [-w / 2, -23], [-w / 2, 9], [12, -24], [12, 11], [-w - 12, -24], [-w - 12, 11],
+      [16, -38], [16, 25], [-w - 16, -38], [-w - 16, 25], [22, -54], [22, 41], [-w - 22, -54], [-w - 22, 41]];
+    const cost = ([dx, dy], i) => {
+      const box = [px + dx, py + dy, w, h];
+      const outside = box[0] < left || box[0] + w > width || box[1] < 0 || box[1] + h > height - bottom;
+      return taken.reduce((total, other) => total + overlap(box, other), 0) * 10 + (outside ? 1e5 : 0) + i;
+    };
+    const [dx, dy] = options.reduce((best, option, i) => cost(option, i) < cost(best, options.indexOf(best)) ? option : best);
+    taken.push([px + dx, py + dy, w, h]);
+    if (Math.abs(dy + 7) > 20) {
+      labels.append(el("line", { class: "axis", x1: px, y1: py, x2: dx > 0 ? px + dx : px + dx + w, y2: py + dy + 7 }));
+    }
+    labels.append(el("text", { x: px + dx, y: py + dy + 11, class: isCrab(point.codec) ? "crab" : "", style: "font-size:12px" }, point.codec.name));
+  }
+  svg.append(labels);
+  for (const point of points) {
+    const hit = el("circle", { class: "hit", cx: x(point.seconds), cy: y(point.size), r: 12 });
+    hover(hit, point.codec.name, point.lines);
+    svg.append(el("g", { class: "mark" },
+      el("circle", { class: "shape", cx: x(point.seconds), cy: y(point.size), r: 5.5, fill: isCrab(point.codec) ? "var(--crab)" : "var(--other)", stroke: "var(--surface)", "stroke-width": 2 }), hit));
+  }
+  target.replaceChildren(svg);
+}
+
+function table(target, head, rows, style = () => "") {
+  const body = rows.map((row, r) => el("tr", {}, ...row.map((cell, c) => {
+    const node = el("td", { style: style(r, c) });
+    if (c === 0 && String(cell).startsWith("crab")) node.className = "crab";
+    node.append(cell);
+    return node;
+  })));
+  target.replaceChildren(el("table", {}, el("thead", {}, el("tr", {}, ...head.map(text => el("th", {}, text)))), el("tbody", {}, ...body)));
+}
+
+function draw() {
+  const rows = rowsOf(run), threads = $("threads").value, wav = sum(rows, "wav");
+  const facts = run.codecs.map(codec => {
+    const encode = 3600 / codec[`encode_${threads}`], decode = 3600 / codec[`decode_${threads}`], size = change(rows, codec.name);
+    const lines = [`Size against FLAC: ${signed(size)}`, `Encoding one hour: ${time(encode)}`, `Decoding one hour: ${time(decode)}`];
+    return { codec, encode, decode, size, lines };
+  });
+  const sorted = key => [...facts].sort((a, b) => key(a) - key(b));
+  const normal = facts.find(fact => fact.codec.name === "crab normal");
+
+  $("tiles").replaceChildren(...(normal ? [
+    ["Size against FLAC", signed(normal.size, 1), "CRAB normal, the default setting"],
+    ["Encoding one hour", time(normal.encode), `CRAB normal, ${threads === "1" ? "one thread" : "all threads"}`],
+    ["Decoding one hour", time(normal.decode), `CRAB normal, ${threads === "1" ? "one thread" : "all threads"}`],
+    ["Codecs with larger files", `${facts.filter(fact => fact.size > normal.size && !isCrab(fact.codec)).length} of ${facts.filter(fact => !isCrab(fact.codec)).length}`, "settings of other codecs, against CRAB normal"],
+  ].map(([label, value, note]) => el("div", { class: "card tile" }, label, el("b", {}, value), el("span", { class: "sub" }, note))) : []));
+
+  bars($("size"), sorted(fact => fact.size).map(fact => ({ ...fact, value: fact.size })), signed);
+  const hasPadded = rows.some(row => PADDED.includes(row.group));
+  $("size-note").textContent = hasPadded ? "Some selected files hold 16-bit audio in a 24-bit file. Monkey's Audio and ALAC do not detect that and make them about three times as large as FLAC does, which adds a lot to their totals. Choose “Without 16-bit audio in 24-bit files” to leave them out." : "";
+  for (const way of ["encode", "decode"]) {
+    scatter($(`trade-${way}`), facts.map(fact => ({ ...fact, seconds: fact[way] })));
+    bars($(way), sorted(fact => fact[way]).map(fact => ({ ...fact, value: fact[way] })), time);
+    const memory = fact => Number(fact.codec[`${way}_mib`]);
+    bars($(`${way}-memory`), sorted(memory).map(fact => ({ ...fact, value: memory(fact), lines: [`${memory(fact).toFixed(1)} MiB`] })), value => `${value.toFixed(0)} MiB`);
+  }
+  for (const way of ["encode", "decode"]) {
+    const limited = run.codecs.filter(codec => !codec[`${way}r`].includes("{threads}")).map(codec => codec.name);
+    $(`${way}-note`).textContent = "Shorter is better. " + (threads === "1" ? "Every program used one thread."
+      : `Every program could use ${run.info.threads} threads, but these can only use one: ${limited.join(", ")}.`);
+  }
+  document.querySelectorAll(".memory").forEach(node => node.textContent = `Highest use with ${run.info.threads} threads allowed. Shorter is better.`);
+
+  const groups = [...new Set(rows.map(row => row.group))];
+  const values = groups.map(group => run.codecs.slice(1).map(codec => change(rows.filter(row => row.group === group), codec.name)));
+  table($("groups"), ["Recordings", ...run.codecs.slice(1).map(codec => codec.name)],
+    groups.map((group, g) => [group, ...values[g].map(value => signed(value, 1))]),
+    (r, c) => c === 0 ? "" : `background:color-mix(in srgb, var(--${values[r][c - 1] < 0 ? "smaller" : "larger"}) ${Math.min(1, Math.abs(values[r][c - 1]) / 8) * 45}%, var(--surface))`);
+
+  table($("numbers"), ["Codec", "Size", "Of WAV", "Against FLAC", "Encode, 1 thread", `Encode, ${run.info.threads}`, "Decode, 1 thread", `Decode, ${run.info.threads}`, "Encode memory", "Decode memory"],
+    facts.map(({ codec, size }) => [codec.name, `${(sum(rows, codec.name) / 1e6).toFixed(1)} MB`, `${(100 * sum(rows, codec.name) / wav).toFixed(2)}%`, codec.name === BASE ? "—" : signed(size),
+      ...["encode_1", "encode_all", "decode_1", "decode_all"].map(key => `${Number(codec[key]).toFixed(0)}×`),
+      ...["encode_mib", "decode_mib"].map(key => `${Number(codec[key]).toFixed(0)} MiB`)]));
+  drawChanges(rows);
+}
+
+function drawChanges(rows) {
+  const target = $("changes");
+  const earlier = runs.slice(0, -1);
+  if (earlier.length === 0) {
+    target.replaceChildren(el("p", { class: "sub" }, "This is the first recorded run. After the next one, this part shows what changed in CRAB's file sizes and speeds."));
+    return;
+  }
+  const old = $("earlier")?.value ?? String(earlier.length - 1);
+  const before = earlier[old];
+  const files = new Set(rows.map(row => [row.set, row.group, row.file].join("/")));
+  const beforeRows = rowsOf(before).filter(row => files.has([row.set, row.group, row.file].join("/")));
+  const same = new Set(beforeRows.map(row => [row.set, row.group, row.file].join("/")));
+  const nowRows = rows.filter(row => same.has([row.set, row.group, row.file].join("/")));
+  const input = el("select", { id: "earlier" });
+  earlier.forEach((item, i) => input.append(el("option", { value: i }, `${item.info.date} (${item.info.commit})`)));
+  input.value = old;
+  input.addEventListener("change", draw);
+  const place = el("div", { class: "scroll" });
+  target.replaceChildren(el("p", { class: "sub" }, "Compare with: ", input),
+    el("p", { class: "sub" }, `Positive speed changes are faster. Small speed changes are normal between runs: look at FLAC and the other codecs, which did not change, to see how much.${before.info.processor === run.info.processor ? "" : " The earlier run used another processor, so its speeds cannot be compared."}`), place);
+  const pairs = run.codecs.map(codec => [codec, before.codecs.find(other => other.name === codec.name)]).filter(([, other]) => other);
+  table(place, ["Codec", "Size", "Encode, 1 thread", "Encode, all", "Decode, 1 thread", "Decode, all"], pairs.map(([codec, other]) => [
+    codec.name,
+    nowRows.length ? signed(100 * (sum(nowRows, codec.name) / sum(beforeRows, codec.name) - 1)) : "—",
+    ...["encode_1", "encode_all", "decode_1", "decode_all"].map(key => signed(100 * (codec[key] / other[key] - 1), 0)),
+  ]));
+}
+
+$("about").textContent = `Measured on ${run.info.date} with CRAB commit ${run.info.commit}, on ${run.info.processor} (${run.info.threads} threads), ${run.info.system}.`;
+const count = sets.map(set => {
+  const rows = run.sizes.filter(row => row.set === set);
+  return `${rows.length} ${set === "heldout" ? "held-out" : set} files (${(sum(rows, "seconds") / 60).toFixed(0)} minutes)`;
+}).join(" and ");
+$("method").append(
+  el("p", {}, `Sizes: ${count}, all freely licensed. Every encoded file was decoded and compared with the original. For programs and settings that did not change, sizes can come from an earlier run.`),
+  el("p", {}, "Speed with one thread: 25 seconds of every tuning recording. Speed with all threads: the first 3 minutes of one recording from each tuning group. The recordings differ, so do not compare the two exactly. Files were handled one at a time, and times include starting the program and reading and writing files. The best of up to three rounds counts; slow codecs get fewer rounds."),
+  el("p", {}, "CRAB ran without its check after encoding, because the other codecs do not check either. By default, the crab command does check, which takes longer."),
+  el("p", {}, "Speeds depend on the computer, and on a laptop also on its temperature. Differences of a few percent mean little."));
+table($("commands"), ["Codec", "Version", "Encoding", "Decoding"], run.codecs.map(codec => [codec.name, codec.version, el("code", {}, codec.encoder), el("code", {}, codec.decoder)]));
+$("commands").classList.add("left");
+draw();
+let lastWidth = innerWidth;
+addEventListener("resize", () => {
+  if (innerWidth !== lastWidth) draw();
+  lastWidth = innerWidth;
+});
+</script>
+</body>
+</html>

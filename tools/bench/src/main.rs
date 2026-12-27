@@ -1,10 +1,11 @@
 mod codecs;
 mod crab;
+mod record;
 mod report;
 mod scaling;
 mod wav;
 
-use codecs::{CODECS, Codec};
+use codecs::{CODECS, Codec, Task};
 use report::{Sizes, Speed};
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -27,6 +28,12 @@ Sets:
   tuning       the recordings used to choose settings
   heldout      only for checking goals at milestones, never for choosing settings
 
+Record a run and draw the report:
+  --record     measure everything with the given sets (default tuning), save the results in
+               benchmarks/runs, and write benchmarks/report.html
+  --fresh      also measure sizes again that an earlier run with the same program recorded
+  --render     only write benchmarks/report.html again
+
 Options:
   --codecs A,B only run codecs whose name contains A or B, and the baseline
   --speed      also measure speed on the quick set, one file and thread at a time
@@ -45,6 +52,9 @@ struct Options {
     codecs: Vec<String>,
     speed: bool,
     scaling: bool,
+    record: bool,
+    fresh: bool,
+    render: bool,
     out: PathBuf,
 }
 
@@ -85,6 +95,9 @@ fn parse_args(
         codecs: vec![String::new()],
         speed: false,
         scaling: false,
+        record: false,
+        fresh: false,
+        render: false,
         out: project_root().join("target/bench"),
     };
     while let Some(arg) = args.next() {
@@ -96,13 +109,17 @@ fn parse_args(
             }
             "--speed" => options.speed = true,
             "--scaling" => options.scaling = true,
+            "--record" => options.record = true,
+            "--fresh" => options.fresh = true,
+            "--render" => options.render = true,
             "--out" => options.out = args.next().ok_or("--out needs a directory")?.into(),
             "--help" => return Ok(None),
             _ => return Err(format!("unknown argument: {arg}")),
         }
     }
     if options.sets.is_empty() {
-        options.sets.push("quick".to_owned());
+        let default = if options.record { "tuning" } else { "quick" };
+        options.sets.push(default.to_owned());
     }
     options.sets.sort();
     options.sets.dedup();
@@ -117,7 +134,14 @@ fn run(options: &Options) -> Result<()> {
     if options.scaling {
         return run_scaling();
     }
+    if options.render {
+        return record::render();
+    }
+    build_crab()?;
     let codecs = installed_codecs(&options.codecs)?;
+    if options.record {
+        return record::record(&codecs, &options.sets, options.fresh);
+    }
     let names: Vec<_> = codecs.iter().map(|codec| codec.name).collect();
     let work = WorkDir::new()?;
 
@@ -128,7 +152,7 @@ fn run(options: &Options) -> Result<()> {
     // Starting with the largest files keeps all cores busy until the end.
     recordings.sort_by_key(|recording| std::cmp::Reverse(recording.bytes));
     let mut sizes = in_parallel(&recordings, |i, recording| {
-        measure_sizes(recording, &codecs, &work.0, i)
+        measure_sizes(recording, &codecs, &work.0, i, |_| None)
     })?;
     sizes.sort_by(|a, b| (&a.set, &a.group, &a.file).cmp(&(&b.set, &b.group, &b.file)));
 
@@ -153,7 +177,8 @@ fn run(options: &Options) -> Result<()> {
         ));
     }
     if options.speed {
-        let speeds = measure_speeds(&codecs, &work.0)?;
+        let clips = speed_clips(&work.0)?;
+        let speeds = measure_speeds(&codecs, &clips, 1, &work.0)?;
         text.push_str(&format!(
             "\n## Speed\n\nMultiples of real time on the quick set, one thread, best of up to {SPEED_REPEATS} runs, on {}.\n\n{}",
             processor(),
@@ -166,6 +191,19 @@ fn run(options: &Options) -> Result<()> {
     fs::write(options.out.join("sizes.tsv"), report::tsv(&names, &sizes))?;
     println!("{text}");
     Ok(())
+}
+
+/// The benchmark uses the real program, so it has to match the source code.
+fn build_crab() -> Result<()> {
+    let status = Command::new(env!("CARGO"))
+        .args(["build", "--release", "--quiet", "-p", "crab-cli"])
+        .current_dir(project_root())
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("the crab command does not compile".into())
+    }
 }
 
 fn run_scaling() -> Result<()> {
@@ -270,6 +308,7 @@ fn measure_sizes(
     codecs: &[&Codec],
     work: &Path,
     index: usize,
+    known: impl Fn(&Codec) -> Option<u64>,
 ) -> Result<Sizes> {
     let stem = index.to_string();
     let input = work.join(format!("{stem}.wav"));
@@ -278,10 +317,25 @@ fn measure_sizes(
 
     let mut encoded = Vec::new();
     for codec in codecs {
+        if let Some(bytes) = known(codec) {
+            encoded.push(bytes);
+            continue;
+        }
         let output = codec.encoded_path(work, &stem);
-        codec.encode(&input, &output)?;
+        let bits = original.format.bits;
+        let encoding = Task {
+            input: &input,
+            output: &output,
+            bits,
+            threads: 1,
+        };
+        codec.encode(encoding)?;
         encoded.push(fs::metadata(&output)?.len());
-        codec.decode(&output, &decoded)?;
+        codec.decode(Task {
+            input: &output,
+            output: &decoded,
+            ..encoding
+        })?;
         let result = Wav::read(&decoded)?;
         if result.format != original.format || result.data() != original.data() {
             return Err(format!("{} is not lossless on {}", codec.name, recording.file).into());
@@ -302,34 +356,64 @@ fn measure_sizes(
     })
 }
 
-/// Runs one file at a time, because other running work would distort the results.
-fn measure_speeds(codecs: &[&Codec], work: &Path) -> Result<Vec<Speed>> {
+/// A WAV file for measuring speed.
+struct Clip {
+    path: PathBuf,
+    seconds: f64,
+    bits: u16,
+}
+
+fn speed_clips(work: &Path) -> Result<Vec<Clip>> {
     let recordings = find_recordings("quick")?;
-    let prepared = in_parallel(&recordings, |i, recording| {
+    in_parallel(&recordings, |i, recording| {
         let path = work.join(format!("speed-{i}.wav"));
-        let seconds = prepare(recording, &path)?.seconds();
-        Ok((path, seconds))
-    })?;
-    let audio: f64 = prepared.iter().map(|(_, seconds)| seconds).sum();
+        let wav = prepare(recording, &path)?;
+        Ok(Clip {
+            seconds: wav.seconds(),
+            bits: wav.format.bits,
+            path,
+        })
+    })
+}
+
+/// Runs one file at a time, because other running work would distort the results.
+fn measure_speeds(
+    codecs: &[&Codec],
+    clips: &[Clip],
+    threads: usize,
+    work: &Path,
+) -> Result<Vec<Speed>> {
+    let audio: f64 = clips.iter().map(|clip| clip.seconds).sum();
     let decoded = work.join("speed-decoded.wav");
 
     codecs
         .iter()
         .map(|codec| {
-            eprintln!("timing {}", codec.name);
+            eprintln!("timing {} with {threads} threads", codec.name);
             let started = Instant::now();
             let mut encode = Duration::MAX;
             let mut decode = Duration::MAX;
             for _ in 0..SPEED_REPEATS {
                 let mut encoding = Duration::ZERO;
                 let mut decoding = Duration::ZERO;
-                for (input, _) in &prepared {
+                for clip in clips {
                     let output = codec.encoded_path(work, "speed");
+                    let task = Task {
+                        input: &clip.path,
+                        output: &output,
+                        bits: clip.bits,
+                        threads,
+                    };
                     let start = Instant::now();
-                    codec.encode(input, &output)?;
+                    codec.encode(task)?;
                     encoding += start.elapsed();
+                    let task = Task {
+                        input: &output,
+                        output: &decoded,
+                        ..task
+                    };
                     let start = Instant::now();
-                    codec.decode(&output, &decoded)?;
+                    codec.decode(task)?;
                     decoding += start.elapsed();
                     fs::remove_file(&output)?;
                     fs::remove_file(&decoded)?;

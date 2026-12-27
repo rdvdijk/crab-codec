@@ -85,6 +85,12 @@ impl Wav {
         let start = (total * 2 / 5).min(total - wanted);
         &self.data()[start * frame..(start + wanted) * frame]
     }
+
+    /// Up to `seconds` of audio from the start.
+    pub fn start(&self, seconds: usize) -> &[u8] {
+        let bytes = seconds * self.format.sample_rate as usize * self.format.frame_bytes();
+        &self.data()[..bytes.min(self.data().len())]
+    }
 }
 
 /// Writes a WAV file with a plain 44-byte header and no other chunks.

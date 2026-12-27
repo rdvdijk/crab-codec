@@ -76,6 +76,14 @@ This command compares the installed codecs on ten minutes of excerpts. Add `--he
 cargo run --release -p crab-bench
 ```
 
+This command measures everything and draws [benchmarks/report.html](benchmarks/report.html), a page with graphs of file sizes, speeds and memory use:
+
+```bash
+cargo run --release -p crab-bench -- --record tuning heldout
+```
+
+It takes about an hour, and other work on the computer would distort the speeds. Each run is saved in [benchmarks/runs](benchmarks/runs), and the page shows what changed since an earlier run. To see the effect of a change, leave out `heldout`: those recordings are only for milestones, so that they never influence the settings. ALAC is measured with `ffmpeg`.
+
 The recordings are not part of this project and keep their own licences, listed in [tools/corpus/manifest.tsv](tools/corpus/manifest.tsv). The same goes for the excerpts in [testdata](testdata/README.md).
 
 ## Licence
