@@ -200,7 +200,10 @@ impl Layout {
                 format = Some(parse_format(&fields)?);
             }
             // Stays below 2^63, because the position is inside the file.
-            input.seek(SeekFrom::Start(start + size + size % 2))?;
+            let next = start + size + size % 2;
+            let position = input.stream_position()?;
+            // Unlike `seek`, this keeps the buffer, which matters for a file with many tiny chunks.
+            input.seek_relative(next as i64 - position as i64)?;
         }
     }
 }

@@ -79,7 +79,7 @@ pub fn plan(inputs: &Inputs, output: &Output, extensions: &[&str], new_extension
         };
         let shown = output_path.display();
         if !is_pipe(&output_path) {
-            if !outputs.insert(output_path.clone()) {
+            if !outputs.insert(comparable(&output_path)) {
                 plan.problems.push(format!(
                     "{}: another file is already converted to {shown}",
                     found.path.display()
@@ -107,6 +107,15 @@ pub fn plan(inputs: &Inputs, output: &Output, extensions: &[&str], new_extension
         });
     }
     plan
+}
+
+/// The same for paths that lead to the same file on systems that usually ignore case.
+fn comparable(path: &Path) -> PathBuf {
+    if cfg!(any(windows, target_os = "macos")) {
+        path.to_string_lossy().to_lowercase().into()
+    } else {
+        path.to_owned()
+    }
 }
 
 fn already_exists(path: &Path) -> String {

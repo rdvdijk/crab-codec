@@ -1,0 +1,4 @@
+# Tests compare these files byte for byte.
+* text=auto eol=lf
+*.crab binary
+*.flac binary

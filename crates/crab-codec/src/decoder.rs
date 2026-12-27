@@ -16,6 +16,11 @@ pub struct Block {
 }
 
 /// Reads a `.crab` file.
+///
+/// Damaged and malicious files give errors, never a panic. Memory use is limited: besides the
+/// metadata, a decoder holds at most about 1 GiB of audio, and far less for ordinary files. Silence
+/// takes almost no space, so a small file can still contain days of audio. Programs that decode
+/// files from strangers should decide for themselves when to stop.
 pub struct Decoder<R> {
     source: Source<R>,
     header: FileHeader,
@@ -27,6 +32,10 @@ pub struct Decoder<R> {
     position: u64,
     /// Parts of the file after `position` that were already read.
     parts: OrderedResults<Part>,
+    /// The end of the last sample in `parts`, or in audio that was already returned.
+    parts_end: u64,
+    /// A frame that `parts` seems to contain already.
+    repeated: Option<(FrameHeader, Vec<u8>)>,
     /// `None` if some audio was skipped, because the hash covers all of it.
     hasher: Option<AudioHasher>,
     /// A block that follows damage, which was reported first.
@@ -82,6 +91,8 @@ impl<R: Read> Decoder<R> {
             index: None,
             position: 0,
             parts: OrderedResults::new(pool),
+            parts_end: 0,
+            repeated: None,
             hasher: Some(AudioHasher::new(&header.format)),
             after_damage: None,
             input_ended: false,
@@ -161,12 +172,25 @@ impl<R: Read> Decoder<R> {
     /// Starts decoding frames until enough of them are waiting.
     fn read_ahead(&mut self) {
         while !self.input_ended && !self.parts.is_full() {
-            let part = match self.source.next_item(&self.header) {
+            let item = match self.repeated.take() {
+                Some((header, payload)) => Ok(Item::Frame(header, payload)),
+                None => self.source.next_item(&self.header),
+            };
+            let part = match item {
                 Ok(Item::Frame(header, payload)) => {
                     let first = u64::from(header.number) * u64::from(self.header.frame_length);
-                    if first + u64::from(header.samples) > self.position {
+                    let end = first + u64::from(header.samples);
+                    // It is only needed if the earlier frame turns out to be invalid. Decoding it
+                    // anyway could take very long in a file with many repeated frames.
+                    if end <= self.parts_end && !self.parts.is_empty() {
+                        self.repeated = Some((header, payload));
+                        return;
+                    }
+                    if end > self.position {
+                        self.parts_end = self.parts_end.max(end);
                         let format = self.header.format;
-                        self.parts.add(move || {
+                        let samples = header.samples as usize * usize::from(format.channels);
+                        self.parts.add(samples, move || {
                             Part::Frame(decode_block(&header, first, &payload, &format))
                         });
                     }
@@ -253,6 +277,8 @@ impl<R: Read + Seek> Decoder<R> {
         self.position = position;
         self.hasher = (position == 0).then(|| AudioHasher::new(&self.header.format));
         self.parts.clear();
+        self.parts_end = position;
+        self.repeated = None;
         self.after_damage = None;
         self.input_ended = false;
         self.finished = false;

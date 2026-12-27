@@ -8,6 +8,7 @@
 //! one after damage. The footer repeats the file header, because nothing can be decoded without it.
 //! All integers are little-endian.
 
+use crate::checksum::RangeChecksums;
 use crate::error::Error;
 use crate::format::AudioFormat;
 use crate::frame::max_frame_bytes;
@@ -242,33 +243,38 @@ impl Footer {
         Self::START_BYTES + 4 * self.frame_bytes.len() + Self::END_BYTES
     }
 
-    /// The size of a footer, given at least its first bytes.
-    fn size(bytes: &[u8]) -> Option<usize> {
-        if bytes.get(..4)? != FOOTER_MARKER {
+    /// The first fields of a footer and its size, if they are possible for this file.
+    ///
+    /// Checking this first avoids reading a lot of data for something that is not a footer.
+    fn parse_start(bytes: &[u8], file: &FileHeader) -> Option<(Self, usize)> {
+        let mut fields = Fields(bytes.get(..Self::START_BYTES)?);
+        if fields.array() != FOOTER_MARKER {
             return None;
         }
-        let frames = Fields(bytes.get(Self::START_BYTES - 4..Self::START_BYTES)?).u32();
-        (frames as usize)
-            .checked_mul(4)?
-            .checked_add(Self::START_BYTES + Self::END_BYTES)
-    }
-
-    fn parse(bytes: &[u8], file: &FileHeader) -> Option<Self> {
-        let size = Self::size(bytes)?;
-        let mut fields = checked(bytes, size - 8)?;
-        fields.skip(4);
         let header = FileHeader::parse(&fields.array::<{ FileHeader::BYTES }>()).ok()?;
-        let samples = u64::from_le_bytes(fields.array());
-        let hash = fields.array();
-        let frames = fields.u32();
         let footer = Self {
             header,
-            samples,
-            hash,
-            frame_bytes: (0..frames).map(|_| fields.u32()).collect(),
+            samples: u64::from_le_bytes(fields.array()),
+            hash: fields.array(),
+            frame_bytes: Vec::new(),
         };
-        let expected = samples.div_ceil(file.frame_length.into());
-        (header == *file && expected == u64::from(frames)).then_some(footer)
+        let frames = fields.u32();
+        let expected = footer.samples.div_ceil(file.frame_length.into());
+        let size = 4 * u64::from(frames) + (Self::START_BYTES + Self::END_BYTES) as u64;
+        let valid = header == *file && expected == u64::from(frames) && frames <= MAX_FRAMES;
+        valid.then_some((footer, usize::try_from(size).ok()?))
+    }
+
+    /// `checksum` calculates the checksum of the bytes it gets.
+    fn parse(bytes: &[u8], file: &FileHeader, checksum: impl FnOnce(&[u8]) -> u32) -> Option<Self> {
+        let (mut footer, size) = Self::parse_start(bytes, file)?;
+        let (covered, stored) = bytes.get(..size - 8)?.split_last_chunk()?;
+        if checksum(covered) != u32::from_le_bytes(*stored) {
+            return None;
+        }
+        let (frame_bytes, _) = covered[Self::START_BYTES..].as_chunks();
+        footer.frame_bytes = frame_bytes.iter().map(|&b| u32::from_le_bytes(b)).collect();
+        Some(footer)
     }
 }
 
@@ -310,6 +316,7 @@ pub struct Source<R> {
     start: usize,
     /// The offset in the file of the first byte that was not consumed.
     pub offset: u64,
+    checksums: RangeChecksums,
 }
 
 impl<R: Read> Source<R> {
@@ -319,6 +326,7 @@ impl<R: Read> Source<R> {
             buffer: Vec::new(),
             start: 0,
             offset: 0,
+            checksums: RangeChecksums::default(),
         }
     }
 
@@ -326,8 +334,11 @@ impl<R: Read> Source<R> {
     pub fn peek(&mut self, count: usize) -> io::Result<&[u8]> {
         let available = self.buffer.len() - self.start;
         if available < count {
-            self.buffer.drain(..self.start);
-            self.start = 0;
+            // At the end of a file this may happen for every byte, so it must not always move data.
+            if self.start > self.buffer.len() / 2 {
+                self.buffer.drain(..self.start);
+                self.start = 0;
+            }
             // This allocates only for data that exists, whatever a damaged length says.
             let missing = (count - available) as u64;
             self.inner
@@ -337,6 +348,12 @@ impl<R: Read> Source<R> {
         }
         let rest = &self.buffer[self.start..];
         Ok(&rest[..count.min(rest.len())])
+    }
+
+    fn peek_with_checksums(&mut self, count: usize) -> io::Result<(&[u8], &mut RangeChecksums)> {
+        self.peek(count)?;
+        let rest = &self.buffer[self.start..];
+        Ok((&rest[..count.min(rest.len())], &mut self.checksums))
     }
 
     pub fn consume(&mut self, count: usize) {
@@ -376,19 +393,25 @@ impl<R: Read> Source<R> {
         loop {
             if let Some(header) = FrameHeader::parse(self.peek(FrameHeader::BYTES)?, file) {
                 let total = header.total_bytes();
-                let bytes = self.peek(total)?;
-                if let Some(payload) = bytes.get(FrameHeader::BYTES..total)
-                    && crc32fast::hash(payload) == header.payload_checksum
+                let offset = self.offset;
+                let (bytes, checksums) = self.peek_with_checksums(total)?;
+                if bytes.len() == total
+                    && checksums.of(bytes, offset, FrameHeader::BYTES) == header.payload_checksum
                 {
-                    let payload = payload.to_vec();
+                    let payload = bytes[FrameHeader::BYTES..].to_vec();
                     self.consume(total);
                     return Ok(Item::Frame(header, payload));
                 }
-            } else if let Some(size) = Footer::size(self.peek(Footer::START_BYTES)?)
-                && let Some(footer) = Footer::parse(self.peek(size)?, file)
+            } else if let Some((_, size)) =
+                Footer::parse_start(self.peek(Footer::START_BYTES)?, file)
             {
-                self.consume(size);
-                return Ok(Item::Footer(footer));
+                let offset = self.offset;
+                let (bytes, checksums) = self.peek_with_checksums(size)?;
+                let footer = Footer::parse(bytes, file, |bytes| checksums.of(bytes, offset, 0));
+                if let Some(footer) = footer {
+                    self.consume(size);
+                    return Ok(Item::Footer(footer));
+                }
             }
             if !self.find_marker()? {
                 return Ok(Item::EndOfFile);
@@ -424,6 +447,7 @@ impl<R: Read + Seek> Source<R> {
     pub fn seek(&mut self, offset: u64) -> io::Result<()> {
         self.inner.seek(SeekFrom::Start(offset))?;
         self.buffer.clear();
+        self.checksums.clear();
         self.start = 0;
         self.offset = offset;
         Ok(())
@@ -431,10 +455,11 @@ impl<R: Read + Seek> Source<R> {
 
     /// Reads the copy of the file header at the end of the file, and moves to the metadata.
     pub fn read_backup_header(&mut self) -> Result<FileHeader, Error> {
-        let bytes = self.last_footer()?.ok_or(Error::DamagedHeader)?;
-        let header = bytes.get(4..).ok_or(Error::DamagedHeader)?;
-        let header = FileHeader::parse(header)?;
-        Footer::parse(&bytes, &header).ok_or(Error::DamagedHeader)?;
+        let size = self.find_last_footer()?.ok_or(Error::DamagedHeader)?;
+        let start = self.peek(Footer::START_BYTES)?;
+        let header = FileHeader::parse(start.get(4..).ok_or(Error::DamagedHeader)?)?;
+        self.read_last_footer(size, &header)?
+            .ok_or(Error::DamagedHeader)?;
         self.seek(FileHeader::BYTES as u64)?;
         Ok(header)
     }
@@ -476,8 +501,8 @@ impl<R: Read + Seek> Source<R> {
         }
     }
 
-    /// The bytes of the footer, if the file ends with one. They may still be invalid.
-    fn last_footer(&mut self) -> io::Result<Option<Vec<u8>>> {
+    /// Moves to the footer and returns its size, if the file ends with one. It may be invalid.
+    fn find_last_footer(&mut self) -> io::Result<Option<u32>> {
         const TAIL: usize = 8;
         let length = self.inner.seek(SeekFrom::End(0))?;
         let Some(tail) = length.checked_sub(TAIL as u64) else {
@@ -497,15 +522,25 @@ impl<R: Read + Seek> Source<R> {
             return Ok(None);
         };
         self.seek(start)?;
-        Ok(Some(self.peek(size as usize)?.to_vec()))
+        Ok(Some(size))
+    }
+
+    /// Parses the footer at the current position, which has to end where the file does.
+    fn read_last_footer(&mut self, size: u32, file: &FileHeader) -> io::Result<Option<Footer>> {
+        let start = Footer::parse_start(self.peek(Footer::START_BYTES)?, file);
+        if start.is_none_or(|(_, expected)| expected as u64 != u64::from(size)) {
+            return Ok(None);
+        }
+        let bytes = self.peek(size as usize)?;
+        Ok(Footer::parse(bytes, file, crc32fast::hash))
     }
 
     fn index_from_footer(&mut self, file: &FileHeader) -> io::Result<Option<Index>> {
-        let Some(bytes) = self.last_footer()? else {
+        let Some(size) = self.find_last_footer()? else {
             return Ok(None);
         };
         let end = self.offset;
-        let Some(footer) = Footer::parse(&bytes, file) else {
+        let Some(footer) = self.read_last_footer(size, file)? else {
             return Ok(None);
         };
 

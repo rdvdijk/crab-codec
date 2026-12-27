@@ -207,6 +207,105 @@ fn random_damage_never_panics() {
     });
 }
 
+/// The start of a file with 8 channels of 24 bits and frames of the largest size, without frames.
+fn start_of_large_file() -> Vec<u8> {
+    let mut options = EncoderOptions::default();
+    options.frame_length = Some(1 << 22);
+    let file = encode(AudioFormat::new(48_000, 8, 24), options, &[]);
+    // Without the footer.
+    file[..file.len() - 84].to_vec()
+}
+
+fn frame_header(number: u32, samples: u32, payload_bytes: u32, payload_checksum: u32) -> Vec<u8> {
+    let mut header = vec![0xCB, 0xA7, 0x5D, b'F'];
+    for field in [number, samples, payload_bytes, payload_checksum] {
+        header.extend(field.to_le_bytes());
+    }
+    header.extend(crc32fast::hash(&header).to_le_bytes());
+    header
+}
+
+fn frame(number: u32, samples: u32, payload: &[u8]) -> Vec<u8> {
+    let checksum = crc32fast::hash(payload);
+    let mut frame = frame_header(number, samples, payload.len() as u32, checksum);
+    frame.extend(payload);
+    frame
+}
+
+/// Checking everything that these files claim separately would take hours.
+#[test]
+fn false_headers_do_not_slow_the_search_down() {
+    const COUNT: u32 = 500_000;
+    let start = start_of_large_file();
+    let real = frame(0, 10, &[2; 25]);
+
+    let mut frames = start.clone();
+    for number in 0..COUNT {
+        // Some claims end inside the file and some after it.
+        let claimed = if number % 2 == 0 {
+            5_000_000
+        } else {
+            90_000_000
+        };
+        frames.extend(frame_header(number, 1 << 22, claimed, 12_345));
+    }
+    let mut footers = start.clone();
+    for _ in 0..COUNT / 4 {
+        let frames = 1_000_000_u32;
+        footers.extend([0xCB, 0xA7, 0x5D, b'E']);
+        footers.extend(&start[..24]);
+        footers.extend((u64::from(frames) << 22).to_le_bytes());
+        footers.extend([0; 32]);
+        footers.extend(frames.to_le_bytes());
+    }
+    for_each(&[frames, footers], |file| {
+        let mut file = file.clone();
+        file.extend(&real);
+        file.resize(file.len() + 6_000_000, 0);
+        let mut decoder = Decoder::new(Cursor::new(&file)).unwrap();
+        let block = decoder.read().unwrap().unwrap();
+        assert_eq!(block.samples, [0x0002_0202; 80]);
+        assert!(matches!(decoder.read(), Err(Error::Incomplete)));
+        assert_eq!(decoder.total_samples().unwrap(), 10);
+    });
+}
+
+/// Every frame here claims 128 MiB of audio, so decoding all of them would take hours too.
+#[test]
+fn repeated_frames_are_decoded_once() {
+    let mut file = start_of_large_file();
+    let silence = frame(0, 1 << 22, &[2; 25]);
+    file.extend(silence.repeat(200_000));
+    let pool = ThreadPool::new(NonZero::new(2).unwrap());
+    let mut decoder = Decoder::with_pool(&file[..], pool).unwrap();
+    let block = decoder.read().unwrap().unwrap();
+    assert_eq!(block.samples.len(), 8 << 22);
+    assert!(matches!(decoder.read(), Err(Error::Incomplete)));
+}
+
+#[test]
+fn a_repeated_frame_replaces_an_invalid_one() {
+    let mut file = start_of_large_file();
+    file.extend(frame(0, 10, &[99; 25]));
+    file.extend(frame(0, 10, &[2; 25]));
+    file.extend(frame(0, 10, &[2; 25]));
+    file.extend(frame(1, 10, &[2; 25]));
+    for threads in 1..4 {
+        let pool = ThreadPool::new(NonZero::new(threads).unwrap());
+        let decoded = Decoded::read(&mut Decoder::with_pool(&file[..], pool).unwrap());
+        let positions: Vec<_> = decoded
+            .blocks
+            .iter()
+            .map(|(position, _)| *position)
+            .collect();
+        assert_eq!(positions, [0, 1 << 22]);
+        assert!(matches!(
+            decoded.errors[..],
+            [Error::DamagedAudio { start: 10, .. }, Error::Incomplete]
+        ));
+    }
+}
+
 #[test]
 fn other_files_are_refused() {
     for file in [&b""[..], b"CRA", b"RIFF\0\0\0\0WAVEfmt ", b"fLaC\0\0\0\x22"] {

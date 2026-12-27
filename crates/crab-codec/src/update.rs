@@ -49,8 +49,10 @@ pub fn update_metadata(path: &Path, blocks: &[MetadataBlock], padding: usize) ->
     let metadata = MetadataBlock::write_all(&blocks)?;
     let new_path = path.with_added_extension(format!("{}.tmp", std::process::id()));
     let mut new_file = File::create_new(&new_path)?;
-    let result = rewrite(&mut file, &mut new_file, &metadata, audio_start)
-        .and_then(|()| fs::rename(&new_path, &path));
+    let result = rewrite(&mut file, &mut new_file, &metadata, audio_start);
+    // Windows does not always allow replacing or renaming open files.
+    drop((file, new_file));
+    let result = result.and_then(|()| fs::rename(&new_path, &path));
     if result.is_err() {
         // The first error says more than one from this.
         let _ = fs::remove_file(&new_path);

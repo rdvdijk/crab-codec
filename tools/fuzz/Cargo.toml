@@ -1,0 +1,13 @@
+[package]
+name = "crab-fuzz"
+description = "Searches for input that breaks the CRAB decoder and file readers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Coverage counters and the memory limit need unsafe code, so this does not inherit the lints.
+
+[dependencies]
+crab-codec = { path = "../../crates/crab-codec" }
+crc32fast = "1.5.6"

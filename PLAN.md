@@ -147,10 +147,9 @@ crab-codec/
 ├── tools/codecs/        install scripts for the codecs we compare with
 ├── tools/bench/         comparison with other codecs
 ├── tools/reference-decoder/  slow Python decoder that checks SPEC.md
+├── tools/fuzz/          random input that tries to break the decoder and file readers
 ├── benchmarks/          recorded results and report.html, with graphs
 ├── testdata/            small audio set for automated tests
-├── benches/             speed benchmarks
-├── fuzz/                fuzz targets
 └── corpus/              test audio, ignored by git
 ```
 
@@ -269,12 +268,13 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 
 ### 8. Hardening and release
 
-- [ ] Fuzz the decoder and metadata parser: no panics, hangs or unbounded memory use
-- [ ] Limit allocations based on untrusted sizes in the file
-- [ ] Limit the time spent searching for frames in a file made to slow the decoder down, with many valid frame headers that claim large payloads
-- [ ] Final benchmarks, published with settings and versions
-- [ ] Try the command on Windows and macOS. So far it was only used on Linux
-- [ ] README, API documentation and version 1.0
+- [x] Fuzz the decoder and metadata parser: no panics, hangs or unbounded memory use
+- [x] Limit allocations based on untrusted sizes in the file
+- [x] Limit the time spent searching for frames in a file made to slow the decoder down, with many valid frame headers that claim large payloads
+- [x] Final benchmarks with settings and versions, in `benchmarks/report.html`
+- [ ] Try the command on Windows and macOS. The code was reviewed for both, but never compiled or run there
+- [x] README and API documentation
+- [ ] Version 1.0. The version is now `1.0.0-rc.1`, until Windows and macOS are tested
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
 
@@ -467,3 +467,25 @@ All commands were used on the tuning set: 24 recordings, 134 minutes.
 - **One group of held-out recordings, `hairy-larry`, is unusual:** CRAB and OptimFROG save more than 20% there. Without it, CRAB saves 2.8%, 3.5% and 3.9% (`fast`, `normal`, `max`).
 - **Monkey's Audio and ALAC do not detect 16-bit audio in 24-bit files.** Without those files, Monkey's Audio at extra high saves 2.4% (tuning) and 2.6% (held-out).
 - **Memory is CRAB's weak point:** about 150 MiB for encoding and 70 MiB for decoding with 20 threads. FLAC needs 16 and 3 MiB.
+
+### Hardening, 2026-12-27
+
+- **Fuzzing runs clean.** `tools/fuzz/run.sh` ran for an hour with 12 processes and about 44.7 million inputs, and found no problems. It used at most 120 MiB. The slowest input took 12 seconds on the busy computer, for metadata that expands to 64 MiB. Earlier runs reported three problems. All three were mistakes in the fuzzer itself: two wrong expectations and a time limit that was too strict. The fuzzer is our own, because the usual one needs a nightly version of Rust.
+- **Memory:** a 3 kB file with 60 frames of silence of the largest size needed 6.6 GB to check, and now needs 0.9 GB. The decoder limits how much audio waits at the same time.
+- **Searching:** false frame headers that claim large, overlapping payloads now cost time in proportion to the file size. Repeated frames are decoded only once.
+- **Slow frames remain possible.** A 2 kB file with the slowest settings that the format allows takes about 10 minutes of processor time for a single frame. Version 1 of the format is frozen, so this cannot be forbidden without a new decision. The documentation tells programs to stop after a time of their own choice.
+- **Also by design:** salvaging a file made for this purpose can write a very large amount of silence.
+- **Windows and macOS:** the review led to changes in how files are replaced, how the progress line is cleared, names that differ only in case, and tag files that start with a byte order mark. Both systems were added to the CI workflow, which has not run yet.
+
+### Final benchmarks, 2026-12-27
+
+Measured with version `1.0.0-rc.1` and shown in full in [benchmarks/report.html](benchmarks/report.html). Every encoded file was decoded and compared with the original. Sizes are totals compared with `flac -8 -e -p`. Speeds are multiples of real time, for encoding / decoding.
+
+| Preset | Tuning | Held-out | One thread | 20 threads |
+| --- | ---: | ---: | ---: | ---: |
+| `fast` | -2.72% | -4.13% | 37× / 49× | 156× / 212× |
+| `normal` | -3.72% | -4.87% | 31× / 41× | 134× / 170× |
+| `max` | -4.08% | -5.26% | 22× / 25× | 87× / 100× |
+
+- **All size and speed goals are met.** All 47 files are smaller than with FLAC. The scaling goal was measured in milestone 4 and not again.
+- **The hardening changed no file size**, and there is no sign that it cost speed. Every codec in this run was 11% to 37% faster than in the run three hours earlier, including those that did not change. That difference comes from the laptop, so compare speeds only within one run.

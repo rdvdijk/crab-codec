@@ -158,10 +158,19 @@ pub fn decode_frame(
     bits: u32,
 ) -> Option<Vec<Vec<i32>>> {
     let mut input = Input(data);
+    let range = sample_range(bits);
     let decoded = match input.byte()? {
-        CONSTANT => (0..channels)
-            .map(|_| Some(vec![read_sample(input.take(CONSTANT_BYTES)?); samples]))
-            .collect::<Option<Vec<_>>>()?,
+        CONSTANT => {
+            let (values, _) = input
+                .take(channels * CONSTANT_BYTES)?
+                .as_chunks::<CONSTANT_BYTES>();
+            let values = || values.iter().map(|bytes| read_sample(bytes));
+            // Checked first, because the samples can take much more memory than the payload.
+            if !values().all(|value| range.contains(&value)) {
+                return None;
+            }
+            return Some(values().map(|value| vec![value; samples]).collect());
+        }
         VERBATIM => {
             let bytes = bits.div_ceil(8) as usize;
             (0..channels)
@@ -174,7 +183,6 @@ pub fn decode_frame(
         COMPRESSED => return decode_compressed(input, channels, samples, bits),
         _ => return None,
     };
-    let range = sample_range(bits);
     let valid = decoded.iter().flatten().all(|s| range.contains(s));
     valid.then_some(decoded)
 }

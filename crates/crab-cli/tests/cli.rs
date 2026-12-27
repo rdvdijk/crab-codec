@@ -301,6 +301,18 @@ fn tags_and_pictures_can_be_changed() {
     ]);
     let tags = folder.succeed(&["tag", "song.crab", "--export-tags", "-"]);
     assert_eq!(tags.as_bytes(), folder.read("tags.txt"));
+    folder.write("windows.txt", b"\xEF\xBB\xBFTITLE=From Windows\r\n");
+    folder.succeed(&[
+        "tag",
+        "song.crab",
+        "--remove-all",
+        "--import-tags",
+        "windows.txt",
+    ]);
+    assert_eq!(
+        folder.succeed(&["tag", "song.crab"]),
+        "TITLE=From Windows\n"
+    );
 
     let mut picture = b"\xFF\xD8\xFF\xC0\0\x11\x08\0\x10\0\x20\x03".to_vec();
     picture.resize(10_000, 7);

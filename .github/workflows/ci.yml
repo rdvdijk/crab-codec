@@ -29,12 +29,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # x86-64 and ARM64: the decoder must give identical results on both.
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        # x86-64 and ARM64 (the second and the last one): the decoder must give identical results.
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo test --workspace --locked
       - run: cargo test --release -p crab-codec --test files --locked -- --ignored
-      - run: ls testdata/reference/*.crab | xargs -n 1 python3 tools/reference-decoder/crab_decode.py
+      - if: runner.os == 'Linux'
+        run: ls testdata/reference/*.crab | xargs -n 1 python3 tools/reference-decoder/crab_decode.py

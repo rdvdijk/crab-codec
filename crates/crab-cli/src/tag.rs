@@ -116,6 +116,8 @@ fn in_file(path: &Path, error: &dyn std::fmt::Display) -> String {
 
 fn read_tags(path: &Path) -> std::result::Result<Vec<(String, String)>, String> {
     let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    // Some Windows programs start text files with this mark.
+    let text = text.strip_prefix('\u{FEFF}').unwrap_or(&text);
     let lines = text.lines().filter(|line| !line.trim().is_empty());
     lines
         .map(|line| parse_tag(line).map_err(|error| format!("{line:?}: {error}")))

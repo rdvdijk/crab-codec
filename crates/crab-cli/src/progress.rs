@@ -42,12 +42,10 @@ impl Reporter {
 
     pub fn problem(&self, line: &str) {
         let mut last_shown = self.last_shown.lock().unwrap();
-        let clear = if last_shown.take().is_some() {
-            "\r\x1B[K"
-        } else {
-            ""
-        };
-        eprintln!("{clear}{line}");
+        if last_shown.take().is_some() {
+            eprint!("{}", clear());
+        }
+        eprintln!("{line}");
     }
 
     fn show(&self) {
@@ -68,7 +66,7 @@ impl Reporter {
         } else {
             String::new()
         };
-        eprint!("\r\x1B[K{:3.0}%{left}", 100.0 * done.min(1.0));
+        eprint!("{}{:3.0}%{left}", clear(), 100.0 * done.min(1.0));
         let _ = io::stderr().flush();
     }
 }
@@ -164,9 +162,15 @@ pub fn run(
 impl Reporter {
     fn clear(&self) {
         if self.last_shown.lock().unwrap().take().is_some() {
-            eprint!("\r\x1B[K");
+            eprint!("{}", clear());
         }
     }
+}
+
+/// Removes the progress line. Not every Windows terminal understands the usual codes for this.
+fn clear() -> String {
+    const LONGEST: usize = "100%, 1000:00:00 left".len();
+    format!("\r{:LONGEST$}\r", "")
 }
 
 pub fn clock(seconds: u64) -> String {

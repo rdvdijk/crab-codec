@@ -66,10 +66,17 @@ impl Drop for Threads {
     }
 }
 
+/// The most samples of all channels together that jobs may hold at the same time. They take 512 MiB,
+/// and up to twice as much while a frame is being decoded. Ordinary audio stays far below this, but
+/// a tiny file can claim many frames of the largest size.
+const MAX_WAITING_SAMPLES: usize = 1 << 27;
+
 /// Results in the order in which their jobs were added, whatever order they finish in.
 pub struct OrderedResults<T> {
     pool: Option<ThreadPool>,
-    results: VecDeque<Pending<T>>,
+    /// With the number of samples that each of them holds.
+    results: VecDeque<(usize, Pending<T>)>,
+    samples: usize,
 }
 
 enum Pending<T> {
@@ -83,6 +90,7 @@ impl<T: Send + 'static> OrderedResults<T> {
         Self {
             pool,
             results: VecDeque::new(),
+            samples: 0,
         }
     }
 
@@ -92,15 +100,16 @@ impl<T: Send + 'static> OrderedResults<T> {
     pub fn is_full(&self) -> bool {
         // Some threads are slower than others, and the oldest result may be on one of those.
         let limit = self.pool.as_ref().map_or(1, |pool| 2 * pool.threads());
-        self.results.len() >= limit
+        self.results.len() >= limit || self.samples >= MAX_WAITING_SAMPLES
     }
 
     pub fn is_empty(&self) -> bool {
         self.results.is_empty()
     }
 
-    pub fn add(&mut self, job: impl FnOnce() -> T + Send + 'static) {
-        self.results.push_back(match &self.pool {
+    /// `samples` is the number of samples of all channels together that the job works on.
+    pub fn add(&mut self, samples: usize, job: impl FnOnce() -> T + Send + 'static) {
+        let result = match &self.pool {
             None => Pending::Ready(job()),
             Some(pool) => {
                 let (sender, receiver) = mpsc::sync_channel(1);
@@ -111,16 +120,20 @@ impl<T: Send + 'static> OrderedResults<T> {
                 }));
                 Pending::Running(receiver)
             }
-        });
+        };
+        self.samples += samples;
+        self.results.push_back((samples, result));
     }
 
     pub fn add_ready(&mut self, result: T) {
-        self.results.push_back(Pending::Ready(result));
+        self.results.push_back((0, Pending::Ready(result)));
     }
 
     /// Waits for the oldest result.
     pub fn next(&mut self) -> Option<T> {
-        Some(match self.results.pop_front()? {
+        let (samples, result) = self.results.pop_front()?;
+        self.samples -= samples;
+        Some(match result {
             Pending::Ready(result) => result,
             Pending::Running(receiver) => receiver
                 .recv()
@@ -131,6 +144,7 @@ impl<T: Send + 'static> OrderedResults<T> {
 
     pub fn clear(&mut self) {
         self.results.clear();
+        self.samples = 0;
     }
 }
 
@@ -147,7 +161,7 @@ mod tests {
     fn results_keep_their_order() {
         let mut results = OrderedResults::new(Some(pool(4)));
         for i in 0..50 {
-            results.add(move || {
+            results.add(1, move || {
                 thread::sleep(Duration::from_millis(50 - i));
                 i
             });
@@ -157,11 +171,23 @@ mod tests {
     }
 
     #[test]
+    fn large_jobs_limit_the_number_that_waits() {
+        let mut results = OrderedResults::new(Some(pool(4)));
+        for _ in 0..3 {
+            assert!(!results.is_full());
+            results.add(MAX_WAITING_SAMPLES / 3 + 1, || ());
+        }
+        assert!(results.is_full());
+        results.next();
+        assert!(!results.is_full());
+    }
+
+    #[test]
     fn a_panic_reaches_the_caller_and_the_pool_survives() {
         let pool = pool(1);
         let mut results = OrderedResults::new(Some(pool.clone()));
-        results.add(|| panic!("expected by this test"));
-        results.add(|| 7);
+        results.add(1, || panic!("expected by this test"));
+        results.add(1, || 7);
         let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| results.next()));
         assert!(first.is_err());
         assert_eq!(results.next(), Some(7));

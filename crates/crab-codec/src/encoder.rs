@@ -49,6 +49,7 @@ impl<W: Write> Encoder<W> {
         Self::with_options(output, format, EncoderOptions::default())
     }
 
+    /// Fails if the audio format or an option is not supported, before anything is written.
     pub fn with_options(
         mut output: W,
         format: AudioFormat,
@@ -144,8 +145,9 @@ impl<W: Write> Encoder<W> {
         let samples = std::mem::take(&mut self.pending);
         let format = self.header.format;
         let settings = Arc::clone(&self.settings);
-        self.frames
-            .add(move || encode_whole_frame(number, &samples, &format, &settings));
+        self.frames.add(samples.len(), move || {
+            encode_whole_frame(number, &samples, &format, &settings)
+        });
         if self.frames.is_full() {
             self.write_frame()?;
         }

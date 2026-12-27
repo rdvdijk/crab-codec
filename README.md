@@ -2,12 +2,15 @@
 
 **CRAB: Completely Reversible Audio Bitstream** is a lossless audio codec in development, written in Rust. Its files use the `.crab` extension.
 
-CRAB aims to:
+CRAB:
 
-- make smaller files than FLAC
-- use all CPU cores for both encoding and decoding
-- support tags and pictures the way FLAC does
-- restore original WAV files byte for byte
+- makes smaller files than FLAC: 3.7 to 4.9% smaller in total on our two sets of recordings
+- uses all CPU cores for both encoding and decoding
+- supports tags and pictures the way FLAC does
+- restores original WAV files byte for byte
+- keeps damage local: a damaged file loses only the parts that were hit
+
+In exchange, decoding takes more work than for FLAC: an hour of music takes about half a minute on a laptop with 20 threads, and about two minutes on one thread. It also needs more memory, about 150 MB with that many threads. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. Download it to view it in a browser.
 
 **CRAB is new, so keep your originals for now.** Everything below works, and version 1 of the format is final, but it still needs more testing before version 1.0. See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
 
@@ -40,6 +43,26 @@ crab decode song.crab && flac song.wav
 crab tag song.crab --export-tags - | metaflac --import-tags-from=- song.flac
 ```
 
+### What it supports
+
+- **Audio:** 8 to 24 bits, 1 to 8 channels, up to 768 kHz. 32-bit integer and floating-point audio is refused.
+- **Input:** WAV, including files over 4 GB (RF64), FLAC and raw audio.
+- **Systems:** Linux on x86-64 is tested. The decoder is also tested as ARM64 code in an emulator. Windows and macOS should work, but nobody has tried them yet. On Windows, use `-r` with a folder instead of `*.wav`, because the command line there does not expand `*`.
+
+### Damaged files
+
+`crab test` says which samples are damaged. `crab decode --salvage` writes what is left, with silence in place of the damage.
+
+## Use in a program
+
+The library `crab-codec` reads and writes streams, with or without threads. This command opens its documentation, with examples:
+
+```bash
+cargo doc -p crab-codec --no-deps --open
+```
+
+Broken or malicious files give an error, not a crash, and memory use has a limit. Time does not: silence takes almost no space, and in the worst case that the format allows, a frame of 2 kB takes ten minutes. A program that accepts files from strangers should stop decoding after a time of its own choice.
+
 ## Development
 
 ```bash
@@ -56,6 +79,12 @@ A second decoder in Python follows the specification step by step, to check that
 
 ```bash
 python3 tools/reference-decoder/crab_decode.py testdata/reference/violin-normal.crab
+```
+
+The fuzzer changes files at random to find input that breaks the decoder or the file readers. It takes a minute by default:
+
+```bash
+tools/fuzz/run.sh
 ```
 
 Benchmarks compare CRAB with FLAC, WavPack, Monkey's Audio and OptimFROG. FLAC and WavPack are available from most package managers. These scripts install the other two in `tools/codecs/bin`, inside this project only:
