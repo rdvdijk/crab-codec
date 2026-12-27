@@ -3,9 +3,17 @@
 version = 4
 
 [[package]]
+name = "crab-bench"
+version = "0.1.0"
+
+[[package]]
 name = "crab-cli"
 version = "0.1.0"
 
 [[package]]
 name = "crab-codec"
+version = "0.1.0"
+
+[[package]]
+name = "crab-test-signals"
 version = "0.1.0"

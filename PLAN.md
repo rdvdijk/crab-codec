@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestone 1 is next.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestone 1 is done, and milestone 2 is next.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -12,7 +12,7 @@ Checkboxes track progress. Items marked *(proposed)* are my defaults and open to
 | --- | --- |
 | Lossless | Decoded audio is bit-identical to the input for every supported format, checked by tests, fuzzing and a hash stored in each file |
 | Reversible WAV files | WAV → CRAB → WAV gives back the original file byte for byte, including its header and extra chunks |
-| Smaller than FLAC | On the test corpus, the default preset is smaller than `flac -8 -e -p` in total and on at least 95% of the files. Target: 3% smaller in total, 5% with the `max` preset |
+| Smaller than FLAC | On the test corpus, the default preset is smaller than `flac -8 -e -p` in total and on at least 95% of the files. Target: 3% smaller in total, 4% with the `max` preset |
 | Fast through parallelism | Encoding and decoding both use all cores, with at least 70% of ideal scaling across the physical cores on files of a few minutes or longer |
 | Fast enough on one core | Each preset meets a minimum decoding speed, measured as a multiple of real time on one core. The minimums are set from the milestone 2 results |
 | Tags like FLAC | Tags and pictures from a FLAC file survive FLAC → CRAB → FLAC unchanged |
@@ -52,6 +52,7 @@ PCM → split into frames → per frame, in parallel:
 - Starting point: about 4 seconds per frame. Milestone 2 tests 1 to 10 seconds.
 - Frame types: silence/constant, compressed, and raw PCM. The raw fallback means incompressible audio grows only by the size of the headers.
 - Detect unused low bits, for example 16-bit audio stored as 24-bit.
+- Detect sample values that never occur *(experiment)*. Digital gain can leave such gaps, and OptimFROG gains 21% on the recordings that have them.
 
 ### Prediction *(proposed)*
 
@@ -147,9 +148,13 @@ crab-codec/
 ├── SPEC.md              format specification
 ├── crates/
 │   ├── crab-codec/      library: codec, container, tags, streaming API
+│   ├── crab-test-signals/  generated edge cases for tests
 │   └── crab-cli/        the `crab` command
 ├── tools/corpus/        corpus manifest and download script
 ├── tools/codecs/        install scripts for the codecs we compare with
+├── tools/bench/         comparison with other codecs
+├── benchmarks/          recorded results
+├── testdata/            small audio set for automated tests
 ├── benches/             speed benchmarks
 ├── fuzz/                fuzz targets
 └── corpus/              test audio, ignored by git
@@ -179,12 +184,12 @@ Each milestone ends with its "Done when" condition met.
 - [x] Split it into a tuning set and a held-out set by release, so that we do not tune to the test
 - [x] Write a repeatable, verified download script
 - [x] Download the full corpus and check every file for signs of earlier lossy compression
-- [ ] Pick about 10 minutes of excerpts from the tuning set for quick checks
-- [ ] Generate edge cases: silence, full-scale noise, impulses, single samples, extreme values
+- [x] Take a 25-second excerpt of every tuning recording for quick checks, 10 minutes in total. The benchmark tool cuts these itself
+- [x] Generate edge cases: silence, full-scale noise, impulses, single samples, extreme values. See `crates/crab-test-signals`
 - [x] Write install scripts for Monkey's Audio and OptimFROG, which put both in `tools/codecs/bin/` (ignored by git)
-- [ ] Write the benchmark script: size and speed against FLAC, Monkey's Audio, OptimFROG and WavPack, with tool versions recorded
-- [ ] Record the baselines. FLAC is the one to beat; the others show how much room is left
-- [ ] Add a small set of freely licensed or generated audio to the repository for CI
+- [x] Write the benchmark tool, `tools/bench`: size and speed against FLAC, Monkey's Audio, OptimFROG and WavPack, with tool versions recorded
+- [x] Record the baselines. FLAC is the one to beat; the others show how much room is left
+- [x] Add a small set of freely licensed audio to the repository for CI, in `testdata/audio`
 
 **Done when** one command produces a repeatable comparison table.
 
@@ -201,7 +206,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - Use `heldout` only to check goals at milestones, never to choose settings.
 - The Musopen string quartets and Hebrides overture were left out. They contain almost nothing above 16 kHz, which could make CRAB look better than it is.
 - Every recording decodes cleanly. None shows the sharp cutoff of an MP3 conversion: the steepest drop is 15 dB, against 36 to 65 dB for our own MP3 test conversions. This cannot rule out lossy samples inside a mix.
-- Known gaps: little modern, heavily limited commercial music, no surround music, and few vocal recordings. Kimiko Ishizaka plays on a different album in each set.
+- Known gaps: little modern, heavily limited commercial music, no surround music, and few vocal recordings. Two performers appear in both sets, with different works: Kimiko Ishizaka and the Czech National Symphony Orchestra.
 
 ### 2. Compression prototype
 
@@ -209,6 +214,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [ ] Compare frame lengths, filter lengths, stereo methods, warm start and entropy coders
 - [ ] Test per-frame filter selection, replaying the start of each frame, and blended entropy models. Keep each one only if its gain justifies its cost
 - [ ] Measure decoding speed per core for each option
+- [ ] Test coding around unused sample values. No tuning recording has them, so develop this with generated signals
 - [ ] Set the minimum decoding speed for each preset
 - [ ] Record the results and the chosen design in this file
 
@@ -305,7 +311,23 @@ None at the moment.
 | 2026-12-27 | Filter settings are stored per frame, so the encoder can choose the best ones for each frame |
 | 2026-12-27 | Test corpus: openly licensed recordings only for now, so that anyone can repeat the measurements |
 | 2026-12-27 | The project stays local for now. ARM64 must be tested before the format is frozen in milestone 5 |
+| 2026-12-27 | The size target for `max` is 4% instead of 5%, because the baselines show that 5% would mean beating OptimFROG near its maximum |
 
 ## Results
 
-No measurements yet. Benchmark results go here from milestone 1 onward.
+### Baselines, 2026-12-27
+
+Full tables are in [benchmarks/baseline/report.md](benchmarks/baseline/report.md). Sizes are totals compared with `flac -8 -e -p`. Speeds are multiples of real time on one thread of an i7-12700H.
+
+| Codec | Tuning | Held-out | Encoding | Decoding |
+| --- | ---: | ---: | ---: | ---: |
+| flac -8 -e -p | baseline | baseline | 7× | 602× |
+| flac -8 | +0.09% | +0.11% | 172× | 609× |
+| wavpack -hh -x3 | -0.23% | -0.35% | 21× | 194× |
+| mac extra high | +4.28% | +2.61% | 117× | 118× |
+| ofr 2 (default) | -2.32% | -3.97% | 79× | 107× |
+| ofr 10 | -4.66% | -5.79% | 9× | 16× |
+
+- **Monkey's Audio** does not detect 16-bit audio stored as 24-bit. Without those recordings it is 2.4% (tuning) and 2.6% (held-out) smaller than FLAC.
+- **Unused sample values** explain OptimFROG's better result on the held-out set. In the three `hairy-larry` recordings, 57% to 84% of the values near zero never occur. Without them, `ofr 2` saves 2.6% and `ofr 10` saves 4.4%.
+- **We have now looked at the held-out set once.** That finding came from it, so report CRAB's held-out results both with and without `hairy-larry`.

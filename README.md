@@ -35,7 +35,13 @@ tools/codecs/install-optimfrog.sh
 
 OptimFROG is optional. It is closed source and is downloaded over an unencrypted connection, so the script only checks that the file is the same one we first tested.
 
-The recordings are not part of this project and keep their own licences, listed in [tools/corpus/manifest.tsv](tools/corpus/manifest.tsv).
+This command compares the installed codecs on ten minutes of excerpts. Add `--help` to see the other options:
+
+```bash
+cargo run --release -p crab-bench
+```
+
+The recordings are not part of this project and keep their own licences, listed in [tools/corpus/manifest.tsv](tools/corpus/manifest.tsv). The same goes for the excerpts in [testdata](testdata/README.md).
 
 ## Licence
 
