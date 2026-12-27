@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 5 are done, and version 1 of the [format](SPEC.md) is final. Milestone 6 is next.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 6 are done, and version 1 of the [format](SPEC.md) is final. Milestone 7 is next.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -15,7 +15,7 @@ Checkboxes track progress. Items marked *(proposed)* are my defaults and open to
 | Smaller than FLAC | On the test corpus, the default preset is smaller than `flac -8 -e -p` in total and on at least 95% of the files. Target: 3% smaller in total, 4% with the `max` preset |
 | Fast through parallelism | Encoding and decoding both use all cores. On files of a few minutes or longer, they reach at least 70% of the total speed of as many independent single-thread runs |
 | Fast enough on one core | Decoding on one core of the development machine is at least 30× (`fast`), 20× (`normal`) and 10× (`max`) real time |
-| Tags like FLAC | Tags and pictures from a FLAC file survive FLAC → CRAB → FLAC unchanged |
+| Tags like FLAC | Tags, pictures and cue sheets from a FLAC file are kept unchanged in CRAB and can be exported again |
 | `.crab` files | One file extension, a documented format, and a version number in the file |
 
 The prototype meets both size targets on the full test sets. See [Results](#results).
@@ -25,6 +25,7 @@ The prototype meets both size targets on the full test sets. See [Results](#resu
 - Lossy or hybrid modes
 - DSD audio
 - Player plugins, and support in ffmpeg or other tools
+- FLAC output. Decode to WAV and use the `flac` tool instead
 - GPU encoding
 - Hardware or embedded decoders
 
@@ -93,7 +94,7 @@ The filter settings are stored in each frame, so the decoder does not need to kn
 | Part | Contents |
 | --- | --- |
 | Header | Magic bytes `CRAB`, format version, sample type, bit depth, channel count, sample rate, channel layout, frame length, checksum |
-| Metadata blocks | Kind, length and two checksums, then the data. Milestone 6 defines the kinds: tags, pictures, cue sheet, original-file data, padding. Unknown kinds are skipped |
+| Metadata blocks | Kind, length and two checksums, then the data. The kinds are tags, pictures, cue sheet, original file and padding. Unknown kinds are skipped |
 | Audio frames | Marker, frame number, sample count, payload length, payload and header checksums, then the payload, which includes the filter settings |
 | Footer | Marker, copy of the file header, total sample count, BLAKE3 hash of all audio, size of every frame, checksum, the footer's own length, end marker |
 
@@ -117,7 +118,8 @@ The filter settings are stored in each frame, so the decoder does not need to kn
 - Support the usual fields, such as `TITLE`, `ARTIST`, `ALBUM`, `TRACKNUMBER`, `DATE` and `REPLAYGAIN_*`, along with any custom name.
 - Store pictures with the same fields as FLAC: type, MIME type, description, dimensions and data.
 - Store tags at the front with padding, so most edits do not rewrite the audio.
-- Copy tags, pictures and cue sheets when converting from and to FLAC.
+- Copy tags, pictures and cue sheets when converting from FLAC. They are stored exactly as FLAC stores them, so FLAC output can still be added later.
+- Export tags as a text file that `metaflac` can import, and pictures as image files.
 
 ## Command line *(proposed)*
 
@@ -130,7 +132,7 @@ crab info   input.crab [--md5]
 crab tag    input.crab --set ARTIST=Name --remove COMMENT --import-picture cover.jpg
 ```
 
-- Input: WAV, FLAC and raw PCM. Output: WAV, FLAC and raw PCM. AIFF can follow later.
+- Input: WAV, FLAC and raw PCM. Output: WAV and raw PCM. AIFF can follow later.
 - `encode` accepts several files at once.
 - `encode --recursive` converts a whole folder, keeps its structure, skips files that are already converted and ends with a summary. It never deletes the originals.
 - `info --md5` decodes the audio and calculates its MD5, for comparison with the hash stored in a FLAC file.
@@ -158,7 +160,7 @@ crab-codec/
 └── corpus/              test audio, ignored by git
 ```
 
-- Keep dependencies few: the library uses `blake3` and `crc32fast`, and its tests use `claxon` to read FLAC. The thread pool uses only the standard library. A further candidate is `clap`. Check each crate's licence and maintenance before adding it.
+- Keep dependencies few: the library uses `blake3` and `crc32fast`, and for FLAC input `claxon` and `md5`. FLAC input is a feature that can be switched off, because `claxon` is licensed under Apache-2.0 only. The thread pool uses only the standard library. A further candidate is `clap`. Check each crate's licence and maintenance before adding it.
 - `unsafe` is allowed only in the SIMD module.
 
 ## Milestones
@@ -253,17 +255,18 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 
 ### 6. Tags and conversion
 
-- [ ] Tags, pictures, cue sheets and padding
-- [ ] Tag editing in place, with a safe rewrite when the padding runs out
-- [ ] WAV and FLAC input and output
-- [ ] Byte-for-byte WAV restoration, tested with unusual headers, odd-sized chunks, trailing data and RF64 files over 4 GB
-- [ ] `--discard-wav-data` option
+- [x] Tags, pictures, cue sheets and padding
+- [x] Tag editing in place, with a safe rewrite when the padding runs out
+- [x] WAV input and output, and FLAC input
+- [x] Byte-for-byte WAV restoration, tested with unusual headers, odd-sized chunks, trailing data and RF64 files over 4 GB
+- [x] Decoding without the stored WAV data, for the `--discard-wav-data` option of milestone 7
 
-**Done when** FLAC → CRAB → FLAC keeps the audio, tags and pictures unchanged, and WAV → CRAB → WAV gives identical files.
+**Done when** FLAC → CRAB keeps the audio, tags, pictures and cue sheets unchanged, and WAV → CRAB → WAV gives identical files.
 
 ### 7. Command-line tool
 
 - [ ] `encode`, `decode`, `test`, `info` (including `--md5`) and `tag`
+- [ ] WAV input through a pipe. The library needs to read the whole file first, so use a temporary file
 - [ ] Multiple files, recursive folder conversion, pipes, progress display and useful exit codes
 - [ ] End-to-end tests
 
@@ -298,7 +301,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 
 ## Open questions
 
-None at the moment.
+- **FLAC reader:** is `claxon` good enough, or do we write our own? It refuses two rare kinds of valid files and does not notice a change of the sample rate. See [Results](#tags-and-conversion-2026-12-27).
 
 ## Decision log
 
@@ -321,6 +324,7 @@ None at the moment.
 | 2026-12-27 | `SPEC.md` is approved as the basis for format version 1, including the copy of the file header in the footer. The freeze follows after the ARM64 test |
 | 2026-12-27 | ARM64 is tested with the QEMU emulator while the project stays local |
 | 2026-12-27 | Format version 1 is frozen. Every later version of CRAB must read these files, and existing reference files never change |
+| 2026-12-27 | No FLAC output. It is unusual for a codec's own tools and would need a FLAC encoder. Metadata is stored as in FLAC, so it can be added later |
 | 2026-12-27 | Scaling is compared with independent runs instead of the number of cores, because the power limit of a laptop slows all cores down when many of them work |
 
 ## Results
@@ -418,3 +422,12 @@ Sizes on the full tuning set after these changes, compared with `flac -8 -e -p`.
 | `fast` | -2.75% | -2.73% |
 | `normal` | -3.70% | -3.73% |
 | `max` | -4.02% | -4.09% |
+
+### Tags and conversion, 2026-12-27
+
+- **WAV files come back byte for byte:** 16 unusual files made by the tests, 11 written by `ffmpeg` and `flac`, the three WAV recordings in the tuning set, and an RF64 file of more than 4 GB. Files with floating-point, A-law or 32-bit audio are refused with a clear error.
+- **FLAC metadata is kept unchanged.** For all 21 FLAC recordings in the tuning set, the audio and tags are the same as `flac` and `metaflac` give. The metadata blocks themselves are copied without changes.
+- **Damaged input:** 2.8 million randomly damaged WAV, FLAC and CRAB files caused no crash. About 83,000 of the damaged WAV files were still readable, and all of them were restored exactly.
+- **The Python decoder** restores WAV files too, from the description in `SPEC.md`.
+- **Encoding reads a WAV file twice.** The hash of the whole file is stored before the audio, so it has to be known first.
+- **Limits of `claxon`:** it refuses valid FLAC files with escape codes in Rice partitions, and bit depths such as 15 that only the start of the file mentions. It also accepts a file whose sample rate changes halfway, which `flac` refuses. All three are rare. Not every FLAC block is kept: data of other programs (`APPLICATION`) is counted but left out.

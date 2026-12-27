@@ -60,7 +60,17 @@ Any number of blocks can follow. Each has this header, followed by its data:
 
 Kind 0 ends the metadata. Its size and data checksum are 0. The first frame, or the footer if there is no audio, comes directly after it.
 
-All other kinds are reserved for later additions to this document. Decoders skip kinds that they do not know. New kinds do not change the format version, because they do not affect the audio.
+| Kind | Contents |
+| ---: | --- |
+| 1 | Tags: the data of a FLAC `VORBIS_COMMENT` block, without the 4-byte header that FLAC puts before it. At most one block |
+| 2 | Picture: the data of a FLAC `PICTURE` block, likewise |
+| 3 | Cue sheet: the data of a FLAC `CUESHEET` block, likewise |
+| 4 | Original file: what is needed to restore the file that was encoded (section 8). At most one block |
+| 5 | Padding: room for later changes. The contents are ignored |
+
+FLAC's blocks are described in [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639), sections 8.6 to 8.8. Integers inside them have the byte order that FLAC uses. If a kind that may occur once occurs more often, the first block counts.
+
+All other kinds are reserved for later additions to this document. Decoders skip kinds that they do not know. New kinds do not change the format version, because they do not affect the audio. A program that changes metadata keeps the blocks that it does not know.
 
 ### 2.3 Frames
 
@@ -437,3 +447,33 @@ An encoder may make any choice that a decoder can follow. This section describes
 - **Renumbering:** tried if fewer than 95% of the values that are no louder than the average magnitude are used, and kept if the frame gets smaller.
 
 The range encoder must produce data from which the decoder in section 4 reads the intended values. Bytes at the end that are 0 can be left out.
+
+## 8. Original file
+
+A metadata block of kind 4 makes it possible to restore the encoded file byte for byte. It holds everything in that file outside the audio:
+
+| Offset | Type | Contents |
+| ---: | --- | --- |
+| 0 | `u8` | File type: 1 for WAV. Other values are reserved |
+| 1 | `u8` | Bytes per sample in the original file, `n`: 1 to 4 |
+| 2 | 32 bytes | BLAKE3 hash of the whole original file |
+| 34 | `u32` | Size of the part before the audio |
+| 38 | `u32` | Size of the part after the audio |
+| 42 | `u8` | 0 if the two parts are stored as they are, 1 if they are compressed. Other values are reserved |
+| 43 | Rest | Both parts, one directly after the other |
+
+The original file is the part before the audio, then the audio, then the part after it. The result is only right if its hash matches.
+
+**Audio in a WAV file:** all samples in order of time, and for each moment in order of channel. Shift each sample left by `8 * n - bits per sample`. If `n` is 1, add 128. Store the result as a little-endian integer of `n` bytes, in two's complement if it is negative. The block is invalid if `n` is less than the number of bits per sample divided by 8.
+
+**Compressed parts** are read with the range decoder of section 4, which starts anew at offset 43. Each byte is read as 8 bits, highest first. There are 65,536 models, and `previous` starts at 0:
+
+```text
+node = 1
+repeat 8 times:
+    node = node * 2 + bit read with model[previous * 256 + node]
+byte = node - 256
+previous = byte
+```
+
+The two parts together are at most 67,108,864 bytes if they are compressed. A block that claims more is invalid.

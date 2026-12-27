@@ -9,7 +9,7 @@ CRAB aims to:
 - support tags and pictures the way FLAC does
 - restore original WAV files byte for byte
 
-**CRAB is not ready for use yet.** The library can write and read `.crab` files, and version 1 of the format is final, but the `crab` command does nothing so far. See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
+**CRAB is not ready for use yet.** The library can write and read `.crab` files, convert WAV and FLAC files and handle tags. Version 1 of the format is final, but the `crab` command does nothing so far. See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
 
 ## Development
 
@@ -50,6 +50,8 @@ cargo run --release -p crab-bench
 The recordings are not part of this project and keep their own licences, listed in [tools/corpus/manifest.tsv](tools/corpus/manifest.tsv). The same goes for the excerpts in [testdata](testdata/README.md).
 
 ## Licence
+
+The optional `flac` feature of the library is on by default. It uses `claxon`, which is licensed under Apache-2.0 only.
 
 Licensed under either of these, at your option:
 

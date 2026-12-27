@@ -22,7 +22,10 @@
 //! # Ok::<(), crab_codec::Error>(())
 //! ```
 //!
-//! Both use only the calling thread, unless they get a [`ThreadPool`]. The encoded file does not
+//! [`WavReader`] and `FlacReader` read audio and metadata from other files. [`write_wav`] restores
+//! an encoded WAV file byte for byte, if [`WavReader::original_file`] was stored with it.
+//!
+//! The encoder and decoder use only the calling thread, unless they get a [`ThreadPool`]. The encoded file does not
 //! depend on the number of threads.
 //!
 //! Everything that influences decoding uses integer arithmetic only, so that every platform
@@ -33,21 +36,32 @@ mod container;
 mod decoder;
 mod encoder;
 mod error;
+#[cfg(feature = "flac")]
+mod flac;
 mod format;
 mod frame;
 mod least_squares;
 mod lms;
+mod metadata;
+mod original;
 mod pool;
 mod predictor;
 mod residual;
 mod settings;
 mod simd;
 mod sparse;
+mod update;
+mod wav;
 
 pub use container::MetadataBlock;
 pub use decoder::{Block, Decoder};
 pub use encoder::{Encoder, EncoderOptions};
 pub use error::Error;
+#[cfg(feature = "flac")]
+pub use flac::FlacReader;
 pub use format::AudioFormat;
+pub use metadata::{Picture, Tags};
 pub use pool::ThreadPool;
 pub use settings::{Filter, Settings};
+pub use update::update_metadata;
+pub use wav::{WavOutput, WavReader, write_wav};

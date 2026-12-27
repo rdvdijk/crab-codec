@@ -4,9 +4,10 @@
 It is thousands of times slower than the real one, and stops at the first sign of damage. It needs
 only Python 3.10 or later.
 
-Usage: crab_decode.py input.crab [output.raw]
+Usage: crab_decode.py input.crab [output]
 
-The output has the samples in the form that the hash covers: interleaved, signed, little-endian.
+The output is the original file, if the input has what is needed to restore it. Otherwise it has the
+samples in the form that the hash covers: interleaved, signed, little-endian.
 """
 
 import math
@@ -95,22 +96,27 @@ class FileHeader:
         require(1 <= self.frame_length <= 4_194_304, "invalid frame length")
 
 
-def skip_metadata(reader):
+def read_original_file_block(reader):
+    """Skips the metadata, except for the first block of kind 4."""
+    original = None
     while True:
         fields = reader.checked(13)
         kind, size, checksum = fields.number(1), fields.number(4), fields.number(4)
         if kind == 0:
             require(size == 0 and checksum == 0, "invalid end of metadata")
-            return
-        require(zlib.crc32(reader.take(size)) == checksum, "a metadata block is damaged")
+            return original
+        data = reader.take(size)
+        require(zlib.crc32(data) == checksum, "a metadata block is damaged")
+        if kind == 4 and original is None:
+            original = data
 
 
 def decode_file(data):
-    """Returns the file header and the bytes that the hash covers."""
+    """Returns the file header, the bytes that the hash covers and the original file or None."""
     header = FileHeader(data)
     reader = Reader(data)
     reader.take(24)
-    skip_metadata(reader)
+    original = read_original_file_block(reader)
 
     audio = bytearray()
     total = 0
@@ -144,7 +150,9 @@ def decode_file(data):
     require([footer.number(4) for _ in range(count)] == frame_sizes, "a frame size is wrong")
     require(reader.number(4) == 84 + 4 * count, "the size of the footer is wrong")
     require(reader.take(4) == b"BARC", "the end marker is missing")
-    return header, bytes(audio)
+    if original is not None:
+        original = restore(original, header, audio)
+    return header, bytes(audio), original
 
 
 # Section 3
@@ -505,6 +513,51 @@ class Residuals:
         return residual
 
 
+# Section 8
+
+
+def restore(block, header, audio):
+    reader = Reader(block)
+    require(reader.number(1) == 1, "unknown type of original file")
+    size = reader.number(1)
+    require(header.sample_bytes <= size <= 4, "invalid size of the original samples")
+    expected = reader.take(32)
+    before, after = reader.number(4), reader.number(4)
+    storage = reader.number(1)
+    if storage == 0:
+        parts = reader.take(before + after)
+    else:
+        require(storage == 1 and before + after <= 67_108_864, "invalid original file")
+        parts = decompress(block[43:], before + after)
+
+    file = bytearray(parts[:before])
+    for i in range(0, len(audio), header.sample_bytes):
+        sample = int.from_bytes(audio[i : i + header.sample_bytes], "little", signed=True)
+        sample <<= 8 * size - header.bits
+        if size == 1:
+            file.append(sample + 128)
+        else:
+            file += sample.to_bytes(size, "little", signed=True)
+    file += parts[before:]
+    require(blake3(bytes(file)) == expected, "the restored file is wrong")
+    return bytes(file)
+
+
+def decompress(data, count):
+    coder = RangeDecoder(data)
+    models = {}
+    previous = 0
+    result = bytearray()
+    for _ in range(count):
+        node = 1
+        for _ in range(8):
+            model = models.setdefault(previous * 256 + node, Model())
+            node = node * 2 + model.read(coder)
+        previous = node - 256
+        result.append(previous)
+    return bytes(result)
+
+
 # BLAKE3, after https://github.com/BLAKE3-team/BLAKE3-specs
 
 BLAKE3_START = (
@@ -563,17 +616,18 @@ def main():
     with open(sys.argv[1], "rb") as file:
         data = file.read()
     try:
-        header, audio = decode_file(data)
+        header, audio, original = decode_file(data)
     except Invalid as error:
         sys.exit(f"{sys.argv[1]}: {error}")
     samples = len(audio) // header.sample_bytes // header.channels
     print(
         f"{sys.argv[1]}: ok, {samples} samples, {header.channels} channels, "
         f"{header.bits} bits, {header.sample_rate} Hz"
+        + ("" if original is None else f", original file of {len(original)} bytes restored")
     )
     if len(sys.argv) == 3:
         with open(sys.argv[2], "wb") as file:
-            file.write(audio)
+            file.write(audio if original is None else original)
 
 
 if __name__ == "__main__":

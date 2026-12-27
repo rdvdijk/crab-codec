@@ -11,6 +11,7 @@ Small `.crab` files for testing decoders. Together they use every frame type and
 | `constant` | Constant frames |
 | `verbatim` | Verbatim frames |
 | `metadata` | Unknown metadata blocks, one of them empty |
+| `wav-8-bit`, `wav-24-bit-in-4-bytes` | WAV files that can be restored. Their other data is stored as it is in the first one, and compressed in the second one |
 | `tiny-frames` | Many frames of 17 samples |
 | `clicks` | Loud clicks in quiet 24-bit audio, which reach the limits of the arithmetic |
 | `gaps-in-one-channel` | One renumbered channel and one normal channel |

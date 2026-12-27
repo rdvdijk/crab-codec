@@ -68,15 +68,9 @@ impl<W: Write> Encoder<W> {
             format,
             frame_length,
         };
+        let metadata = MetadataBlock::write_all(&options.metadata)?;
         output.write_all(&header.to_bytes())?;
-        for block in &options.metadata {
-            if block.kind == 0 {
-                return Err(Error::InvalidInput("metadata blocks cannot have kind 0"));
-            }
-            output.write_all(&MetadataBlock::header(block.kind, &block.data)?)?;
-            output.write_all(&block.data)?;
-        }
-        output.write_all(&MetadataBlock::end())?;
+        output.write_all(&metadata)?;
         Ok(Self {
             output,
             header,

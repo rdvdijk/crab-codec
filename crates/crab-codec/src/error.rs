@@ -13,7 +13,15 @@ pub enum Error {
     UnsupportedVersion(u8),
     /// The audio has properties that CRAB does not support.
     UnsupportedAudio(&'static str),
-    /// The encoder was called with invalid arguments.
+    /// The input is not a WAV file that can be read, for this reason.
+    InvalidWav(&'static str),
+    /// The input is not a FLAC file that can be read, for this reason.
+    InvalidFlac(String),
+    /// The metadata of the file is damaged.
+    DamagedMetadata,
+    /// The restored file differs from the one that was encoded.
+    OriginalMismatch,
+    /// A function was called with invalid arguments.
     InvalidInput(&'static str),
     /// Samples `start..end` of each channel could not be read. Decoding can continue after them.
     DamagedAudio {
@@ -36,6 +44,12 @@ impl fmt::Display for Error {
                 write!(f, "format version {version} is not supported")
             }
             Self::UnsupportedAudio(reason) | Self::InvalidInput(reason) => f.write_str(reason),
+            Self::InvalidWav(reason) => write!(f, "invalid WAV file: {reason}"),
+            Self::InvalidFlac(reason) => write!(f, "invalid FLAC file: {reason}"),
+            Self::DamagedMetadata => f.write_str("the metadata is damaged"),
+            Self::OriginalMismatch => {
+                f.write_str("the restored file differs from the one that was encoded")
+            }
             Self::DamagedAudio { start, end } => {
                 write!(f, "samples {start} to {} are damaged or missing", end - 1)
             }

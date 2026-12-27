@@ -6,7 +6,11 @@
 mod common;
 
 use common::{Random, decode, encode, read_flac, testdata};
-use crab_codec::{AudioFormat, Decoder, EncoderOptions, Filter, MetadataBlock, Settings};
+use crab_codec::{
+    AudioFormat, Decoder, EncoderOptions, Filter, MetadataBlock, Settings, WavOutput, WavReader,
+    write_wav,
+};
+use std::io::Cursor;
 use std::{env, fs};
 
 struct Case {
@@ -168,7 +172,54 @@ fn cases() -> Vec<Case> {
         },
     ];
     cases.push(metadata);
+    cases.extend(files_with_originals());
     cases
+}
+
+/// Encoded WAV files: one that is stored as it is, and one that is compressed.
+fn files_with_originals() -> [Case; 2] {
+    let mut random = Random::new(9);
+    let mut wav = |name, sample_bytes: u16, junk: usize, frames: usize| {
+        let channels = 2;
+        let moment_bytes = channels * sample_bytes;
+        let mut file = b"RIFF\0\0\0\0WAVEJUNK".to_vec();
+        file.extend((junk as u32).to_le_bytes());
+        file.resize(file.len() + junk, 0);
+        file.extend(b"fmt \x10\0\0\0\x01\0");
+        file.extend(channels.to_le_bytes());
+        file.extend(48_000_u32.to_le_bytes());
+        file.extend((48_000 * u32::from(moment_bytes)).to_le_bytes());
+        file.extend(moment_bytes.to_le_bytes());
+        file.extend((8 * sample_bytes).to_le_bytes());
+        file.extend(b"data");
+        file.extend((frames as u32 * u32::from(moment_bytes)).to_le_bytes());
+        for _ in 0..frames * usize::from(channels) {
+            // The first of 4 bytes has to be 0, because only 24 bits are supported.
+            let sample = (random.below(1 << 8) as u32) << (8 * sample_bytes - 8);
+            file.extend(&sample.to_le_bytes()[..sample_bytes.into()]);
+        }
+        file.extend(b"LIST\x12\0\0\0INFOINAM\x06\0\0\0Title\0");
+        let size = file.len() as u32 - 8;
+        file[4..8].copy_from_slice(&size.to_le_bytes());
+
+        let mut reader = WavReader::new(Cursor::new(file)).unwrap();
+        let mut samples = Vec::new();
+        while let Some(more) = reader.read().unwrap() {
+            samples.extend(more);
+        }
+        let mut case = case(name, (48_000, 2, 16), Settings::fast(), 1_000, samples);
+        case.format = reader.format();
+        case.options.metadata = vec![
+            reader.tags().unwrap().to_block().unwrap(),
+            reader.original_file(),
+            MetadataBlock::padding(20),
+        ];
+        case
+    };
+    [
+        wav("wav-8-bit", 1, 0, 700),
+        wav("wav-24-bit-in-4-bytes", 4, 3_000, 500),
+    ]
 }
 
 fn add_reference_files() {
@@ -220,6 +271,11 @@ fn reference_files_decode_as_expected() {
         let name = file.strip_suffix(".crab").unwrap();
         let bytes = fs::read(folder.join(file)).unwrap();
         assert_eq!(describe(name, &bytes).trim_end(), row);
+        if name.starts_with("wav-") {
+            let mut decoder = Decoder::new(Cursor::new(&bytes)).unwrap();
+            let output = write_wav(&mut decoder, std::io::sink()).unwrap();
+            assert_eq!(output, WavOutput::Original);
+        }
         checked += 1;
     }
     let files = fs::read_dir(folder).unwrap();

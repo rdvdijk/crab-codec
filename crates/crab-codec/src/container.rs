@@ -14,7 +14,6 @@ use crate::frame::max_frame_bytes;
 use std::io::{self, Read, Seek, SeekFrom};
 
 const MAGIC: [u8; 4] = *b"CRAB";
-/// 0 until the format is final.
 const VERSION: u8 = 1;
 const INTEGER_SAMPLES: u8 = 0;
 
@@ -92,17 +91,51 @@ impl FileHeader {
 /// Data about the audio, such as tags. The meaning of `data` depends on `kind`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MetadataBlock {
-    /// From 1 to 255. No kinds have been defined yet.
+    /// From 1 to 255. The constants of this type are the kinds that have a meaning.
     pub kind: u8,
     pub data: Vec<u8>,
 }
 
 impl MetadataBlock {
-    const HEADER_BYTES: usize = 13;
+    /// Holds [`Tags`](crate::Tags).
+    pub const TAGS: u8 = 1;
+    /// Holds a [`Picture`](crate::Picture).
+    pub const PICTURE: u8 = 2;
+    /// Holds the data of a FLAC `CUESHEET` block.
+    pub const CUE_SHEET: u8 = 3;
+    /// Holds what is needed to restore the file that was encoded.
+    pub const ORIGINAL_FILE: u8 = 4;
+    /// Leaves room for later changes.
+    pub const PADDING: u8 = 5;
+
+    /// What a block adds to the size of a file besides its data.
+    pub(crate) const HEADER_BYTES: usize = 13;
     const END: u8 = 0;
 
+    /// Room for this many bytes of later changes. See [`update_metadata`](crate::update_metadata).
+    pub fn padding(bytes: usize) -> Self {
+        Self {
+            kind: Self::PADDING,
+            data: vec![0; bytes],
+        }
+    }
+
+    /// The blocks as they are stored in a file, with the end of the metadata.
+    pub(crate) fn write_all(blocks: &[Self]) -> Result<Vec<u8>, Error> {
+        let mut out = Vec::new();
+        for block in blocks {
+            if block.kind == Self::END {
+                return Err(Error::InvalidInput("metadata blocks cannot have kind 0"));
+            }
+            out.extend(Self::header(block.kind, &block.data)?);
+            out.extend(&block.data);
+        }
+        out.extend(Self::end());
+        Ok(out)
+    }
+
     /// The data follows this header.
-    pub fn header(kind: u8, data: &[u8]) -> Result<[u8; Self::HEADER_BYTES], Error> {
+    fn header(kind: u8, data: &[u8]) -> Result<[u8; Self::HEADER_BYTES], Error> {
         let length = u32::try_from(data.len())
             .map_err(|_| Error::InvalidInput("a metadata block is too large"))?;
         let mut out = vec![kind];
@@ -111,7 +144,7 @@ impl MetadataBlock {
         Ok(with_checksum(out))
     }
 
-    pub fn end() -> [u8; Self::HEADER_BYTES] {
+    fn end() -> [u8; Self::HEADER_BYTES] {
         with_checksum(vec![Self::END, 0, 0, 0, 0, 0, 0, 0, 0])
     }
 }

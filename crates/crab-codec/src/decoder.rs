@@ -97,6 +97,16 @@ impl<R: Read> Decoder<R> {
         &self.metadata
     }
 
+    /// The first block of a kind.
+    pub fn metadata_block(&self, kind: u8) -> Option<&MetadataBlock> {
+        self.metadata.iter().find(|block| block.kind == kind)
+    }
+
+    /// Where the audio starts in the file.
+    pub(crate) fn audio_start(&self) -> u64 {
+        self.audio_start
+    }
+
     /// Whether [`Decoder::metadata`] is complete. Damaged blocks are left out.
     pub fn metadata_is_intact(&self) -> bool {
         self.metadata_is_intact
