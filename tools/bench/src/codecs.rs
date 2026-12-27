@@ -1,5 +1,7 @@
 //! The codecs under comparison and how to call them, limited to one thread each.
 
+use crate::{Result, crab};
+use crab_codec::Settings;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -7,8 +9,12 @@ use std::process::{Command, Stdio};
 pub struct Codec {
     pub name: &'static str,
     extension: &'static str,
-    encoder: Tool,
-    decoder: Tool,
+    implementation: Implementation,
+}
+
+enum Implementation {
+    Crab(fn() -> Settings),
+    Installed { encoder: Tool, decoder: Tool },
 }
 
 struct Tool {
@@ -25,36 +31,51 @@ pub const CODECS: &[Codec] = &[
     Codec {
         name: "wavpack -hh -x3",
         extension: "wv",
-        encoder: Tool {
-            program: "wavpack",
-            args: "-hh -x3 --threads=1 -q -y {in} -o {out}",
-            version_args: "--version",
-        },
-        decoder: Tool {
-            program: "wvunpack",
-            args: "--threads=1 -q -y {in} -o {out}",
-            version_args: "--version",
+        implementation: Implementation::Installed {
+            encoder: Tool {
+                program: "wavpack",
+                args: "-hh -x3 --threads=1 -q -y {in} -o {out}",
+                version_args: "--version",
+            },
+            decoder: Tool {
+                program: "wvunpack",
+                args: "--threads=1 -q -y {in} -o {out}",
+                version_args: "--version",
+            },
         },
     },
     mac("mac normal", "{in} {out} -c2000 -threads=1"),
     mac("mac extra high", "{in} {out} -c4000 -threads=1"),
     ofr("ofr 2 (default)", "--encode --preset 2 {in} --output {out}"),
     ofr("ofr 10", "--encode --preset 10 {in} --output {out}"),
+    crab("crab fast", Settings::fast),
+    crab("crab normal", Settings::normal),
+    crab("crab max", Settings::max),
 ];
+
+const fn crab(name: &'static str, settings: fn() -> Settings) -> Codec {
+    Codec {
+        name,
+        extension: "crab",
+        implementation: Implementation::Crab(settings),
+    }
+}
 
 const fn flac(name: &'static str, args: &'static str) -> Codec {
     Codec {
         name,
         extension: "flac",
-        encoder: Tool {
-            program: "flac",
-            args,
-            version_args: "--version",
-        },
-        decoder: Tool {
-            program: "flac",
-            args: "-d -s -f -o {out} {in}",
-            version_args: "--version",
+        implementation: Implementation::Installed {
+            encoder: Tool {
+                program: "flac",
+                args,
+                version_args: "--version",
+            },
+            decoder: Tool {
+                program: "flac",
+                args: "-d -s -f -o {out} {in}",
+                version_args: "--version",
+            },
         },
     }
 }
@@ -63,15 +84,17 @@ const fn mac(name: &'static str, args: &'static str) -> Codec {
     Codec {
         name,
         extension: "ape",
-        encoder: Tool {
-            program: "mac",
-            args,
-            version_args: "",
-        },
-        decoder: Tool {
-            program: "mac",
-            args: "{in} {out} -d -threads=1",
-            version_args: "",
+        implementation: Implementation::Installed {
+            encoder: Tool {
+                program: "mac",
+                args,
+                version_args: "",
+            },
+            decoder: Tool {
+                program: "mac",
+                args: "{in} {out} -d -threads=1",
+                version_args: "",
+            },
         },
     }
 }
@@ -80,15 +103,17 @@ const fn ofr(name: &'static str, args: &'static str) -> Codec {
     Codec {
         name,
         extension: "ofr",
-        encoder: Tool {
-            program: "ofr",
-            args,
-            version_args: "",
-        },
-        decoder: Tool {
-            program: "ofr",
-            args: "--decode {in} --output {out}",
-            version_args: "",
+        implementation: Implementation::Installed {
+            encoder: Tool {
+                program: "ofr",
+                args,
+                version_args: "",
+            },
+            decoder: Tool {
+                program: "ofr",
+                args: "--decode {in} --output {out}",
+                version_args: "",
+            },
         },
     }
 }
@@ -98,33 +123,34 @@ impl Codec {
         dir.join(format!("{stem}.{}", self.extension))
     }
 
-    pub fn encode(&self, input: &Path, output: &Path) -> io::Result<()> {
-        self.encoder.run(input, output)
+    pub fn encode(&self, input: &Path, output: &Path) -> Result<()> {
+        match &self.implementation {
+            Implementation::Crab(settings) => crab::encode(input, output, &settings()),
+            Implementation::Installed { encoder, .. } => Ok(encoder.run(input, output)?),
+        }
     }
 
-    pub fn decode(&self, input: &Path, output: &Path) -> io::Result<()> {
-        self.decoder.run(input, output)
+    pub fn decode(&self, input: &Path, output: &Path) -> Result<()> {
+        match &self.implementation {
+            Implementation::Crab(_) => crab::decode(input, output),
+            Implementation::Installed { decoder, .. } => Ok(decoder.run(input, output)?),
+        }
     }
 
     pub fn is_installed(&self) -> bool {
-        [&self.encoder, &self.decoder]
-            .iter()
-            .all(|tool| tool.start(&[]).is_ok())
+        match &self.implementation {
+            Implementation::Crab(_) => true,
+            Implementation::Installed { encoder, decoder } => [encoder, decoder]
+                .iter()
+                .all(|tool| tool.start(&[]).is_ok()),
+        }
     }
 
-    /// The first line of output that mentions the version.
     pub fn version(&self) -> String {
-        let args: Vec<_> = self.encoder.version_args.split_whitespace().collect();
-        let Ok(output) = self.encoder.start(&args) else {
-            return "unknown".to_owned();
-        };
-        let text = [output.stdout, output.stderr].concat();
-        String::from_utf8_lossy(&text)
-            .lines()
-            .find(|line| line.contains(|c: char| c.is_ascii_digit()))
-            .and_then(|line| line.split(" Copyright").next())
-            .map_or("unknown", |line| line.trim_matches(['-', ' ']))
-            .to_owned()
+        match &self.implementation {
+            Implementation::Crab(_) => "crab-codec from this repository".to_owned(),
+            Implementation::Installed { encoder, .. } => encoder.version(),
+        }
     }
 }
 
@@ -139,6 +165,21 @@ impl Tool {
         } else {
             Command::new(self.program)
         }
+    }
+
+    /// The first line of output that mentions the version.
+    fn version(&self) -> String {
+        let args: Vec<_> = self.version_args.split_whitespace().collect();
+        let Ok(output) = self.start(&args) else {
+            return "unknown".to_owned();
+        };
+        let text = [output.stdout, output.stderr].concat();
+        String::from_utf8_lossy(&text)
+            .lines()
+            .find(|line| line.contains(|c: char| c.is_ascii_digit()))
+            .and_then(|line| line.split(" Copyright").next())
+            .map_or("unknown", |line| line.trim_matches(['-', ' ']))
+            .to_owned()
     }
 
     fn start(&self, args: &[&str]) -> io::Result<std::process::Output> {

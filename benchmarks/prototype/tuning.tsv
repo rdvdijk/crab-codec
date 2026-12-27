@@ -1,0 +1,25 @@
+set	group	file	seconds	wav	flac -8 -e -p	crab fast	crab normal	crab max
+tuning	bat-shimon-burger	01opening.flac	277.0	48854236	22792796	21905699	21119397	20961758
+tuning	bat-shimon-burger	04blackprisonsongmeetsjewishsoul.flac	501.8	88513600	41582627	40035841	38836343	38582464
+tuning	bat-shimon-burger	07improvisationing.flac	319.2	56299920	26849838	25866443	25272433	25052127
+tuning	broke-for-free	broke-for-free-layers-01-as-colourful-as-ever.flac	234.9	67644926	44605804	43770241	43571859	43482242
+tuning	broke-for-free	broke-for-free-layers-06-murmur.flac	248.6	71588618	48468782	47708232	47561497	47508765
+tuning	broke-for-free	brokeforfree-layers-09quitbitching.flac	244.2	70332680	50498332	49646494	49530010	49484632
+tuning	hpr2620	hpr2620-source.flac	1471.1	194620002	120953966	116954235	116518298	116414884
+tuning	musopen-orchestral-quiet	bedichsmetana-mvlast-vltava.flac	770.9	222007340	143162835	140256320	137978672	137348014
+tuning	musopen-orchestral-quiet	edvardgrieg-peergyntsuiteno-1op-46-01-morning.flac	229.2	66004760	39216857	38699760	38251824	38084368
+tuning	musopen-orchestral-quiet	peergyntsuiteno-1op-46-04-inthehallofthemountainking.flac	154.1	44378258	25696070	25345203	25263328	25233186
+tuning	musopen-schubert	franzschubert-sonatainamajord-664-03-allegro.flac	347.9	92045564	20098555	18974381	18383733	18096061
+tuning	musopen-schubert	franzschubert-sonatainaminord-784-02-andante.flac	229.8	60794540	11686262	10942918	10589913	10411056
+tuning	musopen-schubert	franzschubert-sonataincminord-958-03-menuettoallegro.flac	194.6	51494732	10306381	9812770	9552720	9469925
+tuning	open-goldberg	j-s-bach-open-goldberg-variations-bwv-988-piano-01-aria.flac	299.5	172523564	78778407	77395443	77053482	76736147
+tuning	open-goldberg	variations-bwv-988-piano-08-variatio-7-a-1-ovvero-2-clav.flac	132.3	76177970	35132800	34497368	34328218	34163749
+tuning	paniq	01-paniq-8-bit-pioneers.flac	140.6	24796844	16076358	15538863	15482968	15470458
+tuning	paniq	07-paniq-i-hope-you-are-believing.flac	144.0	25401072	14626557	14156637	14114755	14117418
+tuning	paniq	10-paniq-nuts-and-bolts.flac	203.3	35862792	26644600	26041095	26043761	26023152
+tuning	the-crypts	01-teenager.wav	129.4	22829132	11982262	11454388	11362166	11319080
+tuning	the-crypts	04-no-life-after-crypts.wav	255.3	45041028	22749959	21844959	21725154	21699171
+tuning	the-crypts	06-shrink-your-head.wav	271.1	47817140	24105499	23207631	23061123	23023166
+tuning	unfound88	unfound88-02-fall-apart-everyman.flac	431.9	114274856	74309624	72683108	72269187	72073787
+tuning	unfound88	unfound88-05-yoma-box.flac	398.4	70277796	30918492	29232210	29038889	28999202
+tuning	unfound88	unfound88-10-klaus-pp-and-sloxxx-salutem.flac	427.8	75463956	35170040	33591864	33415733	33363965

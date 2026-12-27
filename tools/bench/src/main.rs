@@ -1,4 +1,5 @@
 mod codecs;
+mod crab;
 mod report;
 mod wav;
 
@@ -26,6 +27,7 @@ Sets:
   heldout      only for checking goals at milestones, never for choosing settings
 
 Options:
+  --codecs A,B only run codecs whose name contains A or B, and the baseline
   --speed      also measure speed on the quick set, one file and thread at a time
   --out DIR    write report.md and sizes.tsv to DIR (default target/bench)
   --help       show this text
@@ -38,6 +40,7 @@ const REPEAT_WITHIN: Duration = Duration::from_secs(60);
 
 struct Options {
     sets: Vec<String>,
+    codecs: Vec<String>,
     speed: bool,
     out: PathBuf,
 }
@@ -76,12 +79,17 @@ fn parse_args(
 ) -> std::result::Result<Option<Options>, String> {
     let mut options = Options {
         sets: Vec::new(),
+        codecs: vec![String::new()],
         speed: false,
         out: project_root().join("target/bench"),
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "quick" | "tuning" | "heldout" => options.sets.push(arg),
+            "--codecs" => {
+                let names = args.next().ok_or("--codecs needs a list of names")?;
+                options.codecs = names.split(',').map(str::to_owned).collect();
+            }
             "--speed" => options.speed = true,
             "--out" => options.out = args.next().ok_or("--out needs a directory")?.into(),
             "--help" => return Ok(None),
@@ -101,7 +109,7 @@ pub fn project_root() -> &'static Path {
 }
 
 fn run(options: &Options) -> Result<()> {
-    let codecs = installed_codecs()?;
+    let codecs = installed_codecs(&options.codecs)?;
     let names: Vec<_> = codecs.iter().map(|codec| codec.name).collect();
     let work = WorkDir::new()?;
 
@@ -152,9 +160,13 @@ fn run(options: &Options) -> Result<()> {
     Ok(())
 }
 
-fn installed_codecs() -> Result<Vec<&'static Codec>> {
-    let (installed, missing): (Vec<_>, Vec<_>) =
-        CODECS.iter().partition(|codec| codec.is_installed());
+fn installed_codecs(wanted: &[String]) -> Result<Vec<&'static Codec>> {
+    let (installed, missing): (Vec<_>, Vec<_>) = CODECS
+        .iter()
+        .enumerate()
+        .filter(|(i, codec)| *i == 0 || wanted.iter().any(|name| codec.name.contains(name)))
+        .map(|(_, codec)| codec)
+        .partition(|codec| codec.is_installed());
     for codec in missing {
         eprintln!("skipping {}: not installed", codec.name);
     }

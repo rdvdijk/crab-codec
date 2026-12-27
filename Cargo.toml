@@ -9,3 +9,7 @@ license = "MIT OR Apache-2.0"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
+
+# The codec is too slow to test without optimization. Overflow checks stay on.
+[profile.dev.package.crab-codec]
+opt-level = 3

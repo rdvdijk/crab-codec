@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestone 1 is done, and milestone 2 is next.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 and 2 are done, and milestone 3 is next.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -14,11 +14,11 @@ Checkboxes track progress. Items marked *(proposed)* are my defaults and open to
 | Reversible WAV files | WAV → CRAB → WAV gives back the original file byte for byte, including its header and extra chunks |
 | Smaller than FLAC | On the test corpus, the default preset is smaller than `flac -8 -e -p` in total and on at least 95% of the files. Target: 3% smaller in total, 4% with the `max` preset |
 | Fast through parallelism | Encoding and decoding both use all cores, with at least 70% of ideal scaling across the physical cores on files of a few minutes or longer |
-| Fast enough on one core | Each preset meets a minimum decoding speed, measured as a multiple of real time on one core. The minimums are set from the milestone 2 results |
+| Fast enough on one core | Decoding on one core of the development machine is at least 30× (`fast`), 20× (`normal`) and 10× (`max`) real time |
 | Tags like FLAC | Tags and pictures from a FLAC file survive FLAC → CRAB → FLAC unchanged |
 | `.crab` files | One file extension, a documented format, and a version number in the file |
 
-The percentages are targets, not measurements. Milestone 2 tests them before the format is fixed.
+The prototype meets both size targets on the full test sets. See [Results](#results).
 
 ### Not in the first version
 
@@ -46,39 +46,33 @@ PCM → split into frames → per frame, in parallel:
     → write in order
 ```
 
-### Frames *(proposed)*
+### Frames
 
 - Each frame decodes without any other frame.
-- Starting point: about 4 seconds per frame. Milestone 2 tests 1 to 10 seconds.
+- About 4 seconds per frame. Frames of 8 seconds save only 0.05% more, and frames of 1 second cost 0.3%.
 - Frame types: silence/constant, compressed, and raw PCM. The raw fallback means incompressible audio grows only by the size of the headers.
 - Detect unused low bits, for example 16-bit audio stored as 24-bit.
-- Detect sample values that never occur *(experiment)*. Digital gain can leave such gaps, and OptimFROG gains 21% on the recordings that have them.
+- Renumber the samples of a channel when it skips many values, which digital gain can cause. The encoder keeps this only if the frame gets smaller.
 
-### Prediction *(proposed)*
+### Prediction
 
-1. **Stereo:** predict one channel from the other, including its current sample. Try both channel orders and keep the smaller.
-2. **Cascade of adaptive filters:** a long filter captures slow structure and shorter ones refine the result, for example 256 → 32 → 16 taps. The `max` preset adds longer filters.
-3. **Final mix:** combine the stage outputs with weights that also adapt.
-4. **Warm start:** optionally store a small set of starting coefficients per frame, to reduce the cost of restarting. Keep this only if it helps.
-5. **Replay the start of the frame** *(experiment)*: once the first part of a frame is decoded, encoder and decoder both train on it again before continuing. This costs computation but no extra bytes, and may allow shorter frames.
+1. **Least squares:** 16 past samples of the channel and 8 samples of the other channel. The second channel of a pair also sees the current sample of the first, so no separate stereo step is needed. The coefficients are solved again every 64 samples from recent audio, by encoder and decoder alike, so they are not stored.
+2. **Cascade of adaptive filters:** each one predicts what the previous one left over, and adjusts after every sample.
+3. **Final mix:** the filter outputs are added with weights that also adapt. A filter that does not help gets a low weight.
 
-The encoder may try several filter settings on each frame and keep the smallest result *(experiment)*. This uses spare cores while encoding, and the decoder still runs only the chosen settings.
+**All arithmetic that affects decoding uses integers.** Floating-point results can differ between CPUs and compilers, which would break losslessness. The prototype loses nothing measurable by this. The specification must define word sizes, rounding, shifts and overflow behaviour exactly.
 
-**All arithmetic that affects decoding uses integers.** Floating-point results can differ between CPUs and compilers, which would break losslessness. The specification must define word sizes, rounding, shifts and overflow behaviour exactly.
+### Entropy coding
 
-### Entropy coding *(proposed)*
+A binary range coder with adaptive probabilities. A power of two that follows the recent magnitudes splits each prediction error into a quotient, two modelled bits and random low bits. Two models with different views of the recent magnitudes are averaged.
 
-An adaptive range coder that models the residual from recent magnitudes, instead of FLAC's Rice codes with a fixed parameter per partition. Milestone 2 also tests adaptive Rice coding, as a simpler and faster baseline.
+### Presets
 
-A further experiment blends the estimates of fast- and slow-adapting models. It slows both directions, so it may only suit `max`.
-
-### Presets *(proposed)*
-
-| Preset | Purpose |
-| --- | --- |
-| `fast` | Short filters, for quick encoding and decoding |
-| `normal` | Default; must meet the FLAC size goal |
-| `max` | Longest filters, smallest files, slowest in both directions |
+| Preset | Purpose | Adaptive filters (taps) |
+| --- | --- | --- |
+| `fast` | Quicker encoding and decoding | 32, 16 |
+| `normal` | Default; must meet the FLAC size goal | 256, 32, 16 |
+| `max` | Smallest files, slowest in both directions | 1024, 256, 32, 16 |
 
 The filter settings are stored in each frame, so the decoder does not need to know about presets.
 
@@ -210,13 +204,13 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 
 ### 2. Compression prototype
 
-- [ ] Single-threaded integer predictor and entropy coder, with a working decoder
-- [ ] Compare frame lengths, filter lengths, stereo methods, warm start and entropy coders
-- [ ] Test per-frame filter selection, replaying the start of each frame, and blended entropy models. Keep each one only if its gain justifies its cost
-- [ ] Measure decoding speed per core for each option
-- [ ] Test coding around unused sample values. No tuning recording has them, so develop this with generated signals
-- [ ] Set the minimum decoding speed for each preset
-- [ ] Record the results and the chosen design in this file
+- [x] Single-threaded integer predictor and entropy coder, with a working decoder
+- [x] Compare frame lengths, filter lengths, stereo methods, warm start and entropy coders
+- [x] Test per-frame filter selection, replaying the start of each frame, and blended entropy models. Keep each one only if its gain justifies its cost
+- [x] Measure decoding speed per core for each option
+- [x] Test coding around unused sample values. No tuning recording has them, so develop this with generated signals
+- [x] Set the minimum decoding speed for each preset
+- [x] Record the results and the chosen design in this file
 
 **Done when** the prototype round-trips the corpus and beats `flac -8 -e -p` on the held-out set. **If it misses the 3% target, we stop and reconsider the design before building further.**
 
@@ -312,6 +306,8 @@ None at the moment.
 | 2026-12-27 | Test corpus: openly licensed recordings only for now, so that anyone can repeat the measurements |
 | 2026-12-27 | The project stays local for now. ARM64 must be tested before the format is frozen in milestone 5 |
 | 2026-12-27 | The size target for `max` is 4% instead of 5%, because the baselines show that 5% would mean beating OptimFROG near its maximum |
+| 2026-12-27 | Left out, because milestone 2 showed almost no gain: a warm start, replaying the frame start, choosing filters per frame, trying both channel orders, and learned blending of entropy models |
+| 2026-12-27 | Minimum decoding speed on one core: 30× (`fast`), 20× (`normal`) and 10× (`max`) |
 
 ## Results
 
@@ -331,3 +327,35 @@ Full tables are in [benchmarks/baseline/report.md](benchmarks/baseline/report.md
 - **Monkey's Audio** does not detect 16-bit audio stored as 24-bit. Without those recordings it is 2.4% (tuning) and 2.6% (held-out) smaller than FLAC.
 - **Unused sample values** explain OptimFROG's better result on the held-out set. In the three `hairy-larry` recordings, 57% to 84% of the values near zero never occur. Without them, `ofr 2` saves 2.6% and `ofr 10` saves 4.4%.
 - **We have now looked at the held-out set once.** That finding came from it, so report CRAB's held-out results both with and without `hairy-larry`.
+
+### Prototype, 2026-12-27
+
+Full tables are in [benchmarks/prototype](benchmarks/prototype). Every file was decoded and compared with the original. Sizes are totals compared with `flac -8 -e -p`. Speeds are multiples of real time on one thread, in a build that may use AVX2.
+
+| Preset | Tuning | Held-out | Held-out without `hairy-larry` | Smaller files | Encoding | Decoding |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `fast` | -2.75% | -4.23% | -2.91% | 47 of 47 | 27× | 38× |
+| `normal` | -3.70% | -4.93% | -3.60% | 47 of 47 | 23× | 30× |
+| `max` | -4.02% | -5.29% | -3.92% | 47 of 47 | 15× | 18× |
+
+- **`max` only just reaches its 4% target.** Without `hairy-larry` it misses it slightly on the held-out set.
+- **AVX2 matters.** Without it, `normal` decodes at about 20× and `max` at about 8×, so milestone 4 must choose the instructions at runtime.
+- **The FLAC testbench** was checked too: all 43 files that `ffmpeg` can read and that hold 8- to 24-bit audio came back exactly. One file has 32-bit audio. The other six are unusual or damaged on purpose, and `ffmpeg` cannot read them.
+- **Every generated edge case** round-trips with all three presets, and the damaged frames in the tests never crash the decoder.
+
+What each option was worth for `normal` on the quick set, in percentage points of the FLAC size. Rows marked * are estimates from a floating-point experiment, not from the codec itself:
+
+| Option | Gain | Kept |
+| --- | ---: | --- |
+| Range coder instead of adaptive Rice codes * | 0.9 | Yes |
+| Averaging two entropy models instead of one * | 0.06 | Yes |
+| Learned blending of four entropy models * | 0.02 | No |
+| Frames of 8 seconds instead of 4 | 0.05 | No |
+| Never restarting the predictors (one 25-second frame), the limit for a warm start | 0.1 | No |
+| Trying both channel orders, at twice the encoding time * | 0.04 | No |
+| Replaying the first 20,000 samples of each frame * | 0.00 | No |
+| Best of three filter sets for each frame | 0.00 | No |
+| 32 + 16 samples in the first stage instead of 16 + 8 | -0.08 | No |
+| Solving the first stage every 32 samples instead of 64 | 0.03 | No |
+
+The held-out set was used once for this check, after all settings were fixed.

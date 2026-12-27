@@ -1,0 +1,227 @@
+//! Binary range coder.
+//!
+//! [`Encoder`] and [`Decoder`] implement the same trait, so that the models are written only once.
+//! The encoder codes the value it is given. The decoder ignores that value and returns the one
+//! it reads.
+
+/// Probabilities are in units of 1/65536.
+pub const PROBABILITY_BITS: u32 = 16;
+
+const RENORMALIZE_BELOW: u64 = 1 << 32;
+
+pub trait Coder {
+    /// Codes a bit that is 1 with probability `one`, which must not be 0.
+    fn bit(&mut self, bit: bool, one: u16) -> bool;
+
+    /// Codes the lowest `count` bits of `value`, at most 32, without modelling them.
+    fn raw(&mut self, value: u32, count: u32) -> u32;
+}
+
+pub struct Encoder {
+    low: u64,
+    range: u64,
+    out: Vec<u8>,
+}
+
+impl Encoder {
+    pub fn new(out: Vec<u8>) -> Self {
+        Self {
+            low: 0,
+            range: u64::MAX,
+            out,
+        }
+    }
+
+    pub fn finish(mut self) -> Vec<u8> {
+        // The decoder reads zeros past the end, so only the bytes that are needed to land inside
+        // the final range are written.
+        let mut value = 0;
+        let mut length = 0;
+        for bytes in 1..=8 {
+            let mask = u64::MAX.checked_shr(8 * bytes).unwrap_or(0);
+            let (rounded, carry) = self.low.overflowing_add(mask);
+            let candidate = rounded & !mask;
+            if candidate.wrapping_sub(self.low) < self.range {
+                if carry {
+                    self.propagate_carry();
+                }
+                value = candidate;
+                length = bytes as usize;
+                break;
+            }
+        }
+        self.out.extend(&value.to_be_bytes()[..length]);
+        self.out
+    }
+
+    fn advance(&mut self, offset: u64) {
+        let (low, carry) = self.low.overflowing_add(offset);
+        self.low = low;
+        if carry {
+            self.propagate_carry();
+        }
+    }
+
+    fn propagate_carry(&mut self) {
+        for byte in self.out.iter_mut().rev() {
+            *byte = byte.wrapping_add(1);
+            if *byte != 0 {
+                break;
+            }
+        }
+    }
+
+    fn renormalize(&mut self) {
+        if self.range < RENORMALIZE_BELOW {
+            self.out.extend(((self.low >> 32) as u32).to_be_bytes());
+            self.low <<= 32;
+            self.range <<= 32;
+        }
+    }
+}
+
+impl Coder for Encoder {
+    #[inline]
+    fn bit(&mut self, bit: bool, one: u16) -> bool {
+        let bound = (self.range >> PROBABILITY_BITS) * u64::from(one);
+        if bit {
+            self.range = bound;
+        } else {
+            self.advance(bound);
+            self.range -= bound;
+        }
+        self.renormalize();
+        bit
+    }
+
+    #[inline]
+    fn raw(&mut self, value: u32, count: u32) -> u32 {
+        let value = (u64::from(value) & ((1 << count) - 1)) as u32;
+        self.range >>= count;
+        self.advance(self.range * u64::from(value));
+        self.renormalize();
+        value
+    }
+}
+
+pub struct Decoder<'a> {
+    /// Position of the coded value inside the current range.
+    offset: u64,
+    range: u64,
+    input: &'a [u8],
+}
+
+impl<'a> Decoder<'a> {
+    pub fn new(input: &'a [u8]) -> Self {
+        let mut decoder = Self {
+            offset: 0,
+            range: u64::MAX,
+            input,
+        };
+        decoder.offset = u64::from(decoder.next_word()) << 32;
+        decoder.offset |= u64::from(decoder.next_word());
+        decoder
+    }
+
+    fn next_word(&mut self) -> u32 {
+        if let Some((word, rest)) = self.input.split_first_chunk() {
+            self.input = rest;
+            return u32::from_be_bytes(*word);
+        }
+        let mut word = [0; 4];
+        word[..self.input.len()].copy_from_slice(self.input);
+        self.input = &[];
+        u32::from_be_bytes(word)
+    }
+
+    #[inline]
+    fn renormalize(&mut self) {
+        if self.range < RENORMALIZE_BELOW {
+            self.offset = self.offset << 32 | u64::from(self.next_word());
+            self.range <<= 32;
+        }
+    }
+}
+
+impl Coder for Decoder<'_> {
+    #[inline]
+    fn bit(&mut self, _: bool, one: u16) -> bool {
+        let bound = (self.range >> PROBABILITY_BITS) * u64::from(one);
+        let bit = self.offset < bound;
+        if bit {
+            self.range = bound;
+        } else {
+            self.offset -= bound;
+            self.range -= bound;
+        }
+        self.renormalize();
+        bit
+    }
+
+    #[inline]
+    fn raw(&mut self, _: u32, count: u32) -> u32 {
+        self.range >>= count;
+        // Only damaged input can exceed the range.
+        let value = (self.offset / self.range).min((1 << count) - 1);
+        self.offset -= value * self.range;
+        self.renormalize();
+        value as u32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn code(coder: &mut impl Coder, seed: u32) -> Vec<u32> {
+        let mut state = seed | 1;
+        let mut coded = Vec::new();
+        for _ in 0..5_000 {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            if state & 3 == 0 {
+                coded.push(coder.raw(state >> 2, state >> 27));
+            } else {
+                let one = ((state >> 8) as u16).max(1);
+                let bit = (state >> 16) as u16 <= one;
+                coded.push(u32::from(coder.bit(bit, one)));
+            }
+        }
+        coded
+    }
+
+    #[test]
+    fn decoder_returns_what_was_encoded() {
+        for seed in 0..200 {
+            let mut encoder = Encoder::new(vec![0xFF, 0xAB]);
+            let expected = code(&mut encoder, seed);
+            let bytes = encoder.finish();
+            assert_eq!(bytes[..2], [0xFF, 0xAB], "a carry reached the header");
+            assert_eq!(code(&mut Decoder::new(&bytes[2..]), seed), expected);
+        }
+    }
+
+    #[test]
+    fn likely_bits_cost_almost_nothing() {
+        let mut encoder = Encoder::new(Vec::new());
+        for _ in 0..10_000 {
+            encoder.bit(true, u16::MAX);
+        }
+        assert!(encoder.finish().len() <= 1);
+    }
+
+    #[test]
+    fn unlikely_bits_can_repeat() {
+        let mut encoder = Encoder::new(Vec::new());
+        for i in 0..1_000 {
+            encoder.bit(i % 2 == 0, if i % 2 == 0 { 1 } else { u16::MAX });
+        }
+        let bytes = encoder.finish();
+        let mut decoder = Decoder::new(&bytes);
+        for i in 0..1_000 {
+            let one = if i % 2 == 0 { 1 } else { u16::MAX };
+            assert_eq!(decoder.bit(false, one), i % 2 == 0);
+        }
+    }
+}

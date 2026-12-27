@@ -1,0 +1,25 @@
+set	group	file	seconds	wav	flac -8 -e -p	crab fast	crab normal	crab max
+quick	bat-shimon-burger	01opening.flac	25.0	4410044	2012348	1928311	1856633	1842609
+quick	bat-shimon-burger	04blackprisonsongmeetsjewishsoul.flac	25.0	4410044	2032648	1943711	1884055	1872259
+quick	bat-shimon-burger	07improvisationing.flac	25.0	4410044	2149380	2068576	2032186	2015376
+quick	broke-for-free	broke-for-free-layers-01-as-colourful-as-ever.flac	25.0	7200044	4901272	4770761	4754044	4745196
+quick	broke-for-free	broke-for-free-layers-06-murmur.flac	25.0	7200044	4940155	4860832	4832649	4824795
+quick	broke-for-free	brokeforfree-layers-09quitbitching.flac	25.0	7200044	5308964	5226654	5218407	5212468
+quick	hpr2620	hpr2620-source.flac	25.0	3307544	2061510	1982631	1976327	1975191
+quick	musopen-orchestral-quiet	bedichsmetana-mvlast-vltava.flac	25.0	7200044	3575406	3512202	3486766	3474420
+quick	musopen-orchestral-quiet	edvardgrieg-peergyntsuiteno-1op-46-01-morning.flac	25.0	7200044	4758797	4695500	4637818	4619016
+quick	musopen-orchestral-quiet	peergyntsuiteno-1op-46-04-inthehallofthemountainking.flac	25.0	7200044	3802780	3742401	3725815	3721258
+quick	musopen-schubert	franzschubert-sonatainamajord-664-03-allegro.flac	25.0	6615044	1404407	1321312	1279706	1255347
+quick	musopen-schubert	franzschubert-sonatainaminord-784-02-andante.flac	25.0	6615044	1272161	1179934	1143329	1124784
+quick	musopen-schubert	franzschubert-sonataincminord-958-03-menuettoallegro.flac	25.0	6615044	1283225	1210338	1177629	1161596
+quick	open-goldberg	j-s-bach-open-goldberg-variations-bwv-988-piano-01-aria.flac	25.0	14400044	6592803	6470954	6445211	6419195
+quick	open-goldberg	variations-bwv-988-piano-08-variatio-7-a-1-ovvero-2-clav.flac	25.0	14400044	6713277	6588060	6545570	6510189
+quick	paniq	01-paniq-8-bit-pioneers.flac	25.0	4410044	3222005	3125876	3110596	3102235
+quick	paniq	07-paniq-i-hope-you-are-believing.flac	25.0	4410044	2622762	2530845	2524424	2524892
+quick	paniq	10-paniq-nuts-and-bolts.flac	25.0	4410044	3445625	3363547	3362308	3359531
+quick	the-crypts	01-teenager.wav	25.0	4410044	2561432	2427147	2405940	2396446
+quick	the-crypts	04-no-life-after-crypts.wav	25.0	4410044	2278171	2186924	2174694	2173273
+quick	the-crypts	06-shrink-your-head.wav	25.0	4410044	2364576	2281599	2267547	2262753
+quick	unfound88	unfound88-02-fall-apart-everyman.flac	25.0	6615044	4526004	4425330	4407667	4397465
+quick	unfound88	unfound88-05-yoma-box.flac	25.0	4410044	1980784	1871479	1863974	1863461
+quick	unfound88	unfound88-10-klaus-pp-and-sloxxx-salutem.flac	25.0	4410044	2351503	2264526	2258035	2257318

@@ -1,0 +1,128 @@
+//! Combines the prediction stages of one channel.
+
+use crate::least_squares::{LeastSquares, PADDING, PREDICTION_BITS};
+use crate::lms::Lms;
+use crate::settings::Settings;
+
+const MIX_BITS: u32 = 16;
+
+pub struct Predictor {
+    first: LeastSquares,
+    cascade: Cascade,
+    first_prediction: i64,
+}
+
+impl Predictor {
+    pub fn new(settings: &Settings, other_is_ahead: bool, scale: u32) -> Self {
+        Self {
+            first: LeastSquares::new(other_is_ahead),
+            cascade: Cascade::new(settings, scale),
+            first_prediction: 0,
+        }
+    }
+
+    /// Predicts `own[at]`, in units of 1/256 of a sample step.
+    pub fn predict(&mut self, own: &[i32], other: Option<&[i32]>, at: usize, limit: i64) -> i64 {
+        let limit = limit << PREDICTION_BITS;
+        self.first_prediction = self.first.predict(own, other, at).clamp(-limit, limit);
+        self.first_prediction + self.cascade.predict()
+    }
+
+    pub fn update(&mut self, own: &[i32], other: Option<&[i32]>, at: usize) {
+        let sample = i64::from(own[at]) << PREDICTION_BITS;
+        self.cascade.update(sample - self.first_prediction);
+        self.first.update(own, other, at);
+    }
+}
+
+/// Filters that each predict what the previous one left over.
+struct Cascade {
+    filters: Vec<Lms>,
+    predictions: Vec<i32>,
+    mix: Vec<i32>,
+    /// Right shift that brings typical values from 1/256 sample steps to about 8 bits.
+    scale: u32,
+    combined: i64,
+    average_error: i64,
+}
+
+impl Cascade {
+    fn new(settings: &Settings, scale: u32) -> Self {
+        let count = settings.filters.len();
+        Self {
+            filters: settings.filters.iter().copied().map(Lms::new).collect(),
+            predictions: vec![0; count],
+            mix: vec![1 << MIX_BITS; count],
+            scale,
+            combined: 0,
+            average_error: 0,
+        }
+    }
+
+    fn predict(&mut self) -> i64 {
+        self.combined = 0;
+        for ((filter, prediction), &mix) in self
+            .filters
+            .iter()
+            .zip(&mut self.predictions)
+            .zip(&self.mix)
+        {
+            *prediction = filter.predict();
+            self.combined += i64::from(*prediction) * i64::from(mix);
+        }
+        self.combined >>= MIX_BITS;
+        self.combined << self.scale
+    }
+
+    /// `actual` is what the first stage left over, in units of 1/256 of a sample step.
+    fn update(&mut self, actual: i64) {
+        // The first stage and the sample are both limited to 24 bits, so this always fits.
+        let actual = (actual >> self.scale) as i32;
+        self.update_mix(i64::from(actual) - self.combined);
+
+        let mut input = actual;
+        for (filter, &prediction) in self.filters.iter_mut().zip(&self.predictions) {
+            let error = input - prediction;
+            filter.update(error, saturate(input));
+            input = error;
+        }
+    }
+
+    fn update_mix(&mut self, error: i64) {
+        const RATE_SHIFT: u32 = 8;
+        const FRACTION: u32 = 14;
+        self.average_error += ((error.abs() << 8) - self.average_error) >> 9;
+        let average = self.average_error >> 8;
+        let power: i64 = self
+            .predictions
+            .iter()
+            .map(|&p| i64::from(p) * i64::from(p))
+            .sum();
+        let step = (error << (MIX_BITS + FRACTION - RATE_SHIFT)) / (power + average * average + 1);
+        for (mix, &prediction) in self.mix.iter_mut().zip(&self.predictions) {
+            let change = step.saturating_mul(i64::from(prediction)) >> FRACTION;
+            *mix = (i64::from(*mix) + change).clamp(0, 2 << MIX_BITS) as i32;
+        }
+    }
+}
+
+fn saturate(value: i32) -> i16 {
+    value.clamp(i16::MIN.into(), i16::MAX.into()) as i16
+}
+
+/// Runs only the first stage and returns the scale at which the cascade works best.
+pub fn choose_scale(own: &[i32], other: Option<&[i32]>, other_is_ahead: bool, limit: i64) -> u32 {
+    // The filters keep 16 bits. The rest is headroom, because loud passages that exceed the range
+    // cost more than the rounding of quiet ones.
+    const TARGET_BITS: u32 = 7;
+    let limit = limit << PREDICTION_BITS;
+    let mut first = LeastSquares::new(other_is_ahead);
+    let mut total = 0;
+    for at in PADDING..own.len() {
+        let prediction = first.predict(own, other, at).clamp(-limit, limit);
+        total += ((i64::from(own[at]) << PREDICTION_BITS) - prediction).unsigned_abs();
+        first.update(own, other, at);
+    }
+    let mean = total / (own.len() - PADDING).max(1) as u64;
+    (64 - mean.leading_zeros()).saturating_sub(TARGET_BITS + 1)
+}

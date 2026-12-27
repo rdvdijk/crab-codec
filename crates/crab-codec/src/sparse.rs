@@ -1,0 +1,134 @@
+//! Renumbering for channels that skip many sample values.
+//!
+//! Audio that was amplified after it was reduced to 16 bits, for example, never uses some values.
+//! Numbering only the used values makes the prediction errors smaller.
+
+use crate::coder::Coder;
+use crate::residual::Probability;
+
+/// The number of previous values whose use predicts the use of the next one.
+const HISTORY_BITS: u32 = 12;
+
+/// The sample values that a channel uses, in ascending order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UsedValues {
+    values: Vec<i32>,
+    /// How many of the values are negative.
+    negative: usize,
+}
+
+impl UsedValues {
+    /// Finds the used values, if skipping the others is likely to be worthwhile.
+    pub fn find(samples: &[i32]) -> Option<Self> {
+        let (min, max) = (*samples.iter().min()?, *samples.iter().max()?);
+        let range = (max - min) as usize + 1;
+        // In a wider range, values are also skipped by chance.
+        if range > samples.len() {
+            return None;
+        }
+        let mut used = vec![false; range];
+        let mut total = 0;
+        for &sample in samples {
+            used[(sample - min) as usize] = true;
+            total += u64::from(sample.unsigned_abs());
+        }
+        // Loud values are rare, so only the usual ones say something about the source.
+        let usual = (total / samples.len() as u64) as i32;
+        let from = (-usual).clamp(min, max) - min;
+        let to = usual.clamp(min, max) - min;
+        let center = &used[from as usize..=to as usize];
+        let count = center.iter().filter(|&&used| used).count();
+        if count * 20 >= center.len() * 19 {
+            return None;
+        }
+        let values = (min..=max).zip(used).filter(|&(_, used)| used);
+        Some(Self::new(values.map(|(value, _)| value).collect()))
+    }
+
+    fn new(values: Vec<i32>) -> Self {
+        let negative = values.partition_point(|&value| value < 0);
+        Self { values, negative }
+    }
+
+    /// The number of a used value. Numbers have the same sign as their value or are 0.
+    pub fn number(&self, value: i32) -> i32 {
+        self.values.partition_point(|&used| used < value) as i32 - self.negative as i32
+    }
+
+    /// The value with a number. Damaged input can have numbers without a value.
+    pub fn value(&self, number: i32) -> i32 {
+        let index = i64::from(number) + self.negative as i64;
+        self.values[index.clamp(0, self.values.len() as i64 - 1) as usize]
+    }
+
+    /// Codes the set. The decoder passes `None`, and gets `None` back if the input is invalid.
+    ///
+    /// Samples are in `-limit..limit`.
+    pub fn code(coder: &mut impl Coder, known: Option<&Self>, limit: i64) -> Option<Self> {
+        let known = known.map_or(&[][..], |known| &known.values);
+        let first = known.first().map_or(0, |&value| i64::from(value) + limit);
+        let last = known.last().map_or(0, |&value| i64::from(value) + limit);
+        let first = i64::from(coder.raw(first as u32, 24)) - limit;
+        let last = i64::from(coder.raw(last as u32, 24)) - limit;
+        if last >= limit || first > last {
+            return None;
+        }
+
+        let mut models = vec![Probability::EVEN; 1 << HISTORY_BITS];
+        let mut history = 0;
+        let mut remaining = known.iter().peekable();
+        let mut values = Vec::new();
+        for value in first as i32..=last as i32 {
+            let used = remaining.next_if_eq(&&value).is_some();
+            let model = &mut models[history];
+            let used = coder.bit(used, model.value() as u16);
+            model.update(used);
+            history = (history << 1 | usize::from(used)) & (models.len() - 1);
+            if used {
+                values.push(value);
+            }
+        }
+        (!values.is_empty()).then(|| Self::new(values))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::coder::{Decoder, Encoder};
+
+    fn amplified(numerator: i32, denominator: i32) -> Vec<i32> {
+        (0..200_000)
+            .map(|i: i32| (i * 7_919 % 20_001 - 10_000) * numerator / denominator)
+            .collect()
+    }
+
+    #[test]
+    fn regular_gaps_are_cheap_to_describe() {
+        for (numerator, denominator) in [(3, 1), (3, 2), (137, 100)] {
+            let samples = amplified(numerator, denominator);
+            let used = UsedValues::find(&samples).unwrap();
+            let mut encoder = Encoder::new(Vec::new());
+            UsedValues::code(&mut encoder, Some(&used), 1 << 15);
+            let bytes = encoder.finish();
+            assert!(
+                bytes.len() < 400,
+                "{numerator}/{denominator}: {}",
+                bytes.len()
+            );
+            let decoded = UsedValues::code(&mut Decoder::new(&bytes), None, 1 << 15);
+            assert_eq!(decoded.as_ref(), Some(&used));
+            for sample in samples {
+                let number = used.number(sample);
+                assert!(number.abs() <= sample.abs());
+                assert_eq!(used.value(number), sample);
+            }
+        }
+    }
+
+    #[test]
+    fn dense_values_are_left_alone() {
+        assert_eq!(UsedValues::find(&amplified(1, 1)), None);
+        assert_eq!(UsedValues::find(&amplified(2, 3)), None);
+    }
+}
