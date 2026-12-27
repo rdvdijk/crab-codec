@@ -3,9 +3,12 @@ mod common;
 use common::{Decoded, Random, decode, encode, for_each};
 use crab_codec::{
     AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, MetadataBlock, Settings,
+    ThreadPool,
 };
 use crab_test_signals::{Signal, all};
-use std::io::Cursor;
+use std::cell::Cell;
+use std::io::{Cursor, Read};
+use std::num::NonZero;
 
 fn format(signal: &Signal) -> AudioFormat {
     AudioFormat::new(signal.sample_rate, signal.channels as u8, signal.bits as u8)
@@ -86,6 +89,10 @@ fn random_audio_survives() {
             options.frame_length = Some(frame_length as u32);
         }
 
+        let pool = ThreadPool::new(NonZero::new(1 + random.below(9)).unwrap());
+        if random.below(2) == 0 {
+            options.pool = Some(pool.clone());
+        }
         let mut encoder = Encoder::with_options(Vec::new(), format, options).unwrap();
         let mut rest = &samples[..];
         while !rest.is_empty() {
@@ -95,7 +102,11 @@ fn random_audio_survives() {
         }
         let file = encoder.finish().unwrap();
 
-        let mut decoder = Decoder::new(Cursor::new(&file)).unwrap();
+        let input = Cursor::new(&file);
+        let mut decoder = match random.below(2) {
+            0 => Decoder::new(input).unwrap(),
+            _ => Decoder::with_pool(input, pool).unwrap(),
+        };
         assert_eq!(decoder.format(), format, "seed {seed}");
         assert!(
             Decoded::read(&mut decoder).samples() == samples,
@@ -121,6 +132,45 @@ fn random_audio_survives() {
         let rest = Decoded::read(&mut decoder).samples();
         assert!(rest == samples[start * usize::from(channels)..]);
     });
+}
+
+#[test]
+fn files_do_not_depend_on_the_number_of_threads() {
+    let samples = Random::new(3).audio(16, 2, 400_000);
+    let format = AudioFormat::new(44_100, 2, 16);
+    let mut options = options(Settings::fast());
+    options.frame_length = Some(4_096);
+    let expected = encode(format, options.clone(), &samples);
+    for threads in [1, 2, 3, 8, 33] {
+        let pool = ThreadPool::new(NonZero::new(threads).unwrap());
+        options.pool = Some(pool.clone());
+        let file = encode(format, options.clone(), &samples);
+        assert!(file == expected, "{threads} threads");
+        let mut decoder = Decoder::with_pool(&file[..], pool).unwrap();
+        assert!(Decoded::read(&mut decoder).samples() == samples);
+    }
+}
+
+#[test]
+fn reading_ahead_is_limited() {
+    struct Counted<'a>(&'a [u8], &'a Cell<usize>);
+    impl Read for Counted<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let count = self.0.read(buffer)?;
+            self.1.set(self.1.get() + count);
+            Ok(count)
+        }
+    }
+    let samples = Random::new(4).audio(16, 1, 100_000);
+    let mut options = EncoderOptions::default();
+    options.frame_length = Some(1_000);
+    let file = encode(AudioFormat::new(44_100, 1, 16), options, &samples);
+    let read = Cell::new(0);
+    let pool = ThreadPool::new(NonZero::new(2).unwrap());
+    let mut decoder = Decoder::with_pool(Counted(&file, &read), pool).unwrap();
+    decoder.read().unwrap();
+    // Four frames of at most 2 bytes per sample, and some headers.
+    assert!(read.get() < 9_000, "{}", read.get());
 }
 
 #[test]

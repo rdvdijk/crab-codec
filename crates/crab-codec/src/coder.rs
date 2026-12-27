@@ -81,7 +81,7 @@ impl RangeEncoder {
 }
 
 impl Coder for RangeEncoder {
-    #[inline]
+    #[inline(always)]
     fn bit(&mut self, bit: bool, one: u16) -> bool {
         let bound = (self.range >> PROBABILITY_BITS) * u64::from(one);
         if bit {
@@ -94,7 +94,7 @@ impl Coder for RangeEncoder {
         bit
     }
 
-    #[inline]
+    #[inline(always)]
     fn raw(&mut self, value: u32, count: u32) -> u32 {
         let value = (u64::from(value) & ((1 << count) - 1)) as u32;
         self.range >>= count;
@@ -134,7 +134,7 @@ impl<'a> RangeDecoder<'a> {
         u32::from_be_bytes(word)
     }
 
-    #[inline]
+    #[inline(always)]
     fn renormalize(&mut self) {
         if self.range < RENORMALIZE_BELOW {
             self.offset = self.offset << 32 | u64::from(self.next_word());
@@ -144,7 +144,7 @@ impl<'a> RangeDecoder<'a> {
 }
 
 impl Coder for RangeDecoder<'_> {
-    #[inline]
+    #[inline(always)]
     fn bit(&mut self, _: bool, one: u16) -> bool {
         let bound = (self.range >> PROBABILITY_BITS) * u64::from(one);
         let bit = self.offset < bound;
@@ -158,7 +158,7 @@ impl Coder for RangeDecoder<'_> {
         bit
     }
 
-    #[inline]
+    #[inline(always)]
     fn raw(&mut self, _: u32, count: u32) -> u32 {
         self.range >>= count;
         // Only damaged input can exceed the range.

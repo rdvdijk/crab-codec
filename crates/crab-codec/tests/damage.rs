@@ -3,8 +3,12 @@
 mod common;
 
 use common::{Decoded, Random, encode, for_each};
-use crab_codec::{AudioFormat, Decoder, EncoderOptions, Error, MetadataBlock, Settings};
+use crab_codec::{
+    AudioFormat, Decoder, EncoderOptions, Error, MetadataBlock, Settings, ThreadPool,
+};
 use std::io::Cursor;
+use std::num::NonZero;
+use std::sync::LazyLock;
 
 const CHANNELS: usize = 2;
 const FRAME_LENGTH: usize = 100;
@@ -38,7 +42,14 @@ impl Example {
 
     /// Decodes a changed file and checks that its audio is right and that every gap is reported.
     fn check(&self, file: &[u8]) -> Option<Decoded> {
-        let mut decoder = Decoder::new(Cursor::new(file)).ok()?;
+        static POOL: LazyLock<ThreadPool> =
+            LazyLock::new(|| ThreadPool::new(NonZero::new(3).unwrap()));
+        let input = Cursor::new(file);
+        let mut decoder = if file.len().is_multiple_of(2) {
+            Decoder::new(input).ok()?
+        } else {
+            Decoder::with_pool(input, POOL.clone()).ok()?
+        };
         let decoded = Decoded::read(&mut decoder);
         let mut found = [false; SAMPLES];
         for (position, samples) in &decoded.blocks {

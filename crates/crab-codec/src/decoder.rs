@@ -1,8 +1,9 @@
-use crate::container::{FileHeader, FrameHeader, Index, Item, MetadataBlock, Source};
+use crate::container::{FileHeader, Footer, FrameHeader, Index, Item, MetadataBlock, Source};
 use crate::error::Error;
 use crate::format::{AudioFormat, AudioHasher};
 use crate::frame::decode_frame;
-use std::io::{Read, Seek};
+use crate::pool::{OrderedResults, ThreadPool};
+use std::io::{self, Read, Seek};
 
 /// A piece of decoded audio.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,11 +25,23 @@ pub struct Decoder<R> {
     index: Option<Index>,
     /// The next sample to return, counted per channel.
     position: u64,
+    /// Parts of the file after `position` that were already read.
+    parts: OrderedResults<Part>,
     /// `None` if some audio was skipped, because the hash covers all of it.
     hasher: Option<AudioHasher>,
     /// A block that follows damage, which was reported first.
     after_damage: Option<Block>,
+    /// Whether `parts` contains the last part of the file.
+    input_ended: bool,
     finished: bool,
+}
+
+enum Part {
+    /// `None` if the frame is invalid.
+    Frame(Option<Block>),
+    Footer(Footer),
+    EndOfFile,
+    ReadError(io::Error),
 }
 
 impl<R: Read> Decoder<R> {
@@ -36,6 +49,17 @@ impl<R: Read> Decoder<R> {
     ///
     /// The input is read in large pieces, so it does not need a buffer.
     pub fn new(input: R) -> Result<Self, Error> {
+        Self::open(input, None)
+    }
+
+    /// Like [`Decoder::new`], but decodes on the threads of a pool.
+    ///
+    /// The decoder then reads ahead in the input, by two frames for each thread.
+    pub fn with_pool(input: R, pool: ThreadPool) -> Result<Self, Error> {
+        Self::open(input, Some(pool))
+    }
+
+    fn open(input: R, pool: Option<ThreadPool>) -> Result<Self, Error> {
         let mut source = Source::new(input);
         let header = FileHeader::parse(source.peek(FileHeader::BYTES)?)?;
         source.consume(FileHeader::BYTES);
@@ -49,8 +73,10 @@ impl<R: Read> Decoder<R> {
             metadata_is_intact,
             index: None,
             position: 0,
+            parts: OrderedResults::new(pool),
             hasher: Some(AudioHasher::new(&header.format)),
             after_damage: None,
+            input_ended: false,
             finished: false,
         })
     }
@@ -77,9 +103,10 @@ impl<R: Read> Decoder<R> {
             return Ok(Some(self.accept(block)));
         }
         while !self.finished {
-            match self.source.next_item(&self.header)? {
-                Item::Frame(header, payload) => {
-                    let Some(block) = self.decode(&header, &payload) else {
+            self.read_ahead();
+            match self.parts.next() {
+                Some(Part::Frame(block)) => {
+                    let Some(block) = block.and_then(|block| self.unread_part(block)) else {
                         continue;
                     };
                     if block.position > self.position {
@@ -89,7 +116,7 @@ impl<R: Read> Decoder<R> {
                     }
                     return Ok(Some(self.accept(block)));
                 }
-                Item::Footer(footer) => {
+                Some(Part::Footer(footer)) => {
                     self.finished = true;
                     if footer.samples > self.position {
                         return Err(self.skip_to(footer.samples));
@@ -100,37 +127,54 @@ impl<R: Read> Decoder<R> {
                         return Err(Error::HashMismatch);
                     }
                 }
-                Item::EndOfFile => {
+                Some(Part::EndOfFile) | None => {
                     self.finished = true;
                     return Err(Error::Incomplete);
+                }
+                Some(Part::ReadError(error)) => {
+                    self.input_ended = false;
+                    return Err(error.into());
                 }
             }
         }
         Ok(None)
     }
 
-    /// Decodes the part of a frame from the current position, if there is any.
-    fn decode(&self, header: &FrameHeader, payload: &[u8]) -> Option<Block> {
-        let first = u64::from(header.number) * u64::from(self.header.frame_length);
-        let skipped = self.position.saturating_sub(first);
-        if skipped >= header.samples.into() {
+    /// Starts decoding frames until enough of them are waiting.
+    fn read_ahead(&mut self) {
+        while !self.input_ended && !self.parts.is_full() {
+            let part = match self.source.next_item(&self.header) {
+                Ok(Item::Frame(header, payload)) => {
+                    let first = u64::from(header.number) * u64::from(self.header.frame_length);
+                    if first + u64::from(header.samples) > self.position {
+                        let format = self.header.format;
+                        self.parts.add(move || {
+                            Part::Frame(decode_block(&header, first, &payload, &format))
+                        });
+                    }
+                    continue;
+                }
+                Ok(Item::Footer(footer)) => Part::Footer(footer),
+                Ok(Item::EndOfFile) => Part::EndOfFile,
+                Err(error) => Part::ReadError(error),
+            };
+            self.parts.add_ready(part);
+            self.input_ended = true;
+        }
+    }
+
+    /// The part of a block from the current position, if there is any.
+    fn unread_part(&self, mut block: Block) -> Option<Block> {
+        let read = self.position.saturating_sub(block.position);
+        let values = usize::try_from(read)
+            .ok()?
+            .checked_mul(self.header.format.channels.into())?;
+        if values >= block.samples.len() {
             return None;
         }
-        let format = &self.header.format;
-        let channels = decode_frame(
-            payload,
-            format.channels.into(),
-            header.samples as usize,
-            format.bits.into(),
-        )?;
-        let mut samples = Vec::with_capacity(channels.len() * channels[0].len());
-        for at in skipped as usize..channels[0].len() {
-            samples.extend(channels.iter().map(|channel| channel[at]));
-        }
-        Some(Block {
-            position: first + skipped,
-            samples,
-        })
+        block.samples.drain(..values);
+        block.position += read;
+        Some(block)
     }
 
     fn accept(&mut self, block: Block) -> Block {
@@ -173,7 +217,9 @@ impl<R: Read + Seek> Decoder<R> {
         self.source.seek(offset)?;
         self.position = position;
         self.hasher = (position == 0).then(|| AudioHasher::new(&self.header.format));
+        self.parts.clear();
         self.after_damage = None;
+        self.input_ended = false;
         self.finished = false;
         Ok(())
     }
@@ -185,4 +231,22 @@ impl<R: Read + Seek> Decoder<R> {
         };
         Ok(self.index.insert(index))
     }
+}
+
+fn decode_block(
+    header: &FrameHeader,
+    position: u64,
+    payload: &[u8],
+    format: &AudioFormat,
+) -> Option<Block> {
+    let length = header.samples as usize;
+    let channels = decode_frame(payload, format.channels.into(), length, format.bits.into())?;
+    let mut samples = vec![0; channels.len() * length];
+    for (i, channel) in channels.iter().enumerate() {
+        let outputs = samples[i..].iter_mut().step_by(channels.len());
+        for (output, sample) in outputs.zip(channel) {
+            *output = *sample;
+        }
+    }
+    Some(Block { position, samples })
 }

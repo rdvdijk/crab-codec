@@ -9,11 +9,7 @@ use std::path::Path;
 pub fn encode(input: &Path, output: &Path, settings: &Settings) -> Result<()> {
     let wav = Wav::read(input)?;
     let bytes = sample_bytes(&wav.format)?;
-    let format = AudioFormat::new(
-        wav.format.sample_rate,
-        wav.format.channels.try_into()?,
-        wav.format.bits.try_into()?,
-    );
+    let format = audio_format(&wav.format)?;
     let mut options = EncoderOptions::default();
     options.settings = settings.clone();
     let mut encoder = Encoder::with_options(File::create(output)?, format, options)?;
@@ -41,6 +37,20 @@ pub fn decode(input: &Path, output: &Path) -> Result<()> {
         }
     }
     Ok(wav::write(output, &format, &data)?)
+}
+
+pub fn read_samples(wav: &Wav) -> Result<(AudioFormat, Vec<i32>)> {
+    let bytes = sample_bytes(&wav.format)?;
+    let samples = wav.data().chunks_exact(bytes).map(read_sample).collect();
+    Ok((audio_format(&wav.format)?, samples))
+}
+
+fn audio_format(format: &Format) -> Result<AudioFormat> {
+    Ok(AudioFormat::new(
+        format.sample_rate,
+        format.channels.try_into()?,
+        format.bits.try_into()?,
+    ))
 }
 
 fn sample_bytes(format: &Format) -> Result<usize> {

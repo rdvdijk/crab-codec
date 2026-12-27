@@ -22,6 +22,9 @@
 //! # Ok::<(), crab_codec::Error>(())
 //! ```
 //!
+//! Both use only the calling thread, unless they get a [`ThreadPool`]. The encoded file does not
+//! depend on the number of threads.
+//!
 //! Everything that influences decoding uses integer arithmetic only, so that every platform
 //! reconstructs exactly the same samples.
 
@@ -34,9 +37,11 @@ mod format;
 mod frame;
 mod least_squares;
 mod lms;
+mod pool;
 mod predictor;
 mod residual;
 mod settings;
+mod simd;
 mod sparse;
 
 pub use container::MetadataBlock;
@@ -44,4 +49,5 @@ pub use decoder::{Block, Decoder};
 pub use encoder::{Encoder, EncoderOptions};
 pub use error::Error;
 pub use format::AudioFormat;
+pub use pool::ThreadPool;
 pub use settings::{Filter, Settings};

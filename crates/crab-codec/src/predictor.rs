@@ -3,6 +3,7 @@
 use crate::least_squares::{LeastSquares, PADDING, PREDICTION_BITS};
 use crate::lms::Lms;
 use crate::settings::Settings;
+use crate::simd::{Kernels, Task};
 
 const MIX_BITS: u32 = 16;
 
@@ -22,15 +23,17 @@ impl Predictor {
     }
 
     /// Predicts `own[at]`, in units of 1/256 of a sample step.
+    #[inline(always)]
     pub fn predict(&mut self, own: &[i32], other: Option<&[i32]>, at: usize, limit: i64) -> i64 {
         let limit = limit << PREDICTION_BITS;
         self.first_prediction = self.first.predict(own, other, at).clamp(-limit, limit);
         self.first_prediction + self.cascade.predict()
     }
 
-    pub fn update(&mut self, own: &[i32], other: Option<&[i32]>, at: usize) {
+    #[inline(always)]
+    pub fn update(&mut self, kernels: impl Kernels, own: &[i32], other: Option<&[i32]>, at: usize) {
         let sample = i64::from(own[at]) << PREDICTION_BITS;
-        self.cascade.update(sample - self.first_prediction);
+        self.cascade.update(kernels, sample - self.first_prediction);
         self.first.update(own, other, at);
     }
 }
@@ -59,6 +62,7 @@ impl Cascade {
         }
     }
 
+    #[inline(always)]
     fn predict(&mut self) -> i64 {
         self.combined = 0;
         for ((filter, prediction), &mix) in self
@@ -67,7 +71,7 @@ impl Cascade {
             .zip(&mut self.predictions)
             .zip(&self.mix)
         {
-            *prediction = filter.predict();
+            *prediction = filter.prediction();
             self.combined += i64::from(*prediction) * i64::from(mix);
         }
         self.combined >>= MIX_BITS;
@@ -75,7 +79,8 @@ impl Cascade {
     }
 
     /// `actual` is what the first stage left over, in units of 1/256 of a sample step.
-    fn update(&mut self, actual: i64) {
+    #[inline(always)]
+    fn update(&mut self, kernels: impl Kernels, actual: i64) {
         // The first stage and the sample are both limited to 24 bits, so this always fits.
         let actual = (actual >> self.scale) as i32;
         self.update_mix(i64::from(actual) - self.combined);
@@ -83,11 +88,12 @@ impl Cascade {
         let mut input = actual;
         for (filter, &prediction) in self.filters.iter_mut().zip(&self.predictions) {
             let error = input - prediction;
-            filter.update(error, saturate(input));
+            filter.update(kernels, error, saturate(input));
             input = error;
         }
     }
 
+    #[inline(always)]
     fn update_mix(&mut self, error: i64) {
         const RATE_SHIFT: u32 = 8;
         const FRACTION: u32 = 14;
@@ -111,18 +117,31 @@ fn saturate(value: i32) -> i16 {
 }
 
 /// Runs only the first stage and returns the scale at which the cascade works best.
-pub fn choose_scale(own: &[i32], other: Option<&[i32]>, other_is_ahead: bool, limit: i64) -> u32 {
-    // The filters keep 16 bits. The rest is headroom, because loud passages that exceed the range
-    // cost more than the rounding of quiet ones.
-    const TARGET_BITS: u32 = 7;
-    let limit = limit << PREDICTION_BITS;
-    let mut first = LeastSquares::new(other_is_ahead);
-    let mut total = 0;
-    for at in PADDING..own.len() {
-        let prediction = first.predict(own, other, at).clamp(-limit, limit);
-        total += ((i64::from(own[at]) << PREDICTION_BITS) - prediction).unsigned_abs();
-        first.update(own, other, at);
+pub struct ChooseScale<'a> {
+    pub own: &'a [i32],
+    pub other: Option<&'a [i32]>,
+    pub other_is_ahead: bool,
+    pub limit: i64,
+}
+
+impl Task for ChooseScale<'_> {
+    type Output = u32;
+
+    #[inline(always)]
+    fn run<K: Kernels>(self, _: K) -> u32 {
+        // The filters keep 16 bits. The rest is headroom, because loud passages that exceed the
+        // range cost more than the rounding of quiet ones.
+        const TARGET_BITS: u32 = 7;
+        let Self { own, other, .. } = self;
+        let limit = self.limit << PREDICTION_BITS;
+        let mut first = LeastSquares::new(self.other_is_ahead);
+        let mut total = 0;
+        for at in PADDING..own.len() {
+            let prediction = first.predict(own, other, at).clamp(-limit, limit);
+            total += ((i64::from(own[at]) << PREDICTION_BITS) - prediction).unsigned_abs();
+            first.update(own, other, at);
+        }
+        let mean = total / (own.len() - PADDING).max(1) as u64;
+        (64 - mean.leading_zeros()).saturating_sub(TARGET_BITS + 1)
     }
-    let mean = total / (own.len() - PADDING).max(1) as u64;
-    (64 - mean.leading_zeros()).saturating_sub(TARGET_BITS + 1)
 }

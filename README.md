@@ -9,7 +9,7 @@ CRAB aims to:
 - support tags and pictures the way FLAC does
 - restore original WAV files byte for byte
 
-**There is no working codec yet.** See [PLAN.md](PLAN.md) for the design and progress.
+**CRAB is not ready for use yet.** The library can write and read `.crab` files, but the format still changes and the `crab` command does nothing so far. See [PLAN.md](PLAN.md) for the design and progress.
 
 ## Development
 

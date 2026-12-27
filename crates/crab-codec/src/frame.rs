@@ -2,9 +2,10 @@
 
 use crate::coder::{Coder, RangeDecoder, RangeEncoder};
 use crate::least_squares::{PADDING, PREDICTION_BITS};
-use crate::predictor::{Predictor, choose_scale};
+use crate::predictor::{ChooseScale, Predictor};
 use crate::residual::ResidualModel;
 use crate::settings::{Filter, Settings};
+use crate::simd::{self, Kernels, Task};
 use crate::sparse::UsedValues;
 use std::ops::RangeInclusive;
 
@@ -103,14 +104,22 @@ fn encode_samples(
         })
         .collect();
 
+    let scale = |own, other, other_is_ahead| {
+        simd::run(ChooseScale {
+            own,
+            other,
+            other_is_ahead,
+            limit,
+        }) as u8
+    };
     let mut scales = Vec::with_capacity(padded.len());
     for pair in padded.chunks(2) {
         match pair {
             [left, right] => {
-                scales.push(choose_scale(left, Some(right), false, limit) as u8);
-                scales.push(choose_scale(right, Some(left), true, limit) as u8);
+                scales.push(scale(left, Some(&right[..]), false));
+                scales.push(scale(right, Some(&left[..]), true));
             }
-            [single] => scales.push(choose_scale(single, None, false, limit) as u8),
+            [single] => scales.push(scale(single, None, false)),
             _ => unreachable!(),
         }
     }
@@ -122,7 +131,13 @@ fn encode_samples(
         UsedValues::code(&mut coder, Some(used), limit);
     }
     for (pair, scales) in padded.chunks_mut(2).zip(scales.chunks(2)) {
-        code_pair(&mut coder, pair, settings, scales, limit);
+        simd::run(CodePair {
+            coder: &mut coder,
+            channels: pair,
+            settings,
+            scales,
+            limit,
+        });
     }
     coder.finish()
 }
@@ -207,7 +222,13 @@ fn decode_compressed(
     }
     let mut decoded = vec![vec![0; PADDING + samples]; channels];
     for (pair, scales) in decoded.chunks_mut(2).zip(scales.chunks(2)) {
-        code_pair(&mut coder, pair, &settings, scales, limit);
+        simd::run(CodePair {
+            coder: &mut coder,
+            channels: pair,
+            settings: &settings,
+            scales,
+            limit,
+        });
     }
     for (channel, used) in decoded.iter_mut().zip(&used_values) {
         channel.drain(..PADDING);
@@ -224,40 +245,54 @@ fn decode_compressed(
 /// Codes one channel, or two that are predicted from each other.
 ///
 /// The encoder leaves the samples as they are and the decoder fills them in.
-fn code_pair(
-    coder: &mut impl Coder,
-    channels: &mut [Vec<i32>],
-    settings: &Settings,
-    scales: &[u8],
+struct CodePair<'a, C> {
+    coder: &'a mut C,
+    channels: &'a mut [Vec<i32>],
+    settings: &'a Settings,
+    scales: &'a [u8],
     limit: i64,
-) {
-    let mut states: Vec<_> = scales
-        .iter()
-        .enumerate()
-        .map(|(i, &scale)| {
-            let predictor = Predictor::new(settings, i == 1, scale.into());
-            (predictor, ResidualModel::new())
-        })
-        .collect();
-    for at in PADDING..channels[0].len() {
-        for (i, (predictor, residuals)) in states.iter_mut().enumerate() {
-            let [first, rest @ ..] = &mut *channels else {
-                return;
-            };
-            let (own, other) = match rest.first_mut() {
-                None => (first, None),
-                Some(second) if i == 0 => (first, Some(&*second)),
-                Some(second) => (second, Some(&*first)),
-            };
-            let other = other.map(Vec::as_slice);
-            let prediction = predictor.predict(own, other, at, limit);
-            let rounded = (prediction + (1 << (PREDICTION_BITS - 1))) >> PREDICTION_BITS;
-            let prediction = rounded.clamp(-limit, limit - 1) as i32;
-            let residual = residuals.code(coder, own[at].wrapping_sub(prediction));
-            // Damaged input can give impossible samples, which must not overflow later sums.
-            let sample = i64::from(prediction.wrapping_add(residual));
-            own[at] = sample.clamp(-limit, limit - 1) as i32;
-            predictor.update(own, other, at);
+}
+
+impl<C: Coder> Task for CodePair<'_, C> {
+    type Output = ();
+
+    #[inline(always)]
+    fn run<K: Kernels>(self, kernels: K) {
+        let Self {
+            coder,
+            channels,
+            limit,
+            ..
+        } = self;
+        let mut states: Vec<_> = self
+            .scales
+            .iter()
+            .enumerate()
+            .map(|(i, &scale)| {
+                let predictor = Predictor::new(self.settings, i == 1, scale.into());
+                (predictor, ResidualModel::new())
+            })
+            .collect();
+        for at in PADDING..channels[0].len() {
+            for (i, (predictor, residuals)) in states.iter_mut().enumerate() {
+                let [first, rest @ ..] = &mut *channels else {
+                    return;
+                };
+                let (own, other) = match rest.first_mut() {
+                    None => (first, None),
+                    Some(second) if i == 0 => (first, Some(&*second)),
+                    Some(second) => (second, Some(&*first)),
+                };
+                let other = other.map(Vec::as_slice);
+                let prediction = predictor.predict(own, other, at, limit);
+                let rounded = (prediction + (1 << (PREDICTION_BITS - 1))) >> PREDICTION_BITS;
+                let prediction = rounded.clamp(-limit, limit - 1) as i32;
+                let residual = residuals.code(coder, own[at].wrapping_sub(prediction));
+                // Damaged input can give impossible samples, which must not overflow later sums.
+                let sample = i64::from(prediction.wrapping_add(residual));
+                own[at] = sample.clamp(-limit, limit - 1) as i32;
+                predictor.update(kernels, own, other, at);
+            }
         }
     }
 }
@@ -321,5 +356,30 @@ mod tests {
         let frame = encode_frame(&[&[70_000; 10]], 24, &Settings::fast());
         assert!(decode_frame(&frame, 1, 10, 24).is_some());
         assert!(decode_frame(&frame, 1, 10, 16).is_none());
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn all_processors_give_the_same_frame() {
+        let mut state = 1_u32;
+        let mut noise = |bits: u32| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            state as i32 >> (32 - bits)
+        };
+        for bits in [8, 16, 20, 24] {
+            let left: Vec<_> = (0..20_000)
+                .map(|i| noise(1 + i / 2_000 % (bits - 1)))
+                .collect();
+            let right: Vec<_> = left.iter().map(|s| s / 2 + noise(4)).collect();
+            for settings in [Settings::fast(), Settings::normal(), Settings::max()] {
+                let encode = || encode_frame(&[&left, &right], bits, &settings);
+                let frame = encode();
+                assert!(simd::with_plain_version(encode) == frame);
+                let decode = || decode_frame(&frame, 2, left.len(), bits).unwrap();
+                let decoded = decode();
+                assert!(decoded == [&left[..], &right[..]]);
+                assert!(simd::with_plain_version(decode) == decoded);
+            }
+        }
     }
 }

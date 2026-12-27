@@ -1,6 +1,7 @@
 mod codecs;
 mod crab;
 mod report;
+mod scaling;
 mod wav;
 
 use codecs::{CODECS, Codec};
@@ -29,6 +30,7 @@ Sets:
 Options:
   --codecs A,B only run codecs whose name contains A or B, and the baseline
   --speed      also measure speed on the quick set, one file and thread at a time
+  --scaling    only measure how CRAB's speed grows with the number of threads
   --out DIR    write report.md and sizes.tsv to DIR (default target/bench)
   --help       show this text
 ";
@@ -42,6 +44,7 @@ struct Options {
     sets: Vec<String>,
     codecs: Vec<String>,
     speed: bool,
+    scaling: bool,
     out: PathBuf,
 }
 
@@ -81,6 +84,7 @@ fn parse_args(
         sets: Vec::new(),
         codecs: vec![String::new()],
         speed: false,
+        scaling: false,
         out: project_root().join("target/bench"),
     };
     while let Some(arg) = args.next() {
@@ -91,6 +95,7 @@ fn parse_args(
                 options.codecs = names.split(',').map(str::to_owned).collect();
             }
             "--speed" => options.speed = true,
+            "--scaling" => options.scaling = true,
             "--out" => options.out = args.next().ok_or("--out needs a directory")?.into(),
             "--help" => return Ok(None),
             _ => return Err(format!("unknown argument: {arg}")),
@@ -109,6 +114,9 @@ pub fn project_root() -> &'static Path {
 }
 
 fn run(options: &Options) -> Result<()> {
+    if options.scaling {
+        return run_scaling();
+    }
     let codecs = installed_codecs(&options.codecs)?;
     let names: Vec<_> = codecs.iter().map(|codec| codec.name).collect();
     let work = WorkDir::new()?;
@@ -158,6 +166,22 @@ fn run(options: &Options) -> Result<()> {
     fs::write(options.out.join("sizes.tsv"), report::tsv(&names, &sizes))?;
     println!("{text}");
     Ok(())
+}
+
+fn run_scaling() -> Result<()> {
+    let recordings = find_recordings("tuning")?;
+    let longest = recordings.iter().max_by_key(|recording| recording.bytes);
+    let recording = longest.ok_or("the tuning set is empty")?;
+    let work = WorkDir::new()?;
+    let path = work.0.join("scaling.wav");
+    prepare(recording, &path)?;
+    println!(
+        "{}/{} on {}\n",
+        recording.group,
+        recording.file,
+        processor()
+    );
+    scaling::measure(&path)
 }
 
 fn installed_codecs(wanted: &[String]) -> Result<Vec<&'static Codec>> {

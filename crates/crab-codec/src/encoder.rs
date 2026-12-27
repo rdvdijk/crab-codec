@@ -4,8 +4,10 @@ use crate::container::{
 use crate::error::Error;
 use crate::format::{AudioFormat, AudioHasher};
 use crate::frame::{encode_frame, sample_range};
+use crate::pool::{OrderedResults, ThreadPool};
 use crate::settings::Settings;
 use std::io::Write;
+use std::sync::Arc;
 
 const FRAME_SECONDS: u32 = 4;
 /// Keeps very low sample rates from spending most of the file on frame headers.
@@ -18,6 +20,8 @@ pub struct EncoderOptions {
     /// Samples per channel in each frame. About 4 seconds if this is `None`.
     pub frame_length: Option<u32>,
     pub metadata: Vec<MetadataBlock>,
+    /// Encodes on these threads instead of the calling one. The memory in use grows with their number.
+    pub pool: Option<ThreadPool>,
 }
 
 /// Writes a `.crab` file.
@@ -26,9 +30,12 @@ pub struct EncoderOptions {
 pub struct Encoder<W: Write> {
     output: W,
     header: FileHeader,
-    settings: Settings,
+    settings: Arc<Settings>,
     /// Interleaved samples that do not fill a frame yet.
     pending: Vec<i32>,
+    /// Frames that are being encoded.
+    frames: OrderedResults<Vec<u8>>,
+    started_frames: u32,
     hasher: AudioHasher,
     samples: u64,
     frame_bytes: Vec<u32>,
@@ -73,8 +80,10 @@ impl<W: Write> Encoder<W> {
         Ok(Self {
             output,
             header,
-            settings: options.settings,
+            settings: Arc::new(options.settings),
             pending: Vec::new(),
+            frames: OrderedResults::new(options.pool),
+            started_frames: 0,
             hasher: AudioHasher::new(&format),
             samples: 0,
             frame_bytes: Vec::new(),
@@ -97,7 +106,7 @@ impl<W: Write> Encoder<W> {
             self.pending.extend(now);
             samples = later;
             if self.pending.len() == full {
-                self.write_frame()?;
+                self.start_frame()?;
             }
         }
         Ok(())
@@ -109,6 +118,9 @@ impl<W: Write> Encoder<W> {
             return Err(Error::InvalidInput("the last sample lacks some channels"));
         }
         if !self.pending.is_empty() {
+            self.start_frame()?;
+        }
+        while !self.frames.is_empty() {
             self.write_frame()?;
         }
         let footer = Footer {
@@ -125,32 +137,55 @@ impl<W: Write> Encoder<W> {
         self.header.format.channels.into()
     }
 
-    fn write_frame(&mut self) -> Result<(), Error> {
-        let number = self.frame_bytes.len() as u32;
+    fn start_frame(&mut self) -> Result<(), Error> {
+        let number = self.started_frames;
         if number == MAX_FRAMES {
             return Err(Error::InvalidInput("the audio is too long"));
         }
-        let count = self.channels();
-        let channels: Vec<Vec<_>> = (0..count)
-            .map(|channel| {
-                let samples = self.pending[channel..].iter();
-                samples.step_by(count).copied().collect()
-            })
-            .collect();
-        let slices: Vec<_> = channels.iter().map(Vec::as_slice).collect();
-        let payload = encode_frame(&slices, self.header.format.bits.into(), &self.settings);
-
-        let samples = channels[0].len() as u32;
-        let mut frame = FrameHeader::new(number, samples, &payload)
-            .to_bytes()
-            .to_vec();
-        frame.extend(payload);
-        self.output.write_all(&frame)?;
-
+        self.started_frames += 1;
         self.hasher.update(&self.pending);
-        self.pending.clear();
-        self.samples += u64::from(samples);
-        self.frame_bytes.push(frame.len() as u32);
+        self.samples += (self.pending.len() / self.channels()) as u64;
+
+        let samples = std::mem::take(&mut self.pending);
+        let format = self.header.format;
+        let settings = Arc::clone(&self.settings);
+        self.frames
+            .add(move || encode_whole_frame(number, &samples, &format, &settings));
+        if self.frames.is_full() {
+            self.write_frame()?;
+        }
         Ok(())
     }
+
+    /// Writes the oldest frame, once it is ready.
+    fn write_frame(&mut self) -> Result<(), Error> {
+        if let Some(frame) = self.frames.next() {
+            self.output.write_all(&frame)?;
+            self.frame_bytes.push(frame.len() as u32);
+        }
+        Ok(())
+    }
+}
+
+/// Encodes interleaved samples as a frame with its header.
+fn encode_whole_frame(
+    number: u32,
+    samples: &[i32],
+    format: &AudioFormat,
+    settings: &Settings,
+) -> Vec<u8> {
+    let count = usize::from(format.channels);
+    let channels: Vec<Vec<_>> = (0..count)
+        .map(|channel| {
+            let samples = samples[channel..].iter();
+            samples.step_by(count).copied().collect()
+        })
+        .collect();
+    let slices: Vec<_> = channels.iter().map(Vec::as_slice).collect();
+    let payload = encode_frame(&slices, format.bits.into(), settings);
+
+    let header = FrameHeader::new(number, channels[0].len() as u32, &payload);
+    let mut frame = header.to_bytes().to_vec();
+    frame.extend(payload);
+    frame
 }

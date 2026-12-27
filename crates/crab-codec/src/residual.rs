@@ -30,6 +30,7 @@ impl ResidualModel {
         }
     }
 
+    #[inline(always)]
     pub fn code(&mut self, coder: &mut impl Coder, value: i32) -> i32 {
         let [fastest, fast, slow, slowest] = self.averages;
         let split = log2_quarters((slow * 5 + fast * 3) / 8) / 4;
@@ -58,6 +59,7 @@ impl ResidualModel {
         }
     }
 
+    #[inline(always)]
     fn code_quotient(&mut self, coder: &mut impl Coder, value: u32, contexts: [usize; 2]) -> u32 {
         let [first, second] = &mut self.quotient;
         let first = &mut first[contexts[0] * NODES..][..NODES];
@@ -80,6 +82,7 @@ impl ResidualModel {
         MAX_QUOTIENT.wrapping_add(coder.raw(extra, bits))
     }
 
+    #[inline(always)]
     fn code_low_bits(
         &mut self,
         coder: &mut impl Coder,
@@ -101,6 +104,7 @@ impl ResidualModel {
         low << rest | coder.raw(magnitude, rest)
     }
 
+    #[inline(always)]
     fn update_averages(&mut self, magnitude: u32) {
         self.coded = self.coded.saturating_add(1);
         // A plain average at first, so that the start of a frame adapts quickly.
@@ -114,6 +118,7 @@ impl ResidualModel {
 }
 
 /// Approximately `4 * log2(average + 1/4)`, never negative.
+#[inline(always)]
 fn log2_quarters(average: u64) -> u32 {
     let scaled = average + (1 << 14);
     let log2 = scaled.ilog2();
@@ -137,6 +142,7 @@ impl Probability {
         (self.0 >> 16).clamp(MARGIN, 65_536 - MARGIN)
     }
 
+    #[inline(always)]
     pub fn update(&mut self, bit: bool) {
         const RATES: [u32; Probability::MAX_COUNT + 1] = {
             let mut rates = [0; Probability::MAX_COUNT + 1];

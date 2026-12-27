@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 3 are done, and milestone 4 is next.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 3 are done. Milestone 4 is done apart from a check on ARM64, and milestone 5 is next.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -13,7 +13,7 @@ Checkboxes track progress. Items marked *(proposed)* are my defaults and open to
 | Lossless | Decoded audio is bit-identical to the input for every supported format, checked by tests, fuzzing and a hash stored in each file |
 | Reversible WAV files | WAV → CRAB → WAV gives back the original file byte for byte, including its header and extra chunks |
 | Smaller than FLAC | On the test corpus, the default preset is smaller than `flac -8 -e -p` in total and on at least 95% of the files. Target: 3% smaller in total, 4% with the `max` preset |
-| Fast through parallelism | Encoding and decoding both use all cores, with at least 70% of ideal scaling across the physical cores on files of a few minutes or longer |
+| Fast through parallelism | Encoding and decoding both use all cores. On files of a few minutes or longer, they reach at least 70% of the total speed of as many independent single-thread runs |
 | Fast enough on one core | Decoding on one core of the development machine is at least 30× (`fast`), 20× (`normal`) and 10× (`max`) real time |
 | Tags like FLAC | Tags and pictures from a FLAC file survive FLAC → CRAB → FLAC unchanged |
 | `.crab` files | One file extension, a documented format, and a version number in the file |
@@ -78,11 +78,12 @@ The filter settings are stored in each frame, so the decoder does not need to kn
 
 ## Parallelism and speed
 
-- **Between frames:** a reader hands frames to a pool of workers, and a writer puts the results back in order. Queues are bounded, so memory use depends on the thread count and not on the file length.
+- **Between frames:** the calling thread reads and writes files and calculates the hash. A pool of threads encodes or decodes the frames, and the results are put back in order. At most two frames per thread are in progress, so memory use depends on the thread count and not on the file length.
 - **Dynamic scheduling:** workers take the next frame when they are free. This matters on CPUs with mixed fast and slow cores, such as the i7-12700H in the development machine.
 - **Decoding:** the frame index lets workers start anywhere in the file. For piped input, a reader finds the frames in sequence and still passes them to the workers.
 - **Many files:** all files share one pool, so short files keep every core busy too.
-- **Within a frame:** SIMD for the filter loops, with AVX2 and NEON chosen at runtime. A plain Rust version is the reference, and every SIMD version must match it bit for bit.
+- **Within a frame:** the whole frame loop is compiled twice, for AVX2 and for any processor, and chosen at runtime. Only the filter loop is written by hand for AVX2. A plain Rust version is the reference, and the AVX2 version must match it bit for bit.
+- **ARM64:** every ARM64 processor has NEON, so the compiler already uses it for the plain version. A hand-written version needs an ARM64 machine to measure whether it helps.
 - **Control:** `--threads N`, defaulting to all available threads. Output is byte-identical for any thread count.
 
 ## File format
@@ -156,7 +157,7 @@ crab-codec/
 └── corpus/              test audio, ignored by git
 ```
 
-- Keep dependencies few: the library uses `blake3` and `crc32fast`, and its tests use `claxon` to read FLAC. Further candidates are `rayon` or standard threads, and `clap`. Check each crate's licence and maintenance before adding it.
+- Keep dependencies few: the library uses `blake3` and `crc32fast`, and its tests use `claxon` to read FLAC. The thread pool uses only the standard library. A further candidate is `clap`. Check each crate's licence and maintenance before adding it.
 - `unsafe` is allowed only in the SIMD module.
 
 ## Milestones
@@ -229,10 +230,11 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 
 ### 4. Parallelism and SIMD
 
-- [ ] Parallel encoder and decoder with bounded memory
-- [ ] AVX2 and NEON filter loops, tested against the plain version
-- [ ] Test that output is identical for different thread counts
-- [ ] Measure scaling from one thread to all threads, and fix bottlenecks
+- [x] Parallel encoder and decoder with bounded memory
+- [x] AVX2 filter loop, tested against the plain version
+- [ ] NEON filter loop, if measurements on ARM64 show that it helps (postponed until there is an ARM64 machine or CI)
+- [x] Test that output is identical for different thread counts
+- [x] Measure scaling from one thread to all threads, and fix bottlenecks
 
 **Done when** the scaling goal is met in both directions.
 
@@ -312,6 +314,7 @@ None at the moment.
 | 2026-12-27 | Left out, because milestone 2 showed almost no gain: a warm start, replaying the frame start, choosing filters per frame, trying both channel orders, and learned blending of entropy models |
 | 2026-12-27 | Minimum decoding speed on one core: 30× (`fast`), 20× (`normal`) and 10× (`max`) |
 | 2026-12-27 | Checksums use CRC-32, which is fast and enough to find accidental damage. The BLAKE3 hash covers the rest |
+| 2026-12-27 | Scaling is compared with independent runs instead of the number of cores, because the power limit of a laptop slows all cores down when many of them work |
 
 ## Results
 
@@ -370,3 +373,27 @@ The held-out set was used once for this check, after all settings were fixed.
 - **Round trips:** 1,500 random files with 8 to 24 bits, 1 to 8 channels, frames of 1 sample and longer, and random seeks, as well as every generated edge case.
 - **Damage:** in a small file, every single byte was changed in turn, or removed, or had a byte added before it. Each time at most one frame was lost, and the loss was reported. The file header is the exception: damage there makes the file unreadable. 5,000 files with heavier random damage never crashed the decoder or gave wrong audio.
 - **Pinned output:** `testdata/expected.tsv` holds the size and hash of 24 encoded files, so any change to the output fails a test.
+
+### Parallelism and SIMD, 2026-12-27
+
+Speeds of the default preset on the first 4 minutes of one 24-bit, 48 kHz recording, as multiples of real time. Repeat this with `cargo run --release -p crab-bench -- --scaling`.
+
+| Threads | Encoding | Of independent runs | Decoding | Of independent runs |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 29× | 104% | 38× | 104% |
+| 2 | 49× | 100% | 63× | 102% |
+| 4 | 75× | 98% | 94× | 98% |
+| 8 | 96× | 95% | 127× | 102% |
+| 14 | 116× | 92% | 152× | 94% |
+| 20 | 128× | 90% | 170× | 91% |
+
+- **The thread pool loses at most 10%** against independent runs, so the goal is met in both directions.
+- **The laptop is the limit, not the codec.** All 20 threads together are only about 4.5 times as fast as one. A loop of pure AVX2 arithmetic that uses no memory also stops at 4.7 times on this machine.
+
+Speeds on one thread over the quick set, now with a standard build that chooses AVX2 at runtime. The prototype needed a special build for its speeds:
+
+| Preset | Encoding | Prototype | Decoding | Prototype | Minimum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `fast` | 33× | 27× | 45× | 38× | 30× |
+| `normal` | 28× | 23× | 37× | 30× | 20× |
+| `max` | 19× | 15× | 23× | 18× | 10× |

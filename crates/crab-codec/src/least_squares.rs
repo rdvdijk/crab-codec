@@ -43,6 +43,7 @@ impl LeastSquares {
     }
 
     /// Predicts `own[at]` from the samples before it.
+    #[inline(always)]
     pub fn predict(&self, own: &[i32], other: Option<&[i32]>, at: usize) -> i64 {
         let (for_own, for_other) = self.coefficients.split_at(OWN);
         let mut sum = dot(for_own, &own[at - OWN..at]);
@@ -54,6 +55,7 @@ impl LeastSquares {
     }
 
     /// Must be called after each sample, once `own[at]` is known.
+    #[inline(always)]
     pub fn update(&mut self, own: &[i32], other: Option<&[i32]>, at: usize) {
         let end = at + 1;
         let position = end - PADDING;
@@ -65,6 +67,7 @@ impl LeastSquares {
         }
     }
 
+    #[inline(always)]
     fn add_block(&mut self, own: &[i32], other: Option<&[i32]>, start: usize, end: usize) {
         let own = Lagged::new(own, OWN, start, end);
         accumulate(&mut self.own, own, own);
@@ -75,6 +78,7 @@ impl LeastSquares {
         }
     }
 
+    #[inline(always)]
     fn solve(&mut self, stereo: bool) {
         let inputs = if stereo { INPUTS } else { OWN };
         let mut matrix = [[0; INPUTS]; INPUTS];
@@ -97,6 +101,7 @@ impl LeastSquares {
     }
 }
 
+#[inline(always)]
 fn dot(coefficients: &[i32], samples: &[i32]) -> i64 {
     coefficients
         .iter()
@@ -137,6 +142,7 @@ impl<'a> Lagged<'a> {
 ///
 /// Inputs `(i, j)` see the same products as `(i + 1, j + 1)`, one sample later. Only the last row
 /// and column need a full sum; the others follow by exchanging one product at each end.
+#[inline(always)]
 fn accumulate<const ROWS: usize, const COLUMNS: usize>(
     sums: &mut [[i64; COLUMNS]; ROWS],
     rows: Lagged,
@@ -163,6 +169,7 @@ fn accumulate<const ROWS: usize, const COLUMNS: usize>(
 /// Solves `matrix * x = target` by Cholesky decomposition, using the lower triangle of `matrix`.
 ///
 /// `energy` is the sum of squares of the predicted samples.
+#[inline(always)]
 fn solve(
     matrix: &[[i64; INPUTS]; INPUTS],
     target: &[i64; INPUTS],
@@ -216,6 +223,7 @@ fn solve(
 }
 
 /// Rounding errors can make a nearly singular matrix overflow, which must not stop the decoder.
+#[inline(always)]
 fn wrapping_dot(a: &[i32], b: &[i32]) -> i64 {
     a.iter().zip(b).fold(0, |sum: i64, (&a, &b)| {
         sum.wrapping_add(i64::from(a) * i64::from(b))
@@ -242,6 +250,7 @@ impl Inverse {
     }
 
     /// The approximate quotient of a value of at most 72 bits, limited to the range of `i32`.
+    #[inline(always)]
     fn divide(self, value: i128) -> i32 {
         let quotient = (value * i128::from(self.reciprocal)) >> self.shift;
         quotient.clamp(i32::MIN.into(), i32::MAX.into()) as i32
