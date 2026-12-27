@@ -63,14 +63,20 @@ impl UsedValues {
 
     /// Codes the set. The decoder passes `None`, and gets `None` back if the input is invalid.
     ///
-    /// Samples are in `-limit..limit`.
-    pub fn code(coder: &mut impl Coder, known: Option<&Self>, limit: i64) -> Option<Self> {
+    /// `count` samples in `-limit..limit` use the set. Its range is not wider than that, which keeps
+    /// small invalid frames from causing much work.
+    pub fn code(
+        coder: &mut impl Coder,
+        known: Option<&Self>,
+        limit: i64,
+        count: usize,
+    ) -> Option<Self> {
         let known = known.map_or(&[][..], |known| &known.values);
         let first = known.first().map_or(0, |&value| i64::from(value) + limit);
         let last = known.last().map_or(0, |&value| i64::from(value) + limit);
         let first = i64::from(coder.raw(first as u32, 24)) - limit;
         let last = i64::from(coder.raw(last as u32, 24)) - limit;
-        if last >= limit || first > last {
+        if last >= limit || first > last || last - first >= count as i64 {
             return None;
         }
 
@@ -109,14 +115,15 @@ mod tests {
             let samples = amplified(numerator, denominator);
             let used = UsedValues::find(&samples).unwrap();
             let mut encoder = RangeEncoder::new(Vec::new());
-            UsedValues::code(&mut encoder, Some(&used), 1 << 15);
+            UsedValues::code(&mut encoder, Some(&used), 1 << 15, samples.len());
             let bytes = encoder.finish();
             assert!(
                 bytes.len() < 400,
                 "{numerator}/{denominator}: {}",
                 bytes.len()
             );
-            let decoded = UsedValues::code(&mut RangeDecoder::new(&bytes), None, 1 << 15);
+            let decoded =
+                UsedValues::code(&mut RangeDecoder::new(&bytes), None, 1 << 15, samples.len());
             assert_eq!(decoded.as_ref(), Some(&used));
             for sample in samples {
                 let number = used.number(sample);

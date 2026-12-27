@@ -9,7 +9,7 @@ CRAB aims to:
 - support tags and pictures the way FLAC does
 - restore original WAV files byte for byte
 
-**CRAB is not ready for use yet.** The library can write and read `.crab` files, but the format still changes and the `crab` command does nothing so far. See [PLAN.md](PLAN.md) for the design and progress.
+**CRAB is not ready for use yet.** The library can write and read `.crab` files, and version 1 of the format is final, but the `crab` command does nothing so far. See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
 
 ## Development
 
@@ -21,6 +21,12 @@ Compression tests use about 2 GB of openly licensed recordings. This command dow
 
 ```bash
 tools/corpus/fetch.sh
+```
+
+A second decoder in Python follows the specification step by step, to check that the document is right. It is very slow and only meant for small files:
+
+```bash
+python3 tools/reference-decoder/crab_decode.py testdata/reference/violin-normal.crab
 ```
 
 Benchmarks compare CRAB with FLAC, WavPack, Monkey's Audio and OptimFROG. FLAC and WavPack are available from most package managers. These scripts install the other two in `tools/codecs/bin`, inside this project only:

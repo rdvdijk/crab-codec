@@ -28,7 +28,7 @@ fn check(signal: &Signal, settings: &Settings) -> usize {
 
 #[test]
 fn every_edge_case_survives() {
-    const FILE_OVERHEAD: usize = 24 + 13 + 60;
+    const FILE_OVERHEAD: usize = 24 + 13 + 84;
     for_each(&all(), |signal| {
         let raw = signal.samples.len() * signal.bits.div_ceil(8) as usize;
         for settings in [Settings::fast(), Settings::normal(), Settings::max()] {

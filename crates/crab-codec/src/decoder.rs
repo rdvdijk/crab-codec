@@ -63,6 +63,14 @@ impl<R: Read> Decoder<R> {
         let mut source = Source::new(input);
         let header = FileHeader::parse(source.peek(FileHeader::BYTES)?)?;
         source.consume(FileHeader::BYTES);
+        Self::after_header(source, header, pool)
+    }
+
+    fn after_header(
+        mut source: Source<R>,
+        header: FileHeader,
+        pool: Option<ThreadPool>,
+    ) -> Result<Self, Error> {
         let mut metadata = Vec::new();
         let metadata_is_intact = source.read_metadata(&mut metadata)?;
         Ok(Self {
@@ -198,6 +206,13 @@ impl<R: Read> Decoder<R> {
 
 /// These need the whole file, starting at position 0 of the input.
 impl<R: Read + Seek> Decoder<R> {
+    /// Opens a file whose header is damaged, with the copy of the header at the end of the file.
+    pub fn recover(input: R) -> Result<Self, Error> {
+        let mut source = Source::new(input);
+        let header = source.read_backup_header()?;
+        Self::after_header(source, header, None)
+    }
+
     /// The number of samples per channel.
     ///
     /// If the end of the file is damaged, this reads the whole file and counts what is left.

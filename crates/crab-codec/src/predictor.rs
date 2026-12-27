@@ -81,8 +81,9 @@ impl Cascade {
     /// `actual` is what the first stage left over, in units of 1/256 of a sample step.
     #[inline(always)]
     fn update(&mut self, kernels: impl Kernels, actual: i64) {
-        // The first stage and the sample are both limited to 24 bits, so this always fits.
-        let actual = (actual >> self.scale) as i32;
+        // A click in quiet audio can be far larger than the scale allows for.
+        const LIMIT: i64 = 1 << 30;
+        let actual = (actual >> self.scale).clamp(-LIMIT, LIMIT) as i32;
         self.update_mix(i64::from(actual) - self.combined);
 
         let mut input = actual;

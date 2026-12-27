@@ -5,7 +5,8 @@
 //! ```
 //!
 //! Every part has its own checksum. Frames start with a marker, so that a reader can find the next
-//! one after damage. All integers are little-endian.
+//! one after damage. The footer repeats the file header, because nothing can be decoded without it.
+//! All integers are little-endian.
 
 use crate::error::Error;
 use crate::format::AudioFormat;
@@ -14,7 +15,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 
 const MAGIC: [u8; 4] = *b"CRAB";
 /// 0 until the format is final.
-const VERSION: u8 = 0;
+const VERSION: u8 = 1;
 const INTEGER_SAMPLES: u8 = 0;
 
 /// Both markers start with the same bytes, so that one search finds either.
@@ -174,6 +175,7 @@ impl FrameHeader {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Footer {
+    pub header: FileHeader,
     /// Samples per channel in the whole file.
     pub samples: u64,
     pub hash: [u8; 32],
@@ -182,14 +184,15 @@ pub struct Footer {
 }
 
 impl Footer {
-    /// Marker, samples, hash and number of frames.
-    const START_BYTES: usize = 4 + 8 + 32 + 4;
+    /// Marker, file header, samples, hash and number of frames.
+    const START_BYTES: usize = 4 + FileHeader::BYTES + 8 + 32 + 4;
     /// Checksum, length and end marker.
     const END_BYTES: usize = 4 + 4 + 4;
 
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.total_bytes());
         out.extend(FOOTER_MARKER);
+        out.extend(self.header.to_bytes());
         out.extend(self.samples.to_le_bytes());
         out.extend(self.hash);
         out.extend((self.frame_bytes.len() as u32).to_le_bytes());
@@ -221,16 +224,18 @@ impl Footer {
         let size = Self::size(bytes)?;
         let mut fields = checked(bytes, size - 8)?;
         fields.skip(4);
+        let header = FileHeader::parse(&fields.array::<{ FileHeader::BYTES }>()).ok()?;
         let samples = u64::from_le_bytes(fields.array());
         let hash = fields.array();
         let frames = fields.u32();
         let footer = Self {
+            header,
             samples,
             hash,
             frame_bytes: (0..frames).map(|_| fields.u32()).collect(),
         };
         let expected = samples.div_ceil(file.frame_length.into());
-        (expected == u64::from(frames)).then_some(footer)
+        (header == *file && expected == u64::from(frames)).then_some(footer)
     }
 }
 
@@ -389,6 +394,16 @@ impl<R: Read + Seek> Source<R> {
         Ok(())
     }
 
+    /// Reads the copy of the file header at the end of the file, and moves to the metadata.
+    pub fn read_backup_header(&mut self) -> Result<FileHeader, Error> {
+        let bytes = self.last_footer()?.ok_or(Error::DamagedHeader)?;
+        let header = bytes.get(4..).ok_or(Error::DamagedHeader)?;
+        let header = FileHeader::parse(header)?;
+        Footer::parse(&bytes, &header).ok_or(Error::DamagedHeader)?;
+        self.seek(FileHeader::BYTES as u64)?;
+        Ok(header)
+    }
+
     /// Reads the index from the footer, or rebuilds it from the frames if that is not possible.
     ///
     /// The frames are expected from `audio_start`. This moves the source to an arbitrary position.
@@ -424,26 +439,36 @@ impl<R: Read + Seek> Source<R> {
         }
     }
 
-    fn index_from_footer(&mut self, file: &FileHeader) -> io::Result<Option<Index>> {
-        const TAIL: u64 = 8;
+    /// The bytes of the footer, if the file ends with one. They may still be invalid.
+    fn last_footer(&mut self) -> io::Result<Option<Vec<u8>>> {
+        const TAIL: usize = 8;
         let length = self.inner.seek(SeekFrom::End(0))?;
-        let Some(tail) = length.checked_sub(TAIL) else {
+        let Some(tail) = length.checked_sub(TAIL as u64) else {
             return Ok(None);
         };
         self.seek(tail)?;
-        let mut fields = Fields(self.peek(TAIL as usize)?);
-        if fields.0.len() < TAIL as usize {
+        let tail = self.peek(TAIL)?;
+        if tail.len() < TAIL {
             return Ok(None);
         }
+        let mut fields = Fields(tail);
         let size = fields.u32();
         if fields.array() != FOOTER_END {
             return Ok(None);
         }
-        let Some(end) = length.checked_sub(size.into()) else {
+        let Some(start) = length.checked_sub(size.into()) else {
             return Ok(None);
         };
-        self.seek(end)?;
-        let Some(footer) = Footer::parse(self.peek(size as usize)?, file) else {
+        self.seek(start)?;
+        Ok(Some(self.peek(size as usize)?.to_vec()))
+    }
+
+    fn index_from_footer(&mut self, file: &FileHeader) -> io::Result<Option<Index>> {
+        let Some(bytes) = self.last_footer()? else {
+            return Ok(None);
+        };
+        let end = self.offset;
+        let Some(footer) = Footer::parse(&bytes, file) else {
             return Ok(None);
         };
 

@@ -1,0 +1,22 @@
+# Reference files
+
+Small `.crab` files for testing decoders. Together they use every frame type and every optional part of [SPEC.md](../../SPEC.md).
+
+`expected.tsv` lists the audio format of each file, the number of samples per channel, and two BLAKE3 hashes: one of the file itself and one of the decoded audio, in the form that section 2.4 of the specification describes.
+
+| File | What it tests |
+| --- | --- |
+| `empty` | No frames |
+| `one-sample` | One sample, 8 bits, mono |
+| `constant` | Constant frames |
+| `verbatim` | Verbatim frames |
+| `metadata` | Unknown metadata blocks, one of them empty |
+| `tiny-frames` | Many frames of 17 samples |
+| `clicks` | Loud clicks in quiet 24-bit audio, which reach the limits of the arithmetic |
+| `gaps-in-one-channel` | One renumbered channel and one normal channel |
+| `unused-bits` | 16-bit audio stored as 24-bit |
+| `violin-normal`, `piano-max`, `speech-mono` | Recordings, with each preset |
+| `8-bit-3-channels`, `12-bit-5-channels`, `20-bit-8-channels`, `24-bit-6-channels` | Other bit depths and channel counts |
+| `no-filters`, `eight-filters`, `longest-filter` | Filter settings that no preset uses |
+
+The recordings in `violin-normal`, `piano-max`, `unused-bits`, `speech-mono`, `longest-filter` and `gaps-in-one-channel` are parts of the [test audio](../README.md) and keep the licences listed there. `gaps-in-one-channel` is a changed version of `violin-live-16bit`. The other files are generated.

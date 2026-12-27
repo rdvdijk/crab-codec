@@ -2,8 +2,24 @@
 
 use crab_codec::{AudioFormat, Decoder, Encoder, EncoderOptions, Error};
 use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
+
+pub fn testdata() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
+}
+
+pub fn read_flac(path: &Path) -> (AudioFormat, Vec<i32>) {
+    let mut flac = claxon::FlacReader::open(path).unwrap();
+    let info = flac.streaminfo();
+    let format = AudioFormat::new(
+        info.sample_rate,
+        info.channels as u8,
+        info.bits_per_sample as u8,
+    );
+    (format, flac.samples().map(Result::unwrap).collect())
+}
 
 pub fn encode(format: AudioFormat, options: EncoderOptions, samples: &[i32]) -> Vec<u8> {
     let mut encoder = Encoder::with_options(Vec::new(), format, options).unwrap();

@@ -182,7 +182,7 @@ fn solve(
     /// Added to the diagonal, for inputs that are silent or depend on each other. The part that
     /// depends on the energy outweighs the rounding errors of the decomposition.
     const REGULARIZATION: i64 = 512;
-    const REGULARIZATION_SHIFT: u32 = 30;
+    const REGULARIZATION_SHIFT: u32 = 20;
 
     let largest = (0..inputs).map(|i| matrix[i][i]).max()?.max(energy);
     let regularization = REGULARIZATION + (largest >> REGULARIZATION_SHIFT);
@@ -301,14 +301,18 @@ mod tests {
 
     #[test]
     fn learns_a_linear_relation_between_channels() {
-        let other = noise(3, 20, 5_000);
+        const BITS: u32 = 20;
+        // The regularization makes the coefficients slightly too small, so the error grows with
+        // the amplitude.
+        const TOLERANCE: i64 = 2 + (1 << (BITS - 1 - 16));
+        let other = noise(3, BITS, 5_000);
         let mut own = vec![0; 5_000];
         let mut model = LeastSquares::new(true);
         for at in PADDING..own.len() {
             own[at] = (other[at] - other[at - 1]) / 2 + own[at - 1] / 4;
             let predicted = model.predict(&own, Some(&other), at) >> PREDICTION_BITS;
             if at > 1_000 {
-                assert!((predicted - i64::from(own[at])).abs() <= 3);
+                assert!((predicted - i64::from(own[at])).abs() <= TOLERANCE);
             }
             model.update(&own, Some(&other), at);
         }

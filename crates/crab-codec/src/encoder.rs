@@ -124,6 +124,7 @@ impl<W: Write> Encoder<W> {
             self.write_frame()?;
         }
         let footer = Footer {
+            header: self.header,
             samples: self.samples,
             hash: self.hasher.finish(),
             frame_bytes: self.frame_bytes,

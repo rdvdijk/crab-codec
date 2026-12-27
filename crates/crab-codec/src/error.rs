@@ -6,7 +6,8 @@ pub enum Error {
     Io(io::Error),
     /// The input does not start like a CRAB file.
     NotCrab,
-    /// The file header is damaged, so nothing can be decoded.
+    /// The file header is damaged. [`Decoder::recover`](crate::Decoder::recover) may still open the
+    /// file.
     DamagedHeader,
     /// The file has a format version that this library does not know.
     UnsupportedVersion(u8),

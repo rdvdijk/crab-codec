@@ -4,16 +4,12 @@
 
 mod common;
 
-use common::{decode, encode, for_each};
-use crab_codec::{AudioFormat, EncoderOptions, Settings};
+use common::{decode, encode, for_each, read_flac, testdata};
+use crab_codec::{EncoderOptions, Settings};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
 use std::{env, fs};
-
-fn testdata() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
-}
 
 /// Expected results by recording and preset.
 type Expected = BTreeMap<(String, String), (usize, String)>;
@@ -38,14 +34,7 @@ fn recordings_encode_exactly_as_before() {
     let results = Mutex::new(Expected::new());
     for_each(&files, |path| {
         let name = path.file_name().unwrap().to_str().unwrap().to_owned();
-        let mut flac = claxon::FlacReader::open(path).unwrap();
-        let info = flac.streaminfo();
-        let samples: Vec<_> = flac.samples().map(Result::unwrap).collect();
-        let format = AudioFormat::new(
-            info.sample_rate,
-            info.channels as u8,
-            info.bits_per_sample as u8,
-        );
+        let (format, samples) = read_flac(path);
         for (preset, settings) in [
             ("fast", Settings::fast()),
             ("normal", Settings::normal()),

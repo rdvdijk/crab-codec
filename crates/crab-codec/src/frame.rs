@@ -128,7 +128,7 @@ fn encode_samples(
 
     let mut coder = RangeEncoder::new(out);
     for used in used_values.iter().flatten() {
-        UsedValues::code(&mut coder, Some(used), limit);
+        UsedValues::code(&mut coder, Some(used), limit, channels[0].len());
     }
     for (pair, scales) in padded.chunks_mut(2).zip(scales.chunks(2)) {
         simd::run(CodePair {
@@ -217,7 +217,7 @@ fn decode_compressed(
         used_values.push(if flags & SPARSE == 0 {
             None
         } else {
-            Some(UsedValues::code(&mut coder, None, limit)?)
+            Some(UsedValues::code(&mut coder, None, limit, samples)?)
         });
     }
     let mut decoded = vec![vec![0; PADDING + samples]; channels];

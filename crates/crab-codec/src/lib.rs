@@ -3,7 +3,7 @@
 //! [`Encoder`] writes a `.crab` file and [`Decoder`] reads one, both as a stream. Samples are
 //! interleaved: one for each channel, then the next one for each channel, and so on.
 //!
-//! The format still changes without notice: files are only readable by the version that wrote them.
+//! Files use version 1 of the format, which is final. `SPEC.md` in the repository describes it.
 //!
 //! ```
 //! use crab_codec::{AudioFormat, Decoder, Encoder};

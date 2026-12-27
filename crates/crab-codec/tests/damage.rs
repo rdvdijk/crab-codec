@@ -103,6 +103,11 @@ fn one_changed_byte_loses_at_most_one_frame() {
             file[at] ^= flip;
             if at < 24 {
                 assert!(Decoder::new(&file[..]).is_err());
+                let mut recovered = Decoder::recover(Cursor::new(&file)).unwrap();
+                assert!(Decoded::read(&mut recovered).samples() == example.samples);
+                recovered.seek(500).unwrap();
+                let block = recovered.read().unwrap().unwrap();
+                assert!(example.samples[500 * CHANNELS..].starts_with(&block.samples));
             } else {
                 assert!(example.lost_samples(&file) <= FRAME_LENGTH, "byte {at}");
             }
@@ -222,7 +227,7 @@ fn audio_that_differs_from_the_hash_is_reported() {
     let mut file = example.file.clone();
     let footer = file.windows(4).position(|w| w == footer_marker).unwrap();
     let checksum = file.len() - 12;
-    file[footer + 12] ^= 1;
+    file[footer + 4 + 24 + 8] ^= 1;
     let valid = crc32fast::hash(&file[footer..checksum]).to_le_bytes();
     file[checksum..checksum + 4].copy_from_slice(&valid);
 
@@ -234,4 +239,21 @@ fn audio_that_differs_from_the_hash_is_reported() {
     decoder.seek(0).unwrap();
     let again = Decoded::read(&mut decoder);
     assert!(matches!(again.errors[..], [Error::HashMismatch]));
+}
+
+#[test]
+fn recovery_needs_an_intact_footer() {
+    let example = Example::new();
+    let intact = Decoder::recover(Cursor::new(&example.file)).unwrap();
+    assert!(intact.metadata_is_intact());
+    for file in [
+        &example.file[..example.file.len() - 1],
+        &example.file[..100],
+        b"",
+        b"\xFF\xFF\xFF\xFFBARC",
+        b"\0\0\0\0BARC",
+    ] {
+        let recovered = Decoder::recover(Cursor::new(file));
+        assert!(matches!(recovered, Err(Error::DamagedHeader)));
+    }
 }

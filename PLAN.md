@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 3 are done. Milestone 4 is done apart from a check on ARM64, and milestone 5 is next.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 5 are done, and version 1 of the [format](SPEC.md) is final. Milestone 6 is next.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -88,17 +88,17 @@ The filter settings are stored in each frame, so the decoder does not need to kn
 
 ## File format
 
-All integers are little-endian. The layout is provisional until milestone 5.
+[SPEC.md](SPEC.md) describes the format in full. This is the outline:
 
 | Part | Contents |
 | --- | --- |
 | Header | Magic bytes `CRAB`, format version, sample type, bit depth, channel count, sample rate, channel layout, frame length, checksum |
 | Metadata blocks | Kind, length and two checksums, then the data. Milestone 6 defines the kinds: tags, pictures, cue sheet, original-file data, padding. Unknown kinds are skipped |
 | Audio frames | Marker, frame number, sample count, payload length, payload and header checksums, then the payload, which includes the filter settings |
-| Footer | Marker, total sample count, BLAKE3 hash of all audio, size of every frame, checksum, the footer's own length, end marker |
+| Footer | Marker, copy of the file header, total sample count, BLAKE3 hash of all audio, size of every frame, checksum, the footer's own length, end marker |
 
 - **The index is at the end**, so the encoder can write to a pipe without knowing the length in advance. If the footer is missing or damaged, the decoder rebuilds the index by walking the frames.
-- **Damage stays local:** a corrupt frame is reported with the range of samples that is missing, and the rest of the file remains decodable. Only the file header has no backup.
+- **Damage stays local:** a corrupt frame is reported with the range of samples that is missing, and the rest of the file remains decodable. If the file header is damaged, a seekable file can be opened with the copy in the footer.
 - **All checksums are CRC-32.** They find damage before decoding. The BLAKE3 hash confirms the decoded audio.
 - **Frames have a fixed length** within a file, at most 4,194,304 samples per channel. That gives every frame a known position and limits the memory that a decoder needs.
 - **Supported audio:** integer PCM from 8 to 24 bits, 1 to 8 channels, any sample rate up to 768 kHz. 32-bit integer and 32-bit float come after version 1, with room reserved in the format. Until then, `encode` refuses them with a clear error.
@@ -150,6 +150,7 @@ crab-codec/
 ├── tools/corpus/        corpus manifest and download script
 ├── tools/codecs/        install scripts for the codecs we compare with
 ├── tools/bench/         comparison with other codecs
+├── tools/reference-decoder/  slow Python decoder that checks SPEC.md
 ├── benchmarks/          recorded results
 ├── testdata/            small audio set for automated tests
 ├── benches/             speed benchmarks
@@ -240,11 +241,13 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 
 ### 5. Format specification
 
-- [ ] Write `SPEC.md` in enough detail for an independent decoder
-- [ ] Define behaviour for every invalid or unknown value
-- [ ] Commit small reference files with expected hashes
-- [ ] Confirm that the reference files decode identically on ARM64
-- [ ] Freeze format version 1
+- [x] Write `SPEC.md` in enough detail for an independent decoder
+- [x] Write that decoder in Python, and compare it with the library on valid and damaged frames
+- [x] Define behaviour for every invalid or unknown value
+- [x] Create small reference files with expected hashes, in `testdata/reference`
+- [x] Confirm that the reference files decode identically on ARM64, in an emulator
+- [x] Get `SPEC.md` approved
+- [x] Freeze format version 1: set the version number to 1 and write the reference files again
 
 **Done when** the reference files decode correctly and you have approved the specification.
 
@@ -314,6 +317,10 @@ None at the moment.
 | 2026-12-27 | Left out, because milestone 2 showed almost no gain: a warm start, replaying the frame start, choosing filters per frame, trying both channel orders, and learned blending of entropy models |
 | 2026-12-27 | Minimum decoding speed on one core: 30× (`fast`), 20× (`normal`) and 10× (`max`) |
 | 2026-12-27 | Checksums use CRC-32, which is fast and enough to find accidental damage. The BLAKE3 hash covers the rest |
+| 2026-12-27 | The first stage uses a stronger regularization, because the solver sometimes failed on very predictable audio. This also makes files slightly smaller |
+| 2026-12-27 | `SPEC.md` is approved as the basis for format version 1, including the copy of the file header in the footer. The freeze follows after the ARM64 test |
+| 2026-12-27 | ARM64 is tested with the QEMU emulator while the project stays local |
+| 2026-12-27 | Format version 1 is frozen. Every later version of CRAB must read these files, and existing reference files never change |
 | 2026-12-27 | Scaling is compared with independent runs instead of the number of cores, because the power limit of a laptop slows all cores down when many of them work |
 
 ## Results
@@ -371,7 +378,7 @@ The held-out set was used once for this check, after all settings were fixed.
 
 - **The container costs 0.007%** of the file size on the quick set, including checksums and the frame index.
 - **Round trips:** 1,500 random files with 8 to 24 bits, 1 to 8 channels, frames of 1 sample and longer, and random seeks, as well as every generated edge case.
-- **Damage:** in a small file, every single byte was changed in turn, or removed, or had a byte added before it. Each time at most one frame was lost, and the loss was reported. The file header is the exception: damage there makes the file unreadable. 5,000 files with heavier random damage never crashed the decoder or gave wrong audio.
+- **Damage:** in a small file, every single byte was changed in turn, or removed, or had a byte added before it. Each time at most one frame was lost, and the loss was reported. Since milestone 5, a file with a damaged header can be opened with the copy in the footer. 5,000 files with heavier random damage never crashed the decoder or gave wrong audio.
 - **Pinned output:** `testdata/expected.tsv` holds the size and hash of 24 encoded files, so any change to the output fails a test.
 
 ### Parallelism and SIMD, 2026-12-27
@@ -397,3 +404,17 @@ Speeds on one thread over the quick set, now with a standard build that chooses 
 | `fast` | 33× | 27× | 45× | 38× | 30× |
 | `normal` | 28× | 23× | 37× | 30× | 20× |
 | `max` | 19× | 15× | 23× | 18× | 10× |
+
+### Format specification, 2026-12-27
+
+- **An independent decoder agrees with the library.** A Python decoder that follows `SPEC.md` reads all 19 reference files. It also gave the same result as the library for 6,000 frames with random damage and correct checksums: the same samples, or both refused the frame.
+- **Problems found while writing the specification, now fixed:** two calculations could overflow on extreme audio, a tiny invalid frame could cause a lot of work, and the solver of the first stage could fail on very predictable audio.
+- **ARM64 gives the same results.** The library's tests pass as ARM64 code in the QEMU emulator, and both the decoded audio and the encoded files are identical. The emulator says nothing about speed, and real ARM64 hardware has not been tried.
+
+Sizes on the full tuning set after these changes, compared with `flac -8 -e -p`. All 24 files were decoded and compared with the original, and speeds on one thread did not change. The held-out set was not used.
+
+| Preset | Before | After |
+| --- | ---: | ---: |
+| `fast` | -2.75% | -2.73% |
+| `normal` | -3.70% | -3.73% |
+| `max` | -4.02% | -4.09% |

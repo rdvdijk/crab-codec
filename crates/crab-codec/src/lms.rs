@@ -66,7 +66,10 @@ impl Lms {
     #[inline(always)]
     fn step(&self, error: i32) -> (i32, u32) {
         const FRACTION: u32 = 16;
-        let numerator = (self.rate * i64::from(error)) << (WEIGHT_BITS - 16 + FRACTION);
+        // The inputs are limited as well, and the product has to fit.
+        const MAX_ERROR: i32 = 0xFFFF;
+        let error = i64::from(error.clamp(-MAX_ERROR, MAX_ERROR));
+        let numerator = (self.rate * error) << (WEIGHT_BITS - 16 + FRACTION);
         // The constant keeps the step small while the history is still nearly empty.
         let step = numerator / (self.power + 64 * self.taps as i64);
         let excess = (64 - step.unsigned_abs().leading_zeros()).saturating_sub(15);
