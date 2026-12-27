@@ -367,6 +367,56 @@ pub fn write_wav<R: Read + Seek>(
     Ok(WavOutput::Original)
 }
 
+/// Decodes what is left of a damaged file to a new WAV file, with silence for the missing parts.
+///
+/// `report` gets every problem that is found. This fails only if reading or writing does.
+pub fn salvage_wav<R: Read + Seek>(
+    decoder: &mut Decoder<R>,
+    mut output: impl Write,
+    mut report: impl FnMut(Error),
+) -> Result<(), Error> {
+    let format = decoder.format();
+    let channels = u64::from(format.channels);
+    let sample_bytes = usize::from(format.bits.div_ceil(8));
+    decoder.seek(0)?;
+    let audio_bytes = decoder
+        .total_samples()?
+        .checked_mul(channels * sample_bytes as u64)
+        .ok_or(Error::Incomplete)?;
+    output.write_all(&new_header(&format, audio_bytes))?;
+    loop {
+        match decoder.read() {
+            Ok(Some(block)) => {
+                output.write_all(&to_bytes(&block.samples, format.bits, sample_bytes))?;
+            }
+            Ok(None) => break,
+            Err(Error::Io(error)) => return Err(error.into()),
+            Err(error) => {
+                if let Error::DamagedAudio { start, end } = error {
+                    let silence = to_bytes(&vec![0; 1 << 16], format.bits, sample_bytes);
+                    let bytes = (end - start) * channels * sample_bytes as u64;
+                    io::copy(&mut Repeated(&silence).take(bytes), &mut output)?;
+                }
+                report(error);
+            }
+        }
+    }
+    output.write_all(&[0][..(audio_bytes % 2) as usize])?;
+    output.flush()?;
+    Ok(())
+}
+
+/// Endless copies of bytes that are all the same.
+struct Repeated<'a>(&'a [u8]);
+
+impl Read for Repeated<'_> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let count = out.len().min(self.0.len());
+        out[..count].copy_from_slice(&self.0[..count]);
+        Ok(count)
+    }
+}
+
 fn to_bytes(samples: &[i32], bits: u8, sample_bytes: usize) -> Vec<u8> {
     let shift = 8 * sample_bytes as u32 - u32::from(bits);
     let mut out = Vec::with_capacity(samples.len() * sample_bytes);
@@ -391,7 +441,7 @@ fn new_header(format: &AudioFormat, audio_bytes: u64) -> Vec<u8> {
         _ => 0,
     };
     let is_simple = channels <= 2
-        && format.bits.is_multiple_of(8)
+        && matches!(format.bits, 8 | 16)
         && [0, usual_mask].contains(&format.channel_mask);
 
     let mut fields = Vec::new();

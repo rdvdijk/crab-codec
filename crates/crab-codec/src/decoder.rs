@@ -233,6 +233,16 @@ impl<R: Read + Seek> Decoder<R> {
         Ok(samples)
     }
 
+    /// The BLAKE3 hash of the audio that was encoded, or `None` if the end of the file is damaged.
+    ///
+    /// It covers interleaved little-endian signed integers of whole bytes.
+    pub fn audio_hash(&mut self) -> Result<Option<[u8; 32]>, Error> {
+        let offset = self.source.offset;
+        let hash = self.load_index()?.hash;
+        self.source.seek(offset)?;
+        Ok(hash)
+    }
+
     /// Continues reading at exactly this sample, counted per channel, or at the end if there are
     /// fewer.
     pub fn seek(&mut self, sample: u64) -> Result<(), Error> {

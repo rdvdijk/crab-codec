@@ -1,10 +1,356 @@
-use std::process::Command;
+//! Runs the `crab` command the way a user would.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, SystemTime};
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    fn read(&self, name: &str) -> Vec<u8> {
+        fs::read(self.path(name)).unwrap()
+    }
+
+    fn write(&self, name: &str, data: &[u8]) {
+        let path = self.path(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, data).unwrap();
+    }
+
+    /// All files, with paths inside this folder.
+    fn files(&self) -> Vec<String> {
+        fn add(folder: &Path, root: &Path, files: &mut Vec<String>) {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    add(&path, root, files);
+                } else {
+                    let name = path.strip_prefix(root).unwrap().to_str().unwrap();
+                    files.push(name.replace('\\', "/"));
+                }
+            }
+        }
+        let mut files = Vec::new();
+        add(&self.0, &self.0, &mut files);
+        files.sort();
+        files
+    }
+
+    /// Runs the program inside this folder.
+    fn run(&self, args: &[&str], input: &[u8]) -> Output {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_crab"))
+            .args(args)
+            .current_dir(&self.0)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        // The program may stop before it has read everything.
+        let _ = stdin.write_all(input);
+        drop(stdin);
+        child.wait_with_output().unwrap()
+    }
+
+    fn succeed(&self, args: &[&str]) -> String {
+        let output = self.run(args, b"");
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{args:?}: {errors}");
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    /// Returns what the program wrote to standard error.
+    fn fail(&self, args: &[&str]) -> String {
+        let output = self.run(args, b"");
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        String::from_utf8(output.stderr).unwrap()
+    }
+}
+
+fn testdata(name: &str) -> Vec<u8> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata");
+    fs::read(folder.join(name)).unwrap()
+}
+
+/// 16-bit stereo with a tag after the audio.
+fn wav(samples: usize) -> Vec<u8> {
+    let mut audio = Vec::new();
+    for i in 0..samples as i32 {
+        let left = i % 200 * 100 + (i % 997) * (i % 991) % 77;
+        for sample in [left, left / 2 - i % 13] {
+            audio.extend((sample as i16).to_le_bytes());
+        }
+    }
+    let mut file = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0".to_vec();
+    file.extend(44_100_u32.to_le_bytes());
+    file.extend(176_400_u32.to_le_bytes());
+    file.extend(b"\x04\0\x10\0data");
+    file.extend((audio.len() as u32).to_le_bytes());
+    file.extend(audio);
+    file.extend(b"LIST\x12\0\0\0INFOINAM\x05\0\0\0Name\0\0");
+    let size = file.len() as u32 - 8;
+    file[4..8].copy_from_slice(&size.to_le_bytes());
+    file
+}
 
 #[test]
-fn reports_failure_while_no_commands_exist() {
-    let output = Command::new(env!("CARGO_BIN_EXE_crab")).output().unwrap();
+fn a_wav_file_comes_back_unchanged() {
+    let folder = Folder::new("round-trip");
+    let original = wav(300_000);
+    folder.write("song.wav", &original);
+    let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    let file = fs::File::options()
+        .write(true)
+        .open(folder.path("song.wav"));
+    file.unwrap().set_modified(modified).unwrap();
 
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
-    assert!(!output.stderr.is_empty());
+    folder.succeed(&["encode", "song.wav"]);
+    folder.succeed(&["test", "song.crab"]);
+    folder.succeed(&["decode", "song.crab", "-o", "back.wav"]);
+    assert!(folder.read("back.wav") == original);
+    assert!(folder.read("song.crab").len() < original.len() / 2);
+    let metadata = fs::metadata(folder.path("back.wav")).unwrap();
+    assert_eq!(metadata.modified().unwrap(), modified);
+    assert_eq!(folder.succeed(&["tag", "song.crab"]), "TITLE=Name\n");
+
+    for (preset, threads) in [("fast", "1"), ("max", "3")] {
+        let (first, second) = (format!("{preset}.crab"), format!("{preset}-1.crab"));
+        let args = ["encode", "song.wav", "-p", preset, "-o"];
+        folder.succeed(&[&args[..], &[&first]].concat());
+        folder.succeed(&[&args[..], &[&second, "--threads", threads]].concat());
+        assert!(folder.read(&first) == folder.read(&second));
+    }
+
+    folder.succeed(&[
+        "encode",
+        "song.wav",
+        "--discard-wav-data",
+        "-o",
+        "small.crab",
+    ]);
+    folder.succeed(&["decode", "small.crab"]);
+    let new = folder.read("small.wav");
+    assert!(new[44..] == original[44..original.len() - 26]);
+}
+
+#[test]
+fn existing_files_are_kept_unless_forced() {
+    let folder = Folder::new("existing");
+    folder.write("song.wav", &wav(1_000));
+    folder.write("song.crab", b"precious");
+    let errors = folder.fail(&["encode", "song.wav"]);
+    assert!(errors.contains("--force"), "{errors}");
+    assert_eq!(folder.read("song.crab"), b"precious");
+    folder.succeed(&["encode", "song.wav", "--force"]);
+    folder.succeed(&["test", "song.crab"]);
+
+    folder.fail(&["encode", "song.wav", "--force", "-o", "song.wav"]);
+    folder.fail(&["encode", "song.crab", "-o", "other.crab"]);
+    folder.fail(&["encode", "missing.wav"]);
+    folder.write("text.wav", b"not audio");
+    folder.fail(&["encode", "text.wav"]);
+    assert_eq!(folder.read("song.wav"), wav(1_000));
+    assert_eq!(folder.files(), ["song.crab", "song.wav", "text.wav"]);
+}
+
+#[test]
+fn pipes_work() {
+    let folder = Folder::new("pipes");
+    let original = wav(5_000);
+    let crab = folder.run(&["encode", "-"], &original);
+    assert!(crab.status.success());
+    let back = folder.run(&["decode", "-", "-o", "-"], &crab.stdout);
+    assert!(back.status.success());
+    assert!(back.stdout == original);
+
+    let audio = &original[44..20_044];
+    let format = ["--raw-format", "44100,2,16"];
+    let crab = folder.run(&[&["encode", "-"], &format[..]].concat(), audio);
+    let back = folder.run(&["decode", "--raw", "-"], &crab.stdout);
+    assert!(back.stdout == audio);
+    let odd = folder.run(&[&["encode", "-"], &format[..]].concat(), &audio[1..]);
+    assert_eq!(odd.status.code(), Some(1));
+    assert!(folder.files().is_empty());
+}
+
+#[test]
+fn folders_keep_their_structure() {
+    let folder = Folder::new("folders");
+    folder.write("in/a/one.wav", &wav(1_000));
+    folder.write("in/a/deep/two.WAV", &wav(2_000));
+    folder.write("in/three.flac", &testdata("audio/violin-live-16bit.flac"));
+    folder.write("in/notes.txt", b"text");
+
+    folder.fail(&["encode", "in", "-o", "out"]);
+    folder.succeed(&["encode", "-r", "in", "-o", "out"]);
+    let encoded = ["out/a/deep/two.crab", "out/a/one.crab", "out/three.crab"];
+    let is_output = |file: &String| file.starts_with("out");
+    let outputs = || folder.files().into_iter().filter(is_output);
+    assert_eq!(outputs().collect::<Vec<_>>(), encoded);
+
+    fs::remove_file(folder.path("out/a/one.crab")).unwrap();
+    let again = folder.run(&["encode", "-r", "in", "-o", "out"], b"");
+    let errors = String::from_utf8(again.stderr).unwrap();
+    assert!(again.status.success());
+    assert!(errors.contains("1 encoded, 2 skipped"), "{errors}");
+
+    folder.succeed(&["test", "-r", "out"]);
+    folder.succeed(&["decode", "-r", "out", "-o", "back"]);
+    assert_eq!(folder.read("back/a/one.wav"), wav(1_000));
+    assert_eq!(folder.read("back/a/deep/two.wav"), wav(2_000));
+
+    // One bad file does not stop the others, and two files cannot have the same output.
+    folder.write("in/bad.wav", b"RIFF");
+    folder.write("in/three.wav", &wav(10));
+    let errors = folder.fail(&["encode", "-r", "in", "-o", "new"]);
+    assert!(errors.contains("3 encoded, 2 failed"), "{errors}");
+    assert_eq!(
+        folder
+            .files()
+            .iter()
+            .filter(|f| f.starts_with("new"))
+            .count(),
+        3
+    );
+    folder.fail(&["test", "-r", "in"]);
+}
+
+#[test]
+fn damage_is_found_and_the_rest_can_be_saved() {
+    let folder = Folder::new("damage");
+    let original = wav(600_000);
+    folder.write("song.wav", &original);
+    folder.succeed(&["encode", "song.wav"]);
+    let intact = folder.read("song.crab");
+    let mut damaged = intact.clone();
+    let marker = |bytes: &[u8]| bytes == b"\xCB\xA7\x5DF\x01\0\0\0";
+    let second_frame = intact.windows(8).position(marker).unwrap();
+    damaged[second_frame + 100] ^= 1;
+    folder.write("damaged.crab", &damaged);
+
+    let errors = folder.fail(&["test", "song.crab", "damaged.crab"]);
+    assert!(errors.contains("song.crab: ok"), "{errors}");
+    assert!(errors.contains("samples 176400 to 352799"), "{errors}");
+    let errors = folder.fail(&["decode", "damaged.crab"]);
+    assert!(errors.contains("--salvage"), "{errors}");
+    assert!(!folder.path("damaged.wav").exists());
+    folder.fail(&["decode", "damaged.crab", "--salvage"]);
+    let saved = folder.read("damaged.wav");
+    let lost = 44 + 4 * 176_400..44 + 4 * 352_800;
+    assert!(saved[44..lost.start] == original[44..lost.start]);
+    assert!(saved[lost.clone()].iter().all(|&byte| byte == 0));
+    assert!(saved[lost.end..] == original[lost.end..original.len() - 26]);
+
+    let mut without_header = intact.clone();
+    without_header[..24].fill(0);
+    folder.write("header.crab", &without_header);
+    folder.fail(&["test", "header.crab"]);
+    folder.fail(&["decode", "header.crab", "--salvage"]);
+    assert!(folder.read("header.wav")[44..] == original[44..original.len() - 26]);
+
+    folder.succeed(&["decode", "song.crab", "--salvage", "-o", "whole.wav"]);
+    assert!(folder.read("whole.wav") == original);
+}
+
+#[test]
+fn tags_and_pictures_can_be_changed() {
+    let folder = Folder::new("tags");
+    folder.write("song.wav", &wav(1_000));
+    folder.succeed(&["encode", "song.wav"]);
+    let size = folder.read("song.crab").len();
+    folder.succeed(&[
+        "tag",
+        "song.crab",
+        "--set",
+        "title=Ünï=",
+        "--add",
+        "ARTIST=A",
+        "--add",
+        "ARTIST=B",
+    ]);
+    assert_eq!(folder.read("song.crab").len(), size);
+    folder.succeed(&["tag", "song.crab", "--export-tags", "tags.txt"]);
+    assert_eq!(
+        folder.read("tags.txt"),
+        "title=Ünï=\nARTIST=A\nARTIST=B\n".as_bytes()
+    );
+    folder.fail(&["tag", "song.crab", "--export-tags", "tags.txt"]);
+
+    folder.succeed(&["tag", "song.crab", "--remove", "artist"]);
+    assert_eq!(folder.succeed(&["tag", "song.crab"]), "title=Ünï=\n");
+    folder.succeed(&[
+        "tag",
+        "song.crab",
+        "--remove-all",
+        "--import-tags",
+        "tags.txt",
+    ]);
+    let tags = folder.succeed(&["tag", "song.crab", "--export-tags", "-"]);
+    assert_eq!(tags.as_bytes(), folder.read("tags.txt"));
+
+    let mut picture = b"\xFF\xD8\xFF\xC0\0\x11\x08\0\x10\0\x20\x03".to_vec();
+    picture.resize(10_000, 7);
+    folder.write("cover.jpg", &picture);
+    for _ in 0..2 {
+        folder.succeed(&["tag", "song.crab", "--import-picture", "cover.jpg"]);
+    }
+    let info = folder.succeed(&["info", "song.crab"]);
+    let line = "front cover, image/jpeg, 32 x 16, 10.0 kB";
+    assert_eq!(info.matches(line).count(), 1, "{info}");
+    folder.succeed(&["tag", "song.crab", "--export-picture", "out.jpg"]);
+    assert!(folder.read("out.jpg") == picture);
+    folder.fail(&["tag", "song.crab", "--export-cue-sheet", "-"]);
+    folder.fail(&["tag", "song.crab", "--import-picture", "song.wav"]);
+    folder.succeed(&["tag", "song.crab", "--remove-pictures"]);
+    folder.fail(&["tag", "song.crab", "--export-picture", "-"]);
+
+    folder.succeed(&["decode", "song.crab", "-o", "back.wav"]);
+    assert!(folder.read("back.wav") == wav(1_000));
+}
+
+#[test]
+fn info_shows_the_md5_hash_of_a_flac_file() {
+    let folder = Folder::new("info");
+    let flac = testdata("audio/piano-24bit-96k.flac");
+    folder.write("piano.flac", &flac);
+    folder.succeed(&["encode", "piano.flac", "--preset", "fast"]);
+    let md5: String = flac[26..42]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let info = folder.succeed(&["info", "--md5", "piano.crab"]);
+    assert!(info.contains(&md5), "{info}");
+    assert!(info.contains("96000 Hz, 24 bits, 2 channels"), "{info}");
+    folder.fail(&["info", "piano.flac"]);
+}
+
+#[test]
+fn mistakes_in_the_command_are_explained() {
+    let folder = Folder::new("mistakes");
+    for args in [
+        &["encode"][..],
+        &["unknown"],
+        &["encode", "a.wav", "--preset", "slow"],
+        &["encode", "a.wav", "--raw-format", "44100,2"],
+        &["encode", "a.wav", "--threads", "0"],
+        &["tag", "a.crab", "--set", "no separator"],
+    ] {
+        let output = folder.run(args, b"");
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(!output.stderr.is_empty());
+    }
 }

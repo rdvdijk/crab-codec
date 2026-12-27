@@ -5,7 +5,7 @@ mod common;
 use common::{Random, decode, encode, for_each, testdata};
 use crab_codec::{
     AudioFormat, Decoder, Encoder, EncoderOptions, Error, FlacReader, MetadataBlock, Picture,
-    Settings, Tags, WavOutput, WavReader, update_metadata, write_wav,
+    Settings, Tags, WavOutput, WavReader, salvage_wav, update_metadata, write_wav,
 };
 use std::fs;
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
@@ -240,7 +240,7 @@ fn wav_files_without_the_original_have_the_same_audio() {
         assert_eq!(output, WavOutput::New, "{name}");
         let reader = WavReader::new(Cursor::new(&new)).unwrap();
         let mut old = Decoder::new(&crab[..]).unwrap().format();
-        if old.channels <= 2 {
+        if old.channels <= 2 && old.bits <= 16 {
             // Simple files do not mention the usual speakers.
             old.channel_mask = 0;
         }
@@ -324,6 +324,47 @@ fn a_wrong_restoration_is_reported() {
     assert!(matches!(write(&block), Err(Error::OriginalMismatch)));
     block.data[0] = 9;
     assert!(matches!(write(&block), Err(Error::DamagedMetadata)));
+}
+
+#[test]
+fn damaged_audio_becomes_silence() {
+    for (bits, silence) in [(8, 0x80), (16, 0)] {
+        let samples = Random::new(3).audio(bits, 1, 1_001);
+        let mut options = fast(vec![]);
+        options.frame_length = Some(100);
+        let format = AudioFormat::new(8_000, 1, bits as u8);
+        let mut file = encode(format, options, &samples);
+        let intact = decode_wav(&file).1;
+        let frame_5 = file
+            .windows(8)
+            .position(|bytes| bytes == b"\xCB\xA7\x5DF\x05\0\0\0")
+            .unwrap();
+        file[frame_5 + 26] ^= 1;
+
+        let mut decoder = Decoder::new(Cursor::new(&file)).unwrap();
+        let (mut wav, mut errors) = (Vec::new(), Vec::new());
+        salvage_wav(&mut decoder, &mut wav, |error| errors.push(error)).unwrap();
+        assert!(matches!(
+            errors[..],
+            [Error::DamagedAudio {
+                start: 500,
+                end: 600
+            }]
+        ));
+        let mut expected = intact;
+        let bytes = bits as usize / 8;
+        expected[44 + 500 * bytes..44 + 600 * bytes].fill(silence);
+        assert!(wav == expected);
+
+        // Without the end of the file, only the frames say how long the audio is.
+        file.truncate(file.len() - 30);
+        let mut decoder = Decoder::new(Cursor::new(&file)).unwrap();
+        assert_eq!(decoder.audio_hash().unwrap(), None);
+        let (mut wav, mut errors) = (Vec::new(), Vec::new());
+        salvage_wav(&mut decoder, &mut wav, |error| errors.push(error)).unwrap();
+        assert!(matches!(errors[1], Error::Incomplete));
+        assert!(wav == expected);
+    }
 }
 
 /// A FLAC file from the test audio, with other metadata before the audio.

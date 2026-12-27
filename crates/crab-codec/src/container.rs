@@ -286,6 +286,8 @@ pub struct Index {
     end: u64,
     /// Samples per channel in the whole file.
     pub samples: u64,
+    /// Of the audio. `None` if the footer is missing.
+    pub hash: Option<[u8; 32]>,
 }
 
 impl Index {
@@ -449,6 +451,7 @@ impl<R: Read + Seek> Source<R> {
             frames: Vec::new(),
             end: audio_start,
             samples: 0,
+            hash: None,
         };
         loop {
             match self.next_item(file)? {
@@ -465,6 +468,7 @@ impl<R: Read + Seek> Source<R> {
                 }
                 Item::Footer(footer) => {
                     index.samples = index.samples.max(footer.samples);
+                    index.hash = Some(footer.hash);
                     return Ok(index);
                 }
                 Item::EndOfFile => return Ok(index),
@@ -524,6 +528,7 @@ impl<R: Read + Seek> Source<R> {
             frames,
             end,
             samples: footer.samples,
+            hash: Some(footer.hash),
         }))
     }
 }

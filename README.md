@@ -9,7 +9,36 @@ CRAB aims to:
 - support tags and pictures the way FLAC does
 - restore original WAV files byte for byte
 
-**CRAB is not ready for use yet.** The library can write and read `.crab` files, convert WAV and FLAC files and handle tags. Version 1 of the format is final, but the `crab` command does nothing so far. See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
+**CRAB is new, so keep your originals for now.** Everything below works, and version 1 of the format is final, but it still needs more testing before version 1.0. See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
+
+## Use
+
+Build and install the `crab` command:
+
+```bash
+cargo install --path crates/crab-cli
+```
+
+| Command | What it does |
+| --- | --- |
+| `crab encode song.wav` | Writes `song.crab`, and decodes it again to check it. Also takes FLAC files |
+| `crab encode -r music -o crab-music` | Converts all WAV and FLAC files in a folder, and skips those already done |
+| `crab decode song.crab` | Writes `song.wav`: the same file as the original, if that was a WAV file |
+| `crab test song.crab` | Checks whether a file is intact |
+| `crab info song.crab` | Shows the audio format, size, tags and pictures |
+| `crab tag song.crab --set TITLE=Name` | Changes tags without encoding again |
+
+`crab help encode` shows all options, and the same goes for the other commands. Existing files are never replaced without `--force`. The exit code is 0 if everything went well, 1 if something failed and 2 for a mistake in the command.
+
+CRAB does not write FLAC files, but `flac` and `metaflac` can take over the audio and the tags:
+
+```bash
+crab decode song.crab && flac song.wav
+```
+
+```bash
+crab tag song.crab --export-tags - | metaflac --import-tags-from=- song.flac
+```
 
 ## Development
 

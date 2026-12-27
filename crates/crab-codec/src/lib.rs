@@ -33,6 +33,7 @@
 
 mod coder;
 mod container;
+mod cue_sheet;
 mod decoder;
 mod encoder;
 mod error;
@@ -54,6 +55,7 @@ mod update;
 mod wav;
 
 pub use container::MetadataBlock;
+pub use cue_sheet::cue_sheet_text;
 pub use decoder::{Block, Decoder};
 pub use encoder::{Encoder, EncoderOptions};
 pub use error::Error;
@@ -64,4 +66,4 @@ pub use metadata::{Picture, Tags};
 pub use pool::ThreadPool;
 pub use settings::{Filter, Settings};
 pub use update::update_metadata;
-pub use wav::{WavOutput, WavReader, write_wav};
+pub use wav::{WavOutput, WavReader, salvage_wav, write_wav};

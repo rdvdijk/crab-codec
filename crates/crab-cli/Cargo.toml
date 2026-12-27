@@ -12,3 +12,12 @@ path = "src/main.rs"
 
 [lints]
 workspace = true
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+crab-codec = { version = "0.1.0", path = "../crab-codec" }
+ctrlc = "3.5.4"
+md5 = "0.8.1"
+
+[dev-dependencies]
+crab-test-signals = { path = "../crab-test-signals" }

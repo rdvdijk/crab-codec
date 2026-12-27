@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 6 are done, and version 1 of the [format](SPEC.md) is final. Milestone 7 is next.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and version 1 of the [format](SPEC.md) is final. Milestone 8 is next.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -121,23 +121,17 @@ The filter settings are stored in each frame, so the decoder does not need to kn
 - Copy tags, pictures and cue sheets when converting from FLAC. They are stored exactly as FLAC stores them, so FLAC output can still be added later.
 - Export tags as a text file that `metaflac` can import, and pictures as image files.
 
-## Command line *(proposed)*
+## Command line
 
-```text
-crab encode input.wav [-o output.crab] [--preset fast|normal|max] [--threads N]
-crab encode music/ --recursive [-o output-folder/]
-crab decode input.crab [-o output.wav]
-crab test   input.crab
-crab info   input.crab [--md5]
-crab tag    input.crab --set ARTIST=Name --remove COMMENT --import-picture cover.jpg
-```
+The [README](README.md#use) shows the commands, and `crab help` all options.
 
 - Input: WAV, FLAC and raw PCM. Output: WAV and raw PCM. AIFF can follow later.
-- `encode` accepts several files at once.
-- `encode --recursive` converts a whole folder, keeps its structure, skips files that are already converted and ends with a summary. It never deletes the originals.
-- `info --md5` decodes the audio and calculates its MD5, for comparison with the hash stored in a FLAC file.
-- Until version 1.0, `encode` decodes its own output and compares it with the input by default. This costs time, but a new codec should prove itself first.
-- Never overwrite an existing file without `--force`. Write to a temporary file and rename it when finished.
+- `encode`, `decode` and `test` accept several files, folders with `--recursive`, and pipes. Folders keep their structure, files that are already converted are skipped, and the originals are never deleted.
+- At most 4 files are handled at the same time, and they share one thread pool.
+- `encode` decodes its own output and compares it with the input, unless `--no-verify` is used. This costs time, but a new codec should prove itself first.
+- `decode --salvage` replaces damaged audio with silence.
+- Existing files are only replaced with `--force`. Output goes to a temporary file, which is renamed when it is complete and removed after an error or Ctrl+C.
+- Exit codes: 0 if everything went well, 1 if something failed, 2 for a mistake in the command.
 
 ## Project layout *(proposed)*
 
@@ -160,7 +154,7 @@ crab-codec/
 └── corpus/              test audio, ignored by git
 ```
 
-- Keep dependencies few: the library uses `blake3` and `crc32fast`, and for FLAC input `claxon` and `md5`. FLAC input is a feature that can be switched off, because `claxon` is licensed under Apache-2.0 only. The thread pool uses only the standard library. A further candidate is `clap`. Check each crate's licence and maintenance before adding it.
+- Keep dependencies few: the library uses `blake3` and `crc32fast`, and for FLAC input `claxon` and `md5`. FLAC input is a feature that can be switched off, because `claxon` is licensed under Apache-2.0 only. The thread pool uses only the standard library. The command also uses `clap` for its options and `ctrlc` to clean up after Ctrl+C. Check each crate's licence and maintenance before adding it.
 - `unsafe` is allowed only in the SIMD module.
 
 ## Milestones
@@ -265,10 +259,11 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 
 ### 7. Command-line tool
 
-- [ ] `encode`, `decode`, `test`, `info` (including `--md5`) and `tag`
-- [ ] WAV input through a pipe. The library needs to read the whole file first, so use a temporary file
-- [ ] Multiple files, recursive folder conversion, pipes, progress display and useful exit codes
-- [ ] End-to-end tests
+- [x] `encode`, `decode`, `test`, `info` (including `--md5`) and `tag`
+- [x] WAV input through a pipe. The library needs to read the whole file first, so this uses a temporary file
+- [x] Multiple files, recursive folder conversion, pipes, progress display and useful exit codes
+- [x] Export of tags, pictures and cue sheets
+- [x] End-to-end tests
 
 **Done when** every command works on the corpus.
 
@@ -278,6 +273,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [ ] Limit allocations based on untrusted sizes in the file
 - [ ] Limit the time spent searching for frames in a file made to slow the decoder down, with many valid frame headers that claim large payloads
 - [ ] Final benchmarks, published with settings and versions
+- [ ] Try the command on Windows and macOS. So far it was only used on Linux
 - [ ] README, API documentation and version 1.0
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
@@ -431,3 +427,18 @@ Sizes on the full tuning set after these changes, compared with `flac -8 -e -p`.
 - **The Python decoder** restores WAV files too, from the description in `SPEC.md`.
 - **Encoding reads a WAV file twice.** The hash of the whole file is stored before the audio, so it has to be known first.
 - **Limits of `claxon`:** it refuses valid FLAC files with escape codes in Rice partitions, and bit depths such as 15 that only the start of the file mentions. It also accepts a file whose sample rate changes halfway, which `flac` refuses. All three are rare. Not every FLAC block is kept: data of other programs (`APPLICATION`) is counted but left out.
+
+### Command-line tool, 2026-12-27
+
+All commands were used on the tuning set: 24 recordings, 134 minutes.
+
+| Command | Time | Of real time |
+| --- | ---: | ---: |
+| `encode -r`, including the check | 2:05 | 64× |
+| `test -r` | 0:47 | 171× |
+| `decode -r` | 0:47 | 171× |
+
+- **WAV:** the three WAV recordings came back identical.
+- **FLAC:** for all 21 recordings, `info --md5` gives the hash in the FLAC file, and the exported tags equal those of `metaflac`. So do all 8 covers, and a cue sheet apart from the file name in it.
+- **The way back to FLAC works:** `metaflac` imports the exported tags without changes.
+- **Damage:** the tests cover a damaged frame, a damaged file header and bad files among good ones.

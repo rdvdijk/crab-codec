@@ -1,6 +1,186 @@
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use crab_codec::{AudioFormat, Settings, ThreadPool};
+use std::num::NonZero;
+use std::path::PathBuf;
 use std::process::ExitCode;
+use std::thread;
+
+mod convert;
+mod files;
+mod info;
+mod input;
+mod progress;
+mod tag;
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+/// Lossless audio compression that gives back exactly the same audio, and the same WAV file.
+#[derive(Parser)]
+#[command(name = "crab", version)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Convert WAV, FLAC or raw audio to CRAB
+    Encode(EncodeArgs),
+    /// Convert CRAB files to WAV or raw audio
+    Decode(DecodeArgs),
+    /// Check whether CRAB files are intact
+    Test(TestArgs),
+    /// Show what CRAB files contain
+    Info(InfoArgs),
+    /// Show, change or export tags and pictures
+    Tag(tag::TagArgs),
+}
+
+#[derive(Args)]
+struct Inputs {
+    /// Files to read, or - for standard input
+    #[arg(required = true, value_name = "FILE")]
+    files: Vec<PathBuf>,
+    /// Also accept folders, and handle all suitable files in them
+    #[arg(short, long)]
+    recursive: bool,
+    /// Number of threads. The default is one for each processor
+    #[arg(long, value_name = "N")]
+    threads: Option<NonZero<usize>>,
+    /// Only report problems
+    #[arg(short, long)]
+    quiet: bool,
+}
+
+impl Inputs {
+    fn thread_count(&self) -> usize {
+        let threads = self
+            .threads
+            .or_else(|| thread::available_parallelism().ok());
+        threads.map_or(1, NonZero::get)
+    }
+
+    /// `None` if the calling thread should do all the work.
+    fn pool(&self) -> Option<ThreadPool> {
+        let threads = NonZero::new(self.thread_count()).filter(|count| count.get() > 1);
+        threads.map(ThreadPool::new)
+    }
+}
+
+#[derive(Args)]
+struct Output {
+    /// File or folder to write, or - for standard output. The default is next to the input
+    #[arg(short, long, value_name = "PATH")]
+    output: Option<PathBuf>,
+    /// Replace files that already exist
+    #[arg(short, long)]
+    force: bool,
+}
+
+#[derive(Args)]
+struct EncodeArgs {
+    #[command(flatten)]
+    inputs: Inputs,
+    #[command(flatten)]
+    output: Output,
+    #[arg(short, long, value_enum, default_value_t = Preset::Normal)]
+    preset: Preset,
+    /// Do not store what is needed to restore the WAV file byte for byte, only the audio and tags
+    #[arg(long)]
+    discard_wav_data: bool,
+    /// Do not decode the result to check it. Output to a pipe is never checked
+    #[arg(long)]
+    no_verify: bool,
+    /// Read raw audio: interleaved signed little-endian integers of whole bytes
+    #[arg(long, value_name = "RATE,CHANNELS,BITS", value_parser = parse_raw_format)]
+    raw_format: Option<AudioFormat>,
+    /// Room for later changes to the tags, in bytes
+    #[arg(long, value_name = "BYTES", default_value_t = 4096)]
+    padding: u32,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Preset {
+    /// Quicker, with slightly larger files
+    Fast,
+    Normal,
+    /// The smallest files, but slower to encode and decode
+    Max,
+}
+
+impl Preset {
+    fn settings(self) -> Settings {
+        match self {
+            Self::Fast => Settings::fast(),
+            Self::Normal => Settings::normal(),
+            Self::Max => Settings::max(),
+        }
+    }
+}
+
+#[derive(Args)]
+struct DecodeArgs {
+    #[command(flatten)]
+    inputs: Inputs,
+    #[command(flatten)]
+    output: Output,
+    /// Write raw audio: interleaved signed little-endian integers of whole bytes
+    #[arg(long)]
+    raw: bool,
+    /// Decode damaged files too, with silence in place of the missing audio
+    #[arg(long, conflicts_with = "raw")]
+    salvage: bool,
+}
+
+#[derive(Args)]
+struct TestArgs {
+    #[command(flatten)]
+    inputs: Inputs,
+}
+
+#[derive(Args)]
+struct InfoArgs {
+    #[command(flatten)]
+    inputs: Inputs,
+    /// Decode the audio and show its MD5 hash, which FLAC files contain as well
+    #[arg(long)]
+    md5: bool,
+}
+
+fn parse_raw_format(text: &str) -> std::result::Result<AudioFormat, String> {
+    let fields: Vec<_> = text.split(',').collect();
+    let &[rate, channels, bits] = &fields[..] else {
+        return Err("expected three numbers, such as 44100,2,16".into());
+    };
+    let number = |field: &str, max: u32| {
+        let number = field.trim().parse::<u32>().ok();
+        number
+            .filter(|&number| number <= max)
+            .ok_or(format!("{field} is not a valid number"))
+    };
+    Ok(AudioFormat::new(
+        number(rate, u32::MAX)?,
+        number(channels, 255)? as u8,
+        number(bits, 255)? as u8,
+    ))
+}
 
 fn main() -> ExitCode {
-    eprintln!("crab: no commands are implemented yet");
-    ExitCode::FAILURE
+    let command = Cli::parse().command;
+    files::remove_temporary_files_when_interrupted();
+    let result = match command {
+        Command::Encode(args) => convert::encode(&args),
+        Command::Decode(args) => convert::decode(&args),
+        Command::Test(args) => convert::test(&args),
+        Command::Info(args) => info::info(&args),
+        Command::Tag(args) => tag::tag(&args),
+    };
+    match result {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("crab: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }

@@ -1,0 +1,345 @@
+//! Choosing input and output files, and writing output safely.
+
+use crate::{Inputs, Output, Result};
+use std::collections::HashSet;
+use std::ffi::OsStr;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, IsTerminal, Read, Seek, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+pub fn is_pipe(path: &Path) -> bool {
+    path == Path::new("-")
+}
+
+pub struct Job {
+    pub input: PathBuf,
+    /// The same as `input` if nothing is written.
+    pub output: PathBuf,
+    pub input_bytes: u64,
+}
+
+#[derive(Default)]
+pub struct Plan {
+    pub jobs: Vec<Job>,
+    /// Files in folders whose output already exists.
+    pub skipped: usize,
+    pub problems: Vec<String>,
+}
+
+struct Found {
+    path: PathBuf,
+    /// The path that the output gets inside an output folder.
+    relative: PathBuf,
+    in_folder: bool,
+}
+
+/// The files to read, without output.
+pub fn find_inputs(inputs: &Inputs, extensions: &[&str]) -> Plan {
+    let mut plan = Plan::default();
+    for found in find(inputs, extensions, &mut plan.problems) {
+        plan.jobs.push(Job {
+            input_bytes: size(&found.path),
+            output: found.path.clone(),
+            input: found.path,
+        });
+    }
+    plan
+}
+
+/// The files to convert, with the files to write.
+pub fn plan(inputs: &Inputs, output: &Output, extensions: &[&str], new_extension: &str) -> Plan {
+    let mut plan = Plan::default();
+    let found = find(inputs, extensions, &mut plan.problems);
+    let target = output.output.as_deref();
+    let to_folder = target.is_some_and(|target| {
+        !is_pipe(target)
+            && (target.is_dir()
+                || inputs.files.len() > 1
+                || inputs.files.iter().any(|file| file.is_dir())
+                || target
+                    .as_os_str()
+                    .to_string_lossy()
+                    .ends_with(['/', std::path::MAIN_SEPARATOR]))
+    });
+    if target.is_some_and(is_pipe) && found.len() > 1 {
+        plan.problems
+            .push("only one file can be written to standard output".into());
+        return plan;
+    }
+
+    let mut outputs = HashSet::new();
+    for found in found {
+        let output_path = match target {
+            Some(folder) if to_folder => folder.join(found.relative.with_extension(new_extension)),
+            Some(file) => file.to_owned(),
+            None if is_pipe(&found.path) => found.path.clone(),
+            None => found.path.with_extension(new_extension),
+        };
+        let shown = output_path.display();
+        if !is_pipe(&output_path) {
+            if !outputs.insert(output_path.clone()) {
+                plan.problems.push(format!(
+                    "{}: another file is already converted to {shown}",
+                    found.path.display()
+                ));
+                continue;
+            }
+            if is_same_file(&found.path, &output_path) {
+                plan.problems
+                    .push(format!("{shown}: the output would replace the input"));
+                continue;
+            }
+            if output_path.exists() && !output.force {
+                if found.in_folder {
+                    plan.skipped += 1;
+                } else {
+                    plan.problems.push(already_exists(&output_path));
+                }
+                continue;
+            }
+        }
+        plan.jobs.push(Job {
+            input_bytes: size(&found.path),
+            input: found.path,
+            output: output_path,
+        });
+    }
+    plan
+}
+
+fn already_exists(path: &Path) -> String {
+    format!(
+        "{} already exists. Use --force to replace it",
+        path.display()
+    )
+}
+
+fn is_same_file(a: &Path, b: &Path) -> bool {
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+fn size(path: &Path) -> u64 {
+    fs::metadata(path).map_or(0, |metadata| metadata.len())
+}
+
+fn find(inputs: &Inputs, extensions: &[&str], problems: &mut Vec<String>) -> Vec<Found> {
+    let mut found = Vec::new();
+    for path in &inputs.files {
+        if !path.is_dir() || is_pipe(path) {
+            found.push(Found {
+                path: path.clone(),
+                relative: path.file_name().unwrap_or_default().into(),
+                in_folder: false,
+            });
+        } else if !inputs.recursive {
+            problems.push(format!(
+                "{} is a folder. Use --recursive to handle the files in it",
+                path.display()
+            ));
+        } else if let Err(error) = find_in_folder(path, path, extensions, &mut found, problems) {
+            problems.push(format!("{}: {error}", path.display()));
+        }
+    }
+    found
+}
+
+fn find_in_folder(
+    folder: &Path,
+    root: &Path,
+    extensions: &[&str],
+    found: &mut Vec<Found>,
+    problems: &mut Vec<String>,
+) -> io::Result<()> {
+    let mut entries = fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>()?;
+    entries.sort_by_key(fs::DirEntry::file_name);
+    for entry in entries {
+        let path = entry.path();
+        // Links to folders are not followed, because they can form a loop.
+        if entry.file_type()?.is_dir() {
+            if let Err(error) = find_in_folder(&path, root, extensions, found, problems) {
+                problems.push(format!("{}: {error}", path.display()));
+            }
+        } else if path.is_file()
+            && let Some(extension) = path.extension().and_then(OsStr::to_str)
+            && extensions
+                .iter()
+                .any(|suitable| suitable.eq_ignore_ascii_case(extension))
+        {
+            let relative = path.strip_prefix(root).unwrap_or(&path).to_owned();
+            found.push(Found {
+                path,
+                relative,
+                in_folder: true,
+            });
+        }
+    }
+    Ok(())
+}
+
+static TEMPORARY_FILES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+pub fn remove_temporary_files_when_interrupted() {
+    let result = ctrlc::set_handler(|| {
+        // Holding the lock until the end keeps other threads from adding files.
+        let files = TEMPORARY_FILES.lock().unwrap();
+        for file in files.iter() {
+            let _ = fs::remove_file(file);
+        }
+        eprintln!();
+        std::process::exit(130);
+    });
+    // Without the handler, only unfinished files may stay behind.
+    drop(result);
+}
+
+/// A file that is removed when this is dropped.
+pub struct Temporary(PathBuf);
+
+impl Temporary {
+    fn create(path: PathBuf, options: &mut OpenOptions) -> io::Result<(File, Self)> {
+        let mut files = TEMPORARY_FILES.lock().unwrap();
+        let file = options
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&path)?;
+        files.push(path.clone());
+        Ok((file, Self(path)))
+    }
+
+    fn rename(self, to: &Path) -> io::Result<()> {
+        let mut files = TEMPORARY_FILES.lock().unwrap();
+        fs::rename(&self.0, to)?;
+        files.retain(|file| *file != self.0);
+        Ok(())
+    }
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        let mut files = TEMPORARY_FILES.lock().unwrap();
+        if let Some(at) = files.iter().position(|file| *file == self.0) {
+            files.swap_remove(at);
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+}
+
+/// A file to read from any position.
+pub struct InputFile {
+    pub file: File,
+    _copy: Option<Temporary>,
+}
+
+impl InputFile {
+    /// Standard input is copied to a temporary file first, because some formats need to be read
+    /// more than once.
+    pub fn open(path: &Path) -> io::Result<Self> {
+        static NUMBER: AtomicU32 = AtomicU32::new(0);
+        if !is_pipe(path) {
+            return Ok(Self {
+                file: File::open(path)?,
+                _copy: None,
+            });
+        }
+        let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+        let name = format!("crab-{}-{number}.tmp", std::process::id());
+        let mut options = OpenOptions::new();
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let (mut file, copy) = Temporary::create(std::env::temp_dir().join(name), &mut options)?;
+        io::copy(&mut io::stdin().lock(), &mut file)?;
+        file.rewind()?;
+        Ok(Self {
+            file,
+            _copy: Some(copy),
+        })
+    }
+
+    pub fn first_bytes(&mut self) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        (&self.file).take(4).read_to_end(&mut bytes)?;
+        self.file.rewind()?;
+        Ok(bytes)
+    }
+}
+
+/// Output that only gets its final name when it is complete.
+pub enum OutputFile {
+    Pipe(io::Stdout),
+    File {
+        file: File,
+        temporary: Temporary,
+        path: PathBuf,
+        force: bool,
+    },
+}
+
+impl OutputFile {
+    pub fn create(path: &Path, force: bool) -> Result<Self> {
+        if is_pipe(path) {
+            let stdout = io::stdout();
+            if stdout.is_terminal() {
+                return Err(
+                    "audio is not written to a terminal. Use --output to write a file".into(),
+                );
+            }
+            return Ok(Self::Pipe(stdout));
+        }
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let name = path.with_added_extension(format!("{}.tmp", std::process::id()));
+        let (file, temporary) = Temporary::create(name, &mut OpenOptions::new())?;
+        Ok(Self::File {
+            file,
+            temporary,
+            path: path.to_owned(),
+            force,
+        })
+    }
+
+    /// Completes the file, with the same modification time as `input`.
+    pub fn finish(mut self, input: Option<&File>) -> Result<()> {
+        self.flush()?;
+        let Self::File {
+            file,
+            temporary,
+            path,
+            force,
+        } = self
+        else {
+            return Ok(());
+        };
+        if let Some(modified) = input.and_then(|input| input.metadata().ok()?.modified().ok()) {
+            // Not every file system can store it.
+            let _ = file.set_modified(modified);
+        }
+        file.sync_all()?;
+        // Windows cannot rename open files.
+        drop(file);
+        if path.exists() && !force {
+            return Err(already_exists(&path).into());
+        }
+        temporary.rename(&path)?;
+        Ok(())
+    }
+}
+
+impl Write for OutputFile {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        match self {
+            Self::Pipe(pipe) => pipe.write(bytes),
+            Self::File { file, .. } => file.write(bytes),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::Pipe(pipe) => pipe.flush(),
+            Self::File { file, .. } => file.flush(),
+        }
+    }
+}
