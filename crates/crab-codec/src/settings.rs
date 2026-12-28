@@ -1,5 +1,6 @@
 /// A predictor that keeps solving which mix of recent samples would have predicted best.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Solver {
     /// Number of past samples of the channel itself: 8, 16 or 32. If the channel is part of a pair,
     /// half as many samples of the other channel are added.
@@ -13,6 +14,7 @@ pub struct Solver {
 
 /// One adaptive filter of the cascade.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Filter {
     /// Number of past values the filter looks at. Must be a multiple of 16 and not 0.
     pub taps: u16,
@@ -25,6 +27,7 @@ pub struct Filter {
 
 /// How frames are coded. The decoder reads it from each frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Settings {
     /// The encoder calculates coefficients for the predictions and stores them. Fast to decode.
     Stored,
@@ -34,6 +37,7 @@ pub enum Settings {
 
 /// Predictors that learn from the audio that they already know.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Adaptive {
     /// 1 to 4. Their predictions are averaged, with more weight for those that did well lately.
     pub solvers: Vec<Solver>,
@@ -79,20 +83,12 @@ impl Settings {
     }
 
     fn new(solvers: &[(u8, u8, u8)], filters: &[(u16, u16, u16)]) -> Self {
-        let solver = |&(samples, block, memory)| Solver {
-            samples,
-            block,
-            memory,
-        };
-        let filter = |&(taps, other_taps, rate)| Filter {
-            taps,
-            other_taps,
-            rate,
-        };
-        Self::Adaptive(Adaptive {
-            solvers: solvers.iter().map(solver).collect(),
-            filters: filters.iter().map(filter).collect(),
-        })
+        let solver = |&(samples, block, memory)| Solver::new(samples, block, memory);
+        let filter = |&(taps, other_taps, rate)| Filter::new(taps, other_taps, rate);
+        Self::Adaptive(Adaptive::new(
+            solvers.iter().map(solver).collect(),
+            filters.iter().map(filter).collect(),
+        ))
     }
 
     pub(crate) fn is_valid(&self) -> bool {
@@ -104,6 +100,11 @@ impl Settings {
 }
 
 impl Adaptive {
+    /// The [`Encoder`](crate::Encoder) refuses settings that are out of range.
+    pub fn new(solvers: Vec<Solver>, filters: Vec<Filter>) -> Self {
+        Self { solvers, filters }
+    }
+
     pub(crate) const MAX_SOLVERS: usize = 4;
     pub(crate) const MAX_FILTERS: usize = 8;
     /// Of all filters together, to limit the time that a frame can take.
@@ -127,11 +128,31 @@ impl Adaptive {
 }
 
 impl Solver {
+    /// See the fields for the values that are allowed.
+    pub fn new(samples: u8, block: u8, memory: u8) -> Self {
+        Self {
+            samples,
+            block,
+            memory,
+        }
+    }
+
     /// The longest memory keeps the sums of products within 64 bits.
     fn is_valid(&self) -> bool {
         matches!(self.samples, 8 | 16 | 32)
             && matches!(self.block, 16 | 32 | 64 | 128)
             && self.memory > 0
             && u32::from(self.memory) + self.block.ilog2() <= 14
+    }
+}
+
+impl Filter {
+    /// See the fields for the values that are allowed.
+    pub fn new(taps: u16, other_taps: u16, rate: u16) -> Self {
+        Self {
+            taps,
+            other_taps,
+            rate,
+        }
     }
 }

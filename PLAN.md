@@ -371,6 +371,7 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-28 | Format version 3: up to four solvers side by side, filters that see both channels, and probability tables that do not start empty. `max` takes twice as long for files that are 0.5% smaller |
 | 2026-12-28 | `fast` stores its coefficients in the file, as FLAC does, instead of learning them while decoding. This is a new frame type, still in format version 3. Three presets stay enough |
 | 2026-12-28 | `normal` gets a second solver and a filter that also sees the other channel: about 0.2% smaller for about 12% more time |
+| 2026-12-28 | `Settings`, `Adaptive`, `Solver` and `Filter` are marked `#[non_exhaustive]` and have functions to create them, so they can get new fields and kinds after version 1.0 |
 
 ## Results
 
@@ -751,6 +752,5 @@ A review of all code removed about 160 lines without changing any encoded byte. 
 Still to decide before version 1.0, because they change the library's public functions or how the command works:
 
 - `Decoder::recover` cannot use a thread pool, so checking or salvaging a file with a damaged header uses one thread.
-- `Settings` and the types in it cannot get new fields or kinds later without breaking programs that use them.
 - `crab tag` can leave a temporary file behind if Ctrl+C stops it while it writes a file again.
 - `crab decode --salvage` decodes a damaged file up to three times.

@@ -475,26 +475,24 @@ fn round_trip(input: &[u8]) {
     };
     let format = AudioFormat::new(44_100, 1 + channels % 8, 8 + bits % 17);
     let (parts, _) = options.as_chunks::<5>().0.split_at(usize::from(parts % 5));
-    let filter = |&[taps, other_taps, rate_low, rate_high, _]: &[u8; 5]| Filter {
-        taps: 16 * (u16::from(taps % 32) + 1),
-        other_taps: 16 * u16::from(other_taps % 32),
-        rate: u16::from_le_bytes([rate_low, rate_high]),
+    let filter = |&[taps, other_taps, rate_low, rate_high, _]: &[u8; 5]| {
+        Filter::new(
+            16 * (u16::from(taps % 32) + 1),
+            16 * u16::from(other_taps % 32),
+            u16::from_le_bytes([rate_low, rate_high]),
+        )
     };
     let solver = |&[size, .., memory]: &[u8; 5]| {
         let block = 4 + size / 4 % 4;
-        Solver {
-            samples: 8 << (size % 3),
-            block: 1 << block,
-            memory: 1 + memory % (14 - block),
-        }
+        Solver::new(8 << (size % 3), 1 << block, 1 + memory % (14 - block))
     };
     let settings = if parts.is_empty() {
         Settings::Stored
     } else {
-        Settings::Adaptive(Adaptive {
-            solvers: parts.iter().map(solver).collect(),
-            filters: parts.iter().map(filter).collect(),
-        })
+        Settings::Adaptive(Adaptive::new(
+            parts.iter().map(solver).collect(),
+            parts.iter().map(filter).collect(),
+        ))
     };
     let shift = 32 - u32::from(format.bits);
     let mut samples: Vec<_> = data

@@ -47,25 +47,17 @@ fn every_edge_case_survives() {
 #[test]
 fn unusual_settings_survive() {
     let signals = all();
-    let solver = |(samples, block, memory)| Solver {
-        samples,
-        block,
-        memory,
-    };
+    let solver = |(samples, block, memory)| Solver::new(samples, block, memory);
     for (taps, rate) in [(16, 0), (16, u16::MAX), (2048, u16::MAX), (48, 1)] {
-        let filter = |other_taps| Filter {
-            taps,
-            other_taps,
-            rate,
-        };
-        let settings = Settings::Adaptive(Adaptive {
-            solvers: vec![solver((16, 128, 3))],
-            filters: if taps == 2048 {
+        let filter = |other_taps| Filter::new(taps, other_taps, rate);
+        let settings = Settings::Adaptive(Adaptive::new(
+            vec![solver((16, 128, 3))],
+            if taps == 2048 {
                 vec![filter(2048)]
             } else {
                 vec![filter(0), filter(taps)]
             },
-        });
+        ));
         for_each(&signals, |signal| {
             if signal.bits == 24 {
                 check(signal, &settings);
@@ -77,10 +69,10 @@ fn unusual_settings_survive() {
         vec![(32, 128, 7), (32, 16, 10), (8, 64, 8), (8, 64, 8)],
     ];
     for solvers in solvers {
-        let settings = Settings::Adaptive(Adaptive {
-            solvers: solvers.into_iter().map(solver).collect(),
-            filters: Vec::new(),
-        });
+        let settings = Settings::Adaptive(Adaptive::new(
+            solvers.into_iter().map(solver).collect(),
+            Vec::new(),
+        ));
         for_each(&signals, |signal| {
             check(signal, &settings);
         });

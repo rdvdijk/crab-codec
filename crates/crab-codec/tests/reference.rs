@@ -40,20 +40,12 @@ fn case(
 }
 
 fn adaptive(solvers: &[(u8, u8, u8)], filters: &[(u16, u16, u16)]) -> Settings {
-    let solver = |&(samples, block, memory)| Solver {
-        samples,
-        block,
-        memory,
-    };
-    let filter = |&(taps, other_taps, rate)| Filter {
-        taps,
-        other_taps,
-        rate,
-    };
-    Settings::Adaptive(Adaptive {
-        solvers: solvers.iter().map(solver).collect(),
-        filters: filters.iter().map(filter).collect(),
-    })
+    let solver = |&(samples, block, memory)| Solver::new(samples, block, memory);
+    let filter = |&(taps, other_taps, rate)| Filter::new(taps, other_taps, rate);
+    Settings::Adaptive(Adaptive::new(
+        solvers.iter().map(solver).collect(),
+        filters.iter().map(filter).collect(),
+    ))
 }
 
 fn filters(filters: &[(u16, u16, u16)]) -> Settings {
