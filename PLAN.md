@@ -558,3 +558,33 @@ Total size of all recordings compared with `flac -8 -e -p`:
 | `max` | -4.08% | -4.14% | -5.26% | -5.27% |
 
 All 47 files are still smaller than with FLAC. The settings were chosen with excerpts of the tuning set, and the held-out set was used once to check them. Encoding CD audio with 20 threads takes about 27 MiB instead of 39, and decoding 24 MiB instead of 38. Damage now costs 2 seconds of audio instead of 4.
+
+### Speed with a new format, 2026-12-28
+
+A prototype encodes about 2.5 times as fast and decodes almost twice as fast as the current version, with files that are about 0.1% larger. Nearly all changes need a new format. Seconds for 3:20 of CD audio, encoding / decoding:
+
+| Preset | 1 thread now | Prototype | 20 threads now | Prototype |
+| --- | ---: | ---: | ---: | ---: |
+| `fast` | 4.85 / 3.50 | 1.86 / 1.59 | 1.02 / 0.74 | 0.35 / 0.31 |
+| `normal` | 6.09 / 4.41 | 2.35 / 2.30 | 1.11 / 0.99 | 0.41 / 0.51 |
+| `max` | 8.71 / 7.24 | 4.24 / 3.86 | 1.96 / 1.71 | 0.96 / 1.10 |
+
+90 seconds of 96 kHz, 24-bit audio gave similar factors. Every file was restored exactly. Total size of 12-second excerpts of 21 tuning recordings: `fast` +0.14%, `normal` +0.09%, `max` +0.05%, with +0.99% for the worst file. Memory use stays about the same.
+
+Time per sample for one thread and `normal`, after each step:
+
+| Step | Encoding | Decoding | Size |
+| --- | ---: | ---: | ---: |
+| Before | 367 ns | 233 ns | 0 |
+| Solve the first stage in floating point | 305 ns | 213 ns | 0.00% |
+| Choose the scale from 1/8 of the frame (needs no new format) | 246 ns | 206 ns | 0.00% |
+| Filters in floating point that learn one sample later | 199 ns | 170 ns | +0.01% |
+| Code residuals as one of 16 symbols instead of bit by bit | 161 ns | 148 ns | +0.04% |
+| Half of the symmetric sums, vector solver, no scale | 146 ns | 135 ns | +0.04% |
+| Solve every 128 samples instead of 64 | about 130 ns | about 120 ns | +0.08% |
+
+- **The filters were slow because every step waited for the previous one.** Their arithmetic was not the limit. Learning from each error one sample later removes most of that wait.
+- **Floating point is safe here.** Addition, multiplication, division and square roots give the same result on every processor that follows IEEE 754, as long as the format fixes their order. Fused operations must not be used.
+- **Floating-point filters do not need a scale**, so the encoder reads each frame only once.
+- **Did not help:** storing the random bits separately from the range coder, and avoiding reads of values that were just written.
+- **Not tested:** ARM64, processors without AVX2, damaged files and the held-out set. The prototype is in `target/speed-prototype`, which is not committed.
