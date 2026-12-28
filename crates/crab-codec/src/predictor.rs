@@ -9,14 +9,17 @@ pub struct Predictor {
     first: LeastSquares,
     cascade: Cascade,
     first_prediction: i64,
+    /// What the first stage left over, in units of 1/256 of a sample step.
+    first_error: f32,
 }
 
 impl Predictor {
-    pub fn new(settings: &Settings, other_is_ahead: bool) -> Self {
+    pub fn new(settings: &Settings, has_other: bool, other_is_ahead: bool) -> Self {
         Self {
-            first: LeastSquares::new(other_is_ahead),
-            cascade: Cascade::new(settings),
+            first: LeastSquares::new(&settings.solvers, other_is_ahead),
+            cascade: Cascade::new(settings, has_other),
             first_prediction: 0,
+            first_error: 0.0,
         }
     }
 
@@ -25,18 +28,33 @@ impl Predictor {
         self.first.move_window();
     }
 
-    /// Predicts `own[at]`, in units of 1/256 of a sample step.
+    /// What the first stage left over of the last sample.
     #[inline(always)]
-    pub fn predict(&mut self, own: &[i32], other: Option<&[i32]>, at: usize, limit: i64) -> i64 {
+    pub fn first_error(&self) -> f32 {
+        self.first_error
+    }
+
+    /// Predicts `own[at]`, in units of 1/256 of a sample step. `other_error` is the latest
+    /// [`Predictor::first_error`] of the other channel.
+    #[inline(always)]
+    pub fn predict(
+        &mut self,
+        own: &[i32],
+        other: Option<&[i32]>,
+        other_error: Option<f32>,
+        at: usize,
+        limit: i64,
+    ) -> i64 {
         let limit = limit << PREDICTION_BITS;
-        self.first_prediction = self.first.predict(own, other, at).clamp(-limit, limit);
-        self.first_prediction + self.cascade.predict()
+        self.first_prediction = self.first.predict(own, other, at, limit);
+        self.first_prediction + self.cascade.predict(other_error)
     }
 
     #[inline(always)]
     pub fn update(&mut self, kernels: impl Kernels, own: &[i32], other: Option<&[i32]>, at: usize) {
         let sample = i64::from(own[at]) << PREDICTION_BITS;
-        self.cascade.update(kernels, sample - self.first_prediction);
+        self.first_error = (sample - self.first_prediction) as f32;
+        self.cascade.update(kernels, self.first_error);
         self.first.update(own, other, at);
     }
 }
@@ -51,9 +69,12 @@ struct Cascade {
 }
 
 impl Cascade {
-    fn new(settings: &Settings) -> Self {
+    fn new(settings: &Settings, has_other: bool) -> Self {
+        let filters = settings.filters.iter();
         Self {
-            filters: settings.filters.iter().copied().map(Filter::new).collect(),
+            filters: filters
+                .map(|&filter| Filter::new(filter, has_other))
+                .collect(),
             mix: vec![1.0; settings.filters.len()],
             combined: 0.0,
             average_error: 1.0,
@@ -61,9 +82,10 @@ impl Cascade {
     }
 
     #[inline(always)]
-    fn predict(&mut self) -> i64 {
+    fn predict(&mut self, other_error: Option<f32>) -> i64 {
         self.combined = 0.0;
-        for (filter, mix) in self.filters.iter().zip(&self.mix) {
+        for (filter, mix) in self.filters.iter_mut().zip(&self.mix) {
+            filter.predict(other_error);
             self.combined += filter.prediction() * mix;
         }
         self.combined as i64
@@ -71,8 +93,7 @@ impl Cascade {
 
     /// `actual` is what the first stage left over, in units of 1/256 of a sample step.
     #[inline(always)]
-    fn update(&mut self, kernels: impl Kernels, actual: i64) {
-        let actual = actual as f32;
+    fn update(&mut self, kernels: impl Kernels, actual: f32) {
         self.update_mix(actual - self.combined);
         let mut input = actual;
         for filter in &mut self.filters {
@@ -84,7 +105,7 @@ impl Cascade {
 
     #[inline(always)]
     fn update_mix(&mut self, error: f32) {
-        const RATE: f32 = 1.0 / 256.0;
+        const RATE: f32 = 1.0 / 64.0;
         const AVERAGE_RATE: f32 = 1.0 / 512.0;
         let change = (error.abs() - self.average_error) * AVERAGE_RATE;
         self.average_error = (self.average_error + change).max(1.0);

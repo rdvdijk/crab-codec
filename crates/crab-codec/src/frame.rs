@@ -1,11 +1,11 @@
 //! Frames: stretches of audio that can be decoded without any other data.
 
 use crate::coder::{Coder, RangeDecoder, RangeEncoder};
-use crate::least_squares::{BLOCK, PADDING, PREDICTION_BITS};
+use crate::least_squares::{MAX_BLOCK, PADDING, PREDICTION_BITS};
 use crate::packed::{Packing, read_sample};
 use crate::predictor::Predictor;
 use crate::residual::ResidualModel;
-use crate::settings::{Filter, Settings};
+use crate::settings::{Filter, Settings, Solver};
 use crate::simd::{self, Kernels, Task};
 use crate::sparse::UsedValues;
 use std::ops::{Range, RangeInclusive};
@@ -24,7 +24,7 @@ const SPARSE: u8 = 1;
 /// Samples per channel that are unpacked at a time. The predictors need no more than
 /// [`PADDING`] earlier ones.
 const WINDOW: usize = 4096;
-const _: () = assert!(WINDOW.is_multiple_of(BLOCK));
+const _: () = assert!(WINDOW.is_multiple_of(MAX_BLOCK));
 
 /// Encodes packed samples of at most 24 bits.
 pub fn encode_frame(data: &[u8], packing: Packing, settings: &Settings) -> Vec<u8> {
@@ -56,10 +56,15 @@ pub fn encode_frame(data: &[u8], packing: Packing, settings: &Settings) -> Vec<u
 fn encode_compressed(data: &[u8], packing: Packing, settings: &Settings) -> Vec<u8> {
     let used = packing.unpack(data).fold(0, |used, s| used | s);
     let unused_bits = used.trailing_zeros();
-    let mut header = vec![COMPRESSED, unused_bits as u8, settings.filters.len() as u8];
+    let mut header = vec![COMPRESSED, unused_bits as u8, settings.solvers.len() as u8];
+    for solver in &settings.solvers {
+        header.extend([solver.samples, solver.block, solver.memory]);
+    }
+    header.push(settings.filters.len() as u8);
     for filter in &settings.filters {
-        header.extend(filter.taps.to_le_bytes());
-        header.extend(filter.rate.to_le_bytes());
+        for field in [filter.taps, filter.other_taps, filter.rate] {
+            header.extend(field.to_le_bytes());
+        }
     }
 
     let mut audio = Audio {
@@ -170,7 +175,8 @@ impl Windows {
 type State = (Predictor, ResidualModel);
 
 fn states(settings: &Settings, channels: usize) -> Vec<State> {
-    let state = |channel| (Predictor::new(settings, channel == 1), ResidualModel::new());
+    let predictor = |channel| Predictor::new(settings, channels == 2, channel == 1);
+    let state = |channel| (predictor(channel), ResidualModel::new());
     (0..channels).map(state).collect()
 }
 
@@ -239,13 +245,23 @@ fn decode_compressed(
         return None;
     }
     let limit = 1 << (packing.bits - unused_bits - 1);
-    let count = usize::from(input.byte()?);
     let mut settings = Settings {
+        solvers: Vec::new(),
         filters: Vec::new(),
     };
+    let count = usize::from(input.byte()?);
+    for _ in 0..count.min(Settings::MAX_SOLVERS + 1) {
+        settings.solvers.push(Solver {
+            samples: input.byte()?,
+            block: input.byte()?,
+            memory: input.byte()?,
+        });
+    }
+    let count = usize::from(input.byte()?);
     for _ in 0..count.min(Settings::MAX_FILTERS + 1) {
         settings.filters.push(Filter {
             taps: input.u16()?,
+            other_taps: input.u16()?,
             rate: input.u16()?,
         });
     }
@@ -321,7 +337,9 @@ impl<C: Coder> Task for CodeWindows<'_, C> {
             limit,
         } = self;
         for at in PADDING..channels[0].len() {
-            for (i, (predictor, residuals)) in states.iter_mut().enumerate() {
+            for i in 0..states.len() {
+                let other_error = states.get(1 - i).map(|(other, _)| other.first_error());
+                let (predictor, residuals) = &mut states[i];
                 let [first, rest @ ..] = &mut channels[..] else {
                     return;
                 };
@@ -331,7 +349,7 @@ impl<C: Coder> Task for CodeWindows<'_, C> {
                     Some(second) => (second, Some(&*first)),
                 };
                 let other = other.map(Vec::as_slice);
-                let prediction = predictor.predict(own, other, at, limit);
+                let prediction = predictor.predict(own, other, other_error, at, limit);
                 // Rounded up, because the residual model expects as many errors of -1 as of 0.
                 let rounded = (prediction + (1 << PREDICTION_BITS) - 1) >> PREDICTION_BITS;
                 let prediction = rounded.clamp(-limit, limit - 1) as i32;

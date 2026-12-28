@@ -2,7 +2,7 @@
 
 **CRAB: Completely Reversible Audio Bitstream** stores integer audio without loss. This document describes everything that is needed to write a decoder. Files use the extension `.crab`.
 
-**Status:** version 2, not final yet. It becomes final with the first release of CRAB. Version 1 was used during development and was never released. Neither version can be read by a decoder for the other one.
+**Status:** version 3, not final yet. It becomes final with the first release of CRAB. Versions 1 and 2 were used during development and were never released. A decoder for one version cannot read the others.
 
 [tools/reference-decoder/crab_decode.py](tools/reference-decoder/crab_decode.py) is a slow decoder that follows this document step by step. The files in [testdata/reference](testdata/reference) are for testing other decoders.
 
@@ -11,7 +11,7 @@
 - Sizes are in bytes of 8 bits. Integers in the file are little-endian. `u8`, `u16`, `u32` and `u64` are unsigned.
 - Ranges such as `0..n` include the start and leave out the end.
 - Unless stated otherwise, **numbers are integers** and results are exact. Signed integers of 64 bits are large enough, except for the unsigned state of the range decoder (section 4).
-- **Floating-point numbers** are used only in sections 4.4, 6.2 and 6.3, as described in section 1.1.
+- **Floating-point numbers** are used only in sections 4.4 and 6.1 to 6.4, as described in section 1.1.
 - `a >> n` divides by 2^n and rounds down, also for negative numbers. `a << n` multiplies by 2^n.
 - `a / b` rounds towards zero.
 - `min`, `max` and `abs` have their usual meaning. `clamp(x, low, high)` is `max(low, min(x, high))`.
@@ -46,7 +46,7 @@ A **sample** is one number for one channel. "Samples per channel" counts moments
 | Offset | Type | Contents |
 | ---: | --- | --- |
 | 0 | 4 bytes | `CRAB` in ASCII |
-| 4 | `u8` | Format version: 2. Development versions used 0 and 1 |
+| 4 | `u8` | Format version: 3. Development versions used 0 to 2 |
 | 5 | `u8` | Sample type: 0 for signed integers. Other values are reserved |
 | 6 | `u8` | Bits per sample, 8 to 24 |
 | 7 | `u8` | Channels, 1 to 8 |
@@ -149,12 +149,14 @@ A compressed payload continues with these fields:
 | Type | Contents |
 | --- | --- |
 | `u8` | Unused bits `u`: the lowest `u` bits of every sample are 0. Less than the bits per sample |
+| `u8` | Number of solvers, 1 to 4 |
+| 3 × `u8` for each solver | Samples: 8, 16 or 32. Then the block length: 16, 32, 64 or 128. Then the memory: at least 1, and at most 14 - `floor_log2(block length)` |
 | `u8` | Number of filters, at most 8 |
-| 2 × `u16` for each filter | Taps: a multiple of 16, at least 16. All filters together have at most 4,096. Then the learning rate |
+| 3 × `u16` for each filter | Taps: a multiple of 16, at least 16. Then the taps for the other channel: a multiple of 16, or 0. Then the learning rate |
 | `u8` for each channel | 1 if the channel is renumbered, otherwise 0 |
 | Remaining bytes | Range-coded data |
 
-Values outside these limits make the frame invalid.
+All taps of all filters together are at most 4,096. This includes the taps for the other channel, also if there is no other channel. Values outside these limits make the frame invalid.
 
 Let `limit = 1 << (bits per sample - u - 1)`. The range-coded data contains:
 
@@ -216,7 +218,7 @@ update(bit):
 
 ### 4.4 Reading one of 16 symbols
 
-This uses two tables, `a` and `b`. Each has 16 `f32` numbers and a count `n`. At the start, number `i` is `2048 * (i + 1)`, and `n` is 0. The numbers are the probability of each symbol together with all symbols before it, in units of 1/32768.
+This uses two tables, `a` and `b`. Each has 16 `f32` numbers and a count `n`. At the start, number `i` is `2048 * (i + 1)`, and `n` is 0, unless stated otherwise. The numbers are the probability of each symbol together with all symbols before it, in units of 1/32768.
 
 `round(x)` is the integer nearest to `x`, and the even one if two are equally near.
 
@@ -269,10 +271,10 @@ Let `values` be the used values in ascending order, counted from 0, and `negativ
 
 For each moment `t`, decode one sample of the first channel of the pair, then one of the second. Each channel has its own predictor and residual model. For each sample:
 
-1. Predict it (sections 6.1 and 6.3).
+1. Predict it (sections 6.1 to 6.3).
 2. Read the residual (section 6.4).
 3. Calculate the sample.
-4. Update the cascade (section 6.3), then the least squares stage (section 6.2).
+4. Update the cascade (section 6.3) and the solvers (sections 6.1 and 6.2).
 
 With `first` from section 6.1 and `cascade` from section 6.3:
 
@@ -285,29 +287,42 @@ The prediction is rounded up. In this section, "sample" always means the number 
 
 ### 6.1 Least squares prediction
 
-Each channel has a list of **inputs** `z[0]`, `z[1]`, … for every moment `t`, oldest first:
+Each channel has all solvers that the frame lists. They work side by side, and each one makes its own prediction. A solver with `samples` samples has a list of **inputs** `z[0]`, `z[1]`, … for every moment `t`, oldest first:
 
-- `z[0]` to `z[15]` are the samples of this channel at `t - 16` to `t - 1`.
-- `z[16]` to `z[23]` are samples of the other channel of the pair. For the first channel, they are those at `t - 8` to `t - 1`. For the second channel, they are those at `t - 7` to `t`, because the current sample of the first channel is already known.
+- The first `samples` inputs are the samples of this channel at `t - samples` to `t - 1`.
+- Then follow `samples / 2` samples of the other channel of the pair. For the first channel, the last one is at `t - 1`. For the second channel, it is at `t`, because the current sample of the first channel is already known.
 
-A channel that is coded alone has only the first 16 inputs. `N` is the number of inputs, 24 or 16.
+A channel that is coded alone has only the first `samples` inputs. `N` is the number of inputs.
 
-There is one coefficient `c[i]` for each input. All start at 0.
+There is one coefficient `c[i]` for each input. All start at 0. Predictions are in units of 1/256 of a sample step:
 
 ```text
-first = clamp(sum(c[i] * z[i]) >> 16, -limit * 256, limit * 256)
+prediction = clamp(sum(c[i] * z[i]) >> 16, -limit * 256, limit * 256)
 ```
 
-This is in units of 1/256 of a sample step.
+If the frame has one solver, `first` is its prediction. Otherwise, it is an average, in which solvers that did well lately count for more. Each solver has an `f64` number `square`, which starts at 65536. These calculations use `f64`:
+
+```text
+weight = 1 / (square * square) for each solver
+total = sum(weight * f64(prediction) over all solvers) / sum(weight over all solvers)
+first = clamp(trunc(total), -limit * 256, limit * 256)
+```
+
+Once the sample is known, update the `square` of each solver:
+
+```text
+error = f64(sample * 256 - prediction)
+square = square + (error * error + 4096 - square) * (1 / 64)
+```
 
 ### 6.2 Updating the coefficients
 
-The coefficients change after samples 16, 32, 64, 128, 256 and every following multiple of 128 of the frame, counting from 1. A **block** is the samples since the previous change.
+The coefficients of a solver change after samples 16, 32 and 64 of the frame, counting from 1, and after every multiple of its block length. A **block** is the samples since the previous change.
 
 There is a sum `S[i][j]` for each pair of inputs, a sum `T[i]` for each input, and one sum `E`. All are integers and start at 0. At each change, first update every sum `X` with the block, where `y` is the sample at `t`:
 
 ```text
-X = X - (X >> 3) + (sum of the products over all t in the block)
+X = X - (X >> memory) + (sum of the products over all t in the block)
 ```
 
 The products are `z[i] * z[j]` for `S[i][j]`, `z[i] * y` for `T[i]`, and `y * y` for `E`.
@@ -342,20 +357,37 @@ for i from N - 1 down to 0:
 
 ### 6.3 Cascade of adaptive filters
 
-All numbers in this section are `f32`, except `power`, which is `f64`. The filters are used in the order in which the frame lists them. Each filter has:
+All numbers in this section are `f32`, except `power`, which is `f64`. The filters are used in the order in which the frame lists them. Each filter has one or two **parts**. The first part has `taps` taps, and its inputs come from this channel. If the channel is part of a pair and the filter has taps for the other channel, there is a second part with that number of taps. Each part has:
 
 - `w[0]` to `w[taps - 1]`, its weights, which start at 0
 - `h[0]` to `h[taps]`, its latest inputs, oldest first, which start at 0. There is one more input than there are weights
 - `power`, the sum of the squares of `h[1]` to `h[taps]`, which starts at 0
+- `x`, the sum of the weights times the inputs, which starts at 0
+
+Each filter also has:
+
 - `step`, which starts at 0
 - `p`, its prediction, which starts at 0. It is always a whole number
 - `m`, its share in the mix, which starts at 1
 
-Each channel also has `average`, which starts at 1.
+Each channel also has `average`, which starts at 1, and `left_over`, which starts at 0.
 
-**Prediction**, in units of 1/256 of a sample step. The result `cascade` is an integer:
+**Adding an input** to a part works like this:
 
 ```text
+remove h[0], and add input at the end of h
+power = max(power + (f64(input) * f64(input) - f64(h[0]) * f64(h[0])), 0)
+x = x + w[taps - 1] * input
+```
+
+**Prediction**, in units of 1/256 of a sample step. First add `left_over` of the other channel to the second part of each filter that has one. For the first channel of a pair this is from the previous moment, and for the second channel from the current one. Then predict. The result `cascade` is an integer:
+
+```text
+for each filter:
+    y = x of the first part
+    if there is a second part:
+        y = y + x of the second part
+    p = trunc(y) if abs(y) <= 2^32, otherwise 0
 combined = sum(p * m over all filters)
 cascade = trunc(combined)
 ```
@@ -364,6 +396,7 @@ cascade = trunc(combined)
 
 ```text
 actual = f32(sample * 256 - first)
+left_over = actual
 ```
 
 First update the mix, with the predictions `p` that were used for this sample:
@@ -374,7 +407,7 @@ average = max(average + (abs(error) - average) * (1 / 512), 1)
 total = average * average
 for each filter:
     total = total + p * p
-change = error * (1 / 256) / total
+change = error * (1 / 64) / total
 for each filter:
     m = min(max(m + change * p, 0), 2)
 ```
@@ -384,23 +417,24 @@ Then update the filters in order. The first one has `actual` as its input. The i
 ```text
 error = input - p
 old_step = step
-step = (rate / 65536) * error / f32(power + 65536 * taps)
+total = 65536 * (taps of all parts together) + power of the first part       (f64)
+if there is a second part:
+    total = total + power of the second part
+step = (rate / 65536) * error / f32(total)
 
-for i in 0..taps:
-    w[i] = w[i] + old_step * h[i]
-
-power = max(power + (f64(input) * f64(input) - f64(h[1]) * f64(h[1])), 0)
-remove h[0], and add input at the end of h
-
-for j in 0..16:
-    s[j] = sum(w[i] * h[i + 1] for all i with i mod 16 = j, but not for i = taps - 1)
-for size in 8, 4, 2, 1:
-    for j in 0..size:
-        s[j] = s[j] + s[j + size]
-x = s[0] + w[taps - 1] * input
-
-p = trunc(x) if abs(x) <= 2^32, otherwise 0
+for each part:
+    for i in 0..taps:
+        w[i] = w[i] + old_step * h[i]
+    for j in 0..16:
+        s[j] = sum(w[i] * h[i + 2] for all i with i mod 16 = j, but not for i = taps - 1)
+    for size in 8, 4, 2, 1:
+        for j in 0..size:
+            s[j] = s[j] + s[j + size]
+    x = s[0]
+add input to the first part
 ```
+
+After this, the sum `x` of the second part still lacks its newest input, which is added at the next prediction.
 
 - **The weights learn one sample late.** `old_step` comes from the error of the sample before this one, and `h[0]` to `h[taps - 1]` are the inputs that led to that error. This allows a decoder to work on several steps at the same time.
 - Sudden loud sounds and high learning rates can make `x` far too large. The limit keeps all numbers finite.
@@ -410,10 +444,22 @@ p = trunc(x) if abs(x) <= 2^32, otherwise 0
 
 Each channel has these models and numbers:
 
-- `quotient_a` and `quotient_b`: 192 tables each (section 4.4)
+- `quotient_a` and `quotient_b`: 192 tables each (section 4.4), which do not start with the usual numbers
 - `large_a` and `large_b`: one table each
 - `average[0]` to `average[3]`, which start at 0. They follow the magnitudes, in units of 1/65536
 - `count`, which starts at 0
+
+Tables `c` of `quotient_a` and `quotient_b` start with `n = 60` and these `f32` numbers. They make each symbol less likely than the one before it by the same factor:
+
+```text
+level = c / 8                                    (integer)
+mean = f32(1 << (level / 4)) * (4.5 + f32(level mod 4)) / 16 * 1.75
+factor = mean / (mean + 1)
+larger = 1
+for i in 0..16:
+    larger = larger * factor if i < 15, otherwise 0
+    number i = (1 - larger) * 32736 + 2 * (i + 1)
+```
 
 ```text
 level_of(x):
@@ -470,7 +516,15 @@ An encoder may make any choice that a decoder can follow. This section describes
 - **Frame length:** 2 seconds, but at least 16,384 samples per channel.
 - **Frame type:** constant if possible. Verbatim if that is smaller than compressed.
 - **Unused bits:** the largest number that fits all samples of the frame.
-- **Filters:** 32 and 16 taps (`fast`), 256, 32 and 16 (`normal`), or 1,024, 256, 32 and 16 (`max`). Learning rates are 2,949 for 16 and 32 taps, 3,933 for 256 taps and 2,622 for 1,024 taps.
+- **Solvers and filters** for each preset. Solvers are written as samples/block/memory, and filters as taps + taps for the other channel:
+
+| Preset | Solvers | Filters |
+| --- | --- | --- |
+| `fast` | 16/128/3 | 32, 16 |
+| `normal` | 16/128/3 | 256, 32, 16 |
+| `max` | 32/128/6, 16/128/4, 16/128/2, 8/32/2 | 1,024 + 256, 512 + 32, 128, 32, 16 |
+
+- **Learning rates:** 2,949 for 16 and 32 taps, 3,933 for 128 and 256 taps, and 2,622 for 512 and 1,024 taps.
 - **Renumbering:** tried if fewer than 95% of the values that are no louder than the average magnitude are used, and kept if the frame gets smaller.
 
 The range encoder must produce data from which the decoder in section 4 reads the intended values. Bytes at the end that are 0 can be left out.

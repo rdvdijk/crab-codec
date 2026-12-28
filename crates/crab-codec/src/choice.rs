@@ -62,6 +62,29 @@ impl Learner {
         count: 0,
     };
 
+    /// Starts with a geometric distribution, where each symbol is less likely than the one before it
+    /// by the same factor. This saves most of the cost of learning in every frame.
+    pub fn expecting(mean: f32) -> Self {
+        /// As if it had already seen this many symbols.
+        const COUNT: u16 = 60;
+        let factor = mean / (mean + 1.0);
+        let mut larger = 1.0;
+        let mut choice = Choice::EVEN;
+        for i in 0..SYMBOLS {
+            larger = if i < SYMBOLS - 1 {
+                larger * factor
+            } else {
+                0.0
+            };
+            choice.0[i / 8].0[i % 8] =
+                (1.0 - larger) * (WHOLE - 16.0 * LEAST) + LEAST * (i + 1) as f32;
+        }
+        Self {
+            choice,
+            count: COUNT,
+        }
+    }
+
     #[inline(always)]
     fn update(&mut self, symbol: usize, max_count: u16) {
         self.choice.update(symbol, self.count);
@@ -134,7 +157,11 @@ mod tests {
                 code(&mut check, symbol, [&mut a, &mut b], [max_count, 250]);
             }
         }
-        assert_eq!(check.0, 600_000);
+        for mean in [0.0, 0.01, 1.0, 1e3, 1e9] {
+            let (mut a, mut b) = (Learner::expecting(mean), Learner::expecting(mean));
+            code(&mut check, 3, [&mut a, &mut b], [700, 700]);
+        }
+        assert_eq!(check.0, 600_005);
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 CRAB:
 
-- makes smaller files than FLAC: 3.7 to 4.8% smaller in total on our two sets of recordings
+- makes smaller files than FLAC: 3.8 to 4.9% smaller in total on our two sets of recordings
 - uses all CPU cores for both encoding and decoding
 - supports tags and pictures the way FLAC does
 - restores original WAV files byte for byte
@@ -61,7 +61,7 @@ The library `crab-codec` reads and writes streams, with or without threads. This
 cargo doc -p crab-codec --no-deps --open
 ```
 
-Broken or malicious files give an error, not a crash, and memory use has a limit. Time does not: silence takes almost no space, and in the worst case that the format allows, a frame of a few kB takes a minute and a half. A program that accepts files from strangers should stop decoding after a time of its own choice.
+Broken or malicious files give an error, not a crash, and memory use has a limit. Time does not: silence takes almost no space, and in the worst case that the format allows, a frame of a few kB takes two and a half minutes. A program that accepts files from strangers should stop decoding after a time of its own choice.
 
 ## Development
 

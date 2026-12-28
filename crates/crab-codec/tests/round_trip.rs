@@ -2,7 +2,7 @@ mod common;
 
 use common::{Decoded, Random, decode, encode, for_each};
 use crab_codec::{
-    AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, MetadataBlock, Settings,
+    AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, MetadataBlock, Settings, Solver,
     ThreadPool,
 };
 use crab_test_signals::{Signal, all};
@@ -48,8 +48,16 @@ fn every_edge_case_survives() {
 fn unusual_settings_survive() {
     let signals = all();
     for (taps, rate) in [(16, 0), (16, u16::MAX), (2048, u16::MAX), (48, 1)] {
-        let settings = Settings {
-            filters: vec![Filter { taps, rate }; 2],
+        let mut settings = Settings::fast();
+        let filter = |other_taps| Filter {
+            taps,
+            other_taps,
+            rate,
+        };
+        settings.filters = if taps == 2048 {
+            vec![filter(2048)]
+        } else {
+            vec![filter(0), filter(taps)]
         };
         for_each(&signals, |signal| {
             if signal.bits == 24 {
@@ -57,12 +65,24 @@ fn unusual_settings_survive() {
             }
         });
     }
-    let settings = Settings {
-        filters: Vec::new(),
+    let solver = |(samples, block, memory)| Solver {
+        samples,
+        block,
+        memory,
     };
-    for_each(&signals, |signal| {
-        check(signal, &settings);
-    });
+    let solvers = [
+        vec![(8, 16, 1)],
+        vec![(32, 128, 7), (32, 16, 10), (8, 64, 8), (8, 64, 8)],
+    ];
+    for solvers in solvers {
+        let settings = Settings {
+            solvers: solvers.into_iter().map(solver).collect(),
+            filters: Vec::new(),
+        };
+        for_each(&signals, |signal| {
+            check(signal, &settings);
+        });
+    }
 }
 
 #[test]

@@ -14,6 +14,72 @@ const SPARE_HISTORY: usize = 4096;
 /// size where some programs make the processor round to 0.
 pub struct Filter {
     rate: f32,
+    /// Added to the power of the inputs.
+    least_power: f64,
+    own: Weighted,
+    /// For inputs from the other channel.
+    other: Option<Weighted>,
+    /// What the filter still has to learn from the previous error.
+    step: f32,
+    prediction: f32,
+}
+
+impl Filter {
+    pub fn new(filter: settings::Filter, has_other: bool) -> Self {
+        let other_taps = if has_other { filter.other_taps } else { 0 };
+        let taps = u32::from(filter.taps) + u32::from(other_taps);
+        Self {
+            rate: f32::from(filter.rate) / 65_536.0,
+            least_power: POWER_PER_TAP * f64::from(taps),
+            own: Weighted::new(filter.taps),
+            other: (other_taps > 0).then(|| Weighted::new(other_taps)),
+            step: 0.0,
+            prediction: 0.0,
+        }
+    }
+
+    /// The result of the last [`Filter::predict`].
+    #[inline(always)]
+    pub fn prediction(&self) -> f32 {
+        self.prediction
+    }
+
+    /// Predicts the next input. `other` is the newest input from the other channel.
+    #[inline(always)]
+    pub fn predict(&mut self, other: Option<f32>) {
+        let mut sum = self.own.sum;
+        if let (Some(weighted), Some(input)) = (&mut self.other, other) {
+            weighted.push(input);
+            sum += weighted.sum;
+        }
+        self.prediction = if sum.abs() <= MAX_PREDICTION {
+            sum.trunc()
+        } else {
+            0.0
+        };
+    }
+
+    /// Adds an input.
+    ///
+    /// The weights learn from the error before this one. Otherwise, the processor could not start
+    /// on the long sums before the error is known, and would mostly wait.
+    #[inline(always)]
+    pub fn update(&mut self, kernels: impl Kernels, input: f32) {
+        let error = input - self.prediction;
+        let step = self.step;
+        let mut power = self.least_power + self.own.power;
+        if let Some(other) = &mut self.other {
+            power += other.power;
+            other.adapt(kernels, step);
+        }
+        self.step = self.rate * error / power as f32;
+        self.own.adapt(kernels, step);
+        self.own.push(input);
+    }
+}
+
+/// Recent inputs from one channel with their weights.
+struct Weighted {
     taps: usize,
     weights: Vec<Weights>,
     /// The latest inputs are at `start + 1..=start + taps`, with an older one before them and a 0
@@ -22,62 +88,46 @@ pub struct Filter {
     start: usize,
     /// Sum of squares of the latest inputs. Exact enough in 64 bits to be updated forever.
     power: f64,
-    /// What the filter still has to learn from the previous error.
-    step: f32,
-    prediction: f32,
+    /// The weights times the latest inputs. After [`Weighted::adapt`], the newest one is missing.
+    sum: f32,
 }
 
-impl Filter {
-    pub fn new(filter: settings::Filter) -> Self {
-        let taps = usize::from(filter.taps);
+impl Weighted {
+    fn new(taps: u16) -> Self {
+        let taps = usize::from(taps);
         Self {
-            rate: f32::from(filter.rate) / 65_536.0,
             taps,
             weights: vec![Weights([0.0; 16]); taps / 16],
             history: vec![0.0; taps + 2 + SPARE_HISTORY],
             start: 0,
             power: 0.0,
-            step: 0.0,
-            prediction: 0.0,
+            sum: 0.0,
         }
     }
 
-    /// The prediction of the next input.
+    /// Changes the weights by `step` times the inputs before the latest, and makes room for a new
+    /// input.
     #[inline(always)]
-    pub fn prediction(&self) -> f32 {
-        self.prediction
-    }
-
-    /// Adds an input and predicts the next one.
-    ///
-    /// The weights learn from the error before this one. Otherwise, the processor could not start
-    /// on the long sum before the error is known, and would mostly wait.
-    #[inline(always)]
-    pub fn update(&mut self, kernels: impl Kernels, input: f32) {
+    fn adapt(&mut self, kernels: impl Kernels, step: f32) {
         let taps = self.taps;
-        let error = input - self.prediction;
-        let step = self.step;
-        self.step = self.rate * error / (self.power + POWER_PER_TAP * taps as f64) as f32;
-
         if self.start + taps + 2 == self.history.len() {
             self.history.copy_within(self.start.., 0);
             self.start = 0;
             self.history[taps + 1..].fill(0.0);
         }
-        let history = &mut self.history[self.start..][..taps + 2];
-        let sum = kernels.adapt(&mut self.weights, history, step);
-        let (oldest, newest) = (f64::from(history[1]), f64::from(input));
-        self.power = (self.power + (newest * newest - oldest * oldest)).max(0.0);
-        history[taps + 1] = input;
+        let history = &self.history[self.start..][..taps + 2];
+        self.sum = kernels.adapt(&mut self.weights, history, step);
         self.start += 1;
+    }
 
-        let newest_weight = self.weights[taps / 16 - 1].0[15];
-        let prediction = sum + newest_weight * input;
-        self.prediction = if prediction.abs() <= MAX_PREDICTION {
-            prediction.trunc()
-        } else {
-            0.0
-        };
+    /// Must be called once after each [`Weighted::adapt`].
+    #[inline(always)]
+    fn push(&mut self, input: f32) {
+        let history = &mut self.history[self.start..][..=self.taps];
+        let (oldest, newest) = (f64::from(history[0]), f64::from(input));
+        self.power = (self.power + (newest * newest - oldest * oldest)).max(0.0);
+        history[self.taps] = input;
+        self.sum += self.weights[self.taps / 16 - 1].0[15] * input;
     }
 }
 
@@ -97,6 +147,7 @@ mod tests {
             let mut late_error = 0.0_f32;
             for i in 0..20_000 {
                 let input = self.1(i);
+                self.0.predict(Some(input));
                 let prediction = self.0.prediction();
                 assert!(prediction.abs() <= MAX_PREDICTION && prediction.fract() == 0.0);
                 if i >= 19_000 {
@@ -112,9 +163,10 @@ mod tests {
     fn learns_a_repeating_pattern() {
         let settings = settings::Filter {
             taps: 32,
+            other_taps: 0,
             rate: 1_311,
         };
-        let mut filter = Filter::new(settings);
+        let mut filter = Filter::new(settings, true);
         let error = simd::run(Run(&mut filter, |i| ((i * i % 20) as f32 - 9.0) * 76_800.0));
         assert!(error < 7_680.0, "{error}");
     }
@@ -125,10 +177,11 @@ mod tests {
             for taps in [16, 1_024] {
                 let settings = settings::Filter {
                     taps,
+                    other_taps: taps,
                     rate: u16::MAX,
                 };
                 let limit = (1_u64 << 36) as f32;
-                let mut filter = Filter::new(settings);
+                let mut filter = Filter::new(settings, true);
                 simd::run(Run(&mut filter, |i| {
                     if i / period % 2 == 0 { limit } else { -limit }
                 }));

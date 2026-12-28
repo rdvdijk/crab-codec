@@ -7,8 +7,8 @@ mod common;
 
 use common::{Random, decode, encode, read_flac, testdata};
 use crab_codec::{
-    AudioFormat, Decoder, EncoderOptions, Filter, MetadataBlock, Settings, WavOutput, WavReader,
-    write_wav,
+    AudioFormat, Decoder, EncoderOptions, Filter, MetadataBlock, Settings, Solver, WavOutput,
+    WavReader, write_wav,
 };
 use std::io::Cursor;
 use std::{env, fs};
@@ -38,11 +38,26 @@ fn case(
     }
 }
 
-fn filters(filters: &[(u16, u16)]) -> Settings {
-    let filters = filters.iter().map(|&(taps, rate)| Filter { taps, rate });
-    Settings {
-        filters: filters.collect(),
-    }
+fn filters(filters: &[(u16, u16, u16)]) -> Settings {
+    let filter = |&(taps, other_taps, rate)| Filter {
+        taps,
+        other_taps,
+        rate,
+    };
+    let mut settings = Settings::fast();
+    settings.filters = filters.iter().map(filter).collect();
+    settings
+}
+
+fn solvers(solvers: &[(u8, u8, u8)]) -> Settings {
+    let solver = |&(samples, block, memory)| Solver {
+        samples,
+        block,
+        memory,
+    };
+    let mut settings = Settings::fast();
+    settings.solvers = solvers.iter().map(solver).collect();
+    settings
 }
 
 /// A piece of a real recording, starting after one second.
@@ -152,14 +167,21 @@ fn cases() -> Vec<Case> {
         case(
             "eight-filters",
             cd,
-            filters(&[(16, 0), (48, 1), (16, 65_535), (32, 2_000)].repeat(2)),
+            filters(&[(16, 16, 0), (48, 0, 1), (16, 0, 65_535), (32, 48, 2_000)].repeat(2)),
             1_500,
             random(6, 16, 2, 1_500),
         ),
         case(
+            "four-solvers",
+            (44_100, 1, 16),
+            solvers(&[(8, 16, 10), (32, 128, 7), (8, 64, 1), (16, 32, 4)]),
+            2_000,
+            recording("electronic-16bit.flac", 1_000),
+        ),
+        case(
             "longest-filter",
             (44_100, 1, 24),
-            filters(&[(4_096, 65_535)]),
+            filters(&[(3_072, 1_024, 65_535)]),
             5_000,
             recording("speech-24bit-mono.flac", 5_000),
         ),
@@ -167,7 +189,7 @@ fn cases() -> Vec<Case> {
         case(
             "excessive-predictions",
             (48_000, 2, 24),
-            filters(&[(16, 65_535), (32, 65_535)]),
+            filters(&[(16, 0, 65_535), (32, 0, 65_535)]),
             3_000,
             pulses.collect(),
         ),

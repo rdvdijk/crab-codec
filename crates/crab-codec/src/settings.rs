@@ -1,9 +1,24 @@
+/// A predictor that keeps solving which mix of recent samples would have predicted best.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Solver {
+    /// Number of past samples of the channel itself: 8, 16 or 32. If the channel is part of a pair,
+    /// half as many samples of the other channel are added.
+    pub samples: u8,
+    /// Number of samples after which it solves again: 16, 32, 64 or 128.
+    pub block: u8,
+    /// With each new block, older blocks lose a 1/2^`memory` part of their weight. Must be at least
+    /// 1. `block * 2^memory` can be at most 16,384.
+    pub memory: u8,
+}
+
 /// One adaptive filter of the cascade.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Filter {
-    /// Number of past values the filter looks at. Must be a multiple of 16. All filters
-    /// together can have 4,096.
+    /// Number of past values the filter looks at. Must be a multiple of 16 and not 0.
     pub taps: u16,
+    /// Number of past values of the other channel, if the channel is part of a pair. Must be a
+    /// multiple of 16.
+    pub other_taps: u16,
     /// Learning rate in units of 1/65536.
     pub rate: u16,
 }
@@ -11,8 +26,11 @@ pub struct Filter {
 /// The settings that a frame is coded with. The decoder reads them from the frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
-    /// At most 8. Each one predicts what the filters before it left over, so the longest usually
-    /// comes first. Decoding takes about as long as encoding, and longer filters slow down both.
+    /// 1 to 4. Their predictions are averaged, with more weight for those that did well lately.
+    pub solvers: Vec<Solver>,
+    /// At most 8, with at most 4,096 taps for both channels of a pair in total. Each one predicts
+    /// what the solvers and the filters before it left over, so the longest usually comes first.
+    /// Decoding takes about as long as encoding, and longer filters slow down both.
     pub filters: Vec<Filter>,
 }
 
@@ -23,45 +41,78 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub(crate) const MAX_SOLVERS: usize = 4;
     pub(crate) const MAX_FILTERS: usize = 8;
     /// Of all filters together, to limit the time that a frame can take.
     pub(crate) const MAX_TAPS: u32 = 4096;
 
     /// Files are about 1% larger than with [`Settings::normal`], in about 20% less time.
     pub fn fast() -> Self {
-        Self::new(&[(32, 2949), (16, 2949)])
+        Self::new(&[(16, 128, 3)], &[(32, 0, 2949), (16, 0, 2949)])
     }
 
     /// The default.
     pub fn normal() -> Self {
-        Self::new(&[(256, 3933), (32, 2949), (16, 2949)])
+        Self::new(
+            &[(16, 128, 3)],
+            &[(256, 0, 3933), (32, 0, 2949), (16, 0, 2949)],
+        )
     }
 
-    /// Files are about 0.4% smaller than with [`Settings::normal`], in about 1.7 times the time.
+    /// Files are about 0.8% smaller than with [`Settings::normal`], in about 3.6 times the time.
     pub fn max() -> Self {
-        Self::new(&[(1024, 2622), (256, 3933), (32, 2949), (16, 2949)])
+        Self::new(
+            &[(32, 128, 6), (16, 128, 4), (16, 128, 2), (8, 32, 2)],
+            &[
+                (1024, 256, 2622),
+                (512, 32, 2622),
+                (128, 0, 3933),
+                (32, 0, 2949),
+                (16, 0, 2949),
+            ],
+        )
     }
 
-    fn new(filters: &[(u16, u16)]) -> Self {
+    fn new(solvers: &[(u8, u8, u8)], filters: &[(u16, u16, u16)]) -> Self {
+        let solver = |&(samples, block, memory)| Solver {
+            samples,
+            block,
+            memory,
+        };
+        let filter = |&(taps, other_taps, rate)| Filter {
+            taps,
+            other_taps,
+            rate,
+        };
         Self {
-            filters: filters
-                .iter()
-                .map(|&(taps, rate)| Filter { taps, rate })
-                .collect(),
+            solvers: solvers.iter().map(solver).collect(),
+            filters: filters.iter().map(filter).collect(),
         }
     }
 
     pub(crate) fn is_valid(&self) -> bool {
-        let taps: u32 = self
-            .filters
-            .iter()
-            .map(|filter| u32::from(filter.taps))
+        let taps = self.filters.iter();
+        let taps: u32 = taps
+            .map(|filter| u32::from(filter.taps) + u32::from(filter.other_taps))
             .sum();
-        self.filters.len() <= Self::MAX_FILTERS
+        (1..=Self::MAX_SOLVERS).contains(&self.solvers.len())
+            && self.solvers.iter().all(Solver::is_valid)
+            && self.filters.len() <= Self::MAX_FILTERS
             && taps <= Self::MAX_TAPS
-            && self
-                .filters
-                .iter()
-                .all(|filter| filter.taps > 0 && filter.taps.is_multiple_of(16))
+            && self.filters.iter().all(|filter| {
+                filter.taps > 0
+                    && filter.taps.is_multiple_of(16)
+                    && filter.other_taps.is_multiple_of(16)
+            })
+    }
+}
+
+impl Solver {
+    /// The longest memory keeps the sums of products within 64 bits.
+    fn is_valid(&self) -> bool {
+        matches!(self.samples, 8 | 16 | 32)
+            && matches!(self.block, 16 | 32 | 64 | 128)
+            && self.memory > 0
+            && u32::from(self.memory) + self.block.ilog2() <= 14
     }
 }

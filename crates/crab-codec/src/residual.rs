@@ -7,7 +7,8 @@
 use crate::choice::{self, Learner, SYMBOLS};
 use crate::coder::Coder;
 
-const CONTEXTS: usize = 24 * 8;
+const LEVELS: usize = 24;
+const CONTEXTS: usize = LEVELS * 8;
 /// Stands for all larger quotients too.
 const LAST: u32 = SYMBOLS as u32 - 1;
 
@@ -24,10 +25,18 @@ pub struct ResidualModel {
 
 impl ResidualModel {
     pub fn new() -> Self {
+        let contexts = (0..CONTEXTS).map(|context| {
+            // The middle of the range of averages that belong to the level, times 1.75. The factor
+            // is 2 because of the sign, less what rounding the quotient down takes.
+            let level = context / 8;
+            let middle = (1 << (level / 4)) as f32 * (4.5 + (level % 4) as f32) / 16.0;
+            Learner::expecting(middle * 1.75)
+        });
+        let contexts: Vec<_> = contexts.collect();
         Self {
             averages: [0; 4],
             coded: 0,
-            quotient: [(); 2].map(|()| vec![Learner::NEW; CONTEXTS]),
+            quotient: [contexts.clone(), contexts],
             large_quotient: [Learner::NEW; 2],
         }
     }
@@ -42,8 +51,8 @@ impl ResidualModel {
             (level * steps / 4).min(count - 1) as usize
         };
         let contexts = [
-            level(fast, 4, 2, 24) * 8 + level(slowest, 2, 2, 8),
-            level(slow, 4, 2, 24) * 8 + level(fastest, 1, 3, 8),
+            level(fast, 4, 2, LEVELS as u32) * 8 + level(slowest, 2, 2, 8),
+            level(slow, 4, 2, LEVELS as u32) * 8 + level(fastest, 1, 3, 8),
         ];
 
         // Pairs 0 with -1, 1 with -2 and so on, so that the sign is usually an even chance. It is

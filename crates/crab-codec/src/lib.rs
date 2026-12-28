@@ -96,6 +96,6 @@ pub use flac::FlacReader;
 pub use format::AudioFormat;
 pub use metadata::{Picture, Tags};
 pub use pool::ThreadPool;
-pub use settings::{Filter, Settings};
+pub use settings::{Filter, Settings, Solver};
 pub use update::update_metadata;
 pub use wav::{WavOutput, WavReader, salvage_wav, write_wav};

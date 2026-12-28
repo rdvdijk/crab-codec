@@ -57,25 +57,25 @@ PCM → split into frames → per frame, in parallel:
 
 ### Prediction
 
-1. **Least squares:** 16 past samples of the channel and 8 samples of the other channel. The second channel of a pair also sees the current sample of the first, so no separate stereo step is needed. The coefficients are solved again every 128 samples from recent audio, by encoder and decoder alike, so they are not stored.
-2. **Cascade of adaptive filters:** each one predicts what the previous one left over, and adjusts after every sample. It learns from each error one sample late, so that the processor does not have to wait for it.
+1. **Least squares:** a solver predicts from 8 to 32 past samples of the channel and half as many of the other channel. The second channel of a pair also sees the current sample of the first, so no separate stereo step is needed. The coefficients are solved again at least every 128 samples from recent audio, by encoder and decoder alike, so they are not stored. Up to four solvers with long and short memories work side by side, and count for more when they did well lately.
+2. **Cascade of adaptive filters:** each one predicts what the previous one left over, and adjusts after every sample. It can also look at what the first stage left over in the other channel. It learns from each error one sample late, so that the processor does not have to wait for it.
 3. **Final mix:** the filter outputs are added with weights that also adapt. A filter that does not help gets a low weight.
 
 **All CPUs must calculate exactly the same.** The filters, the probability tables and the least squares solver use floating-point numbers, which is much faster. They use only operations with a result that IEEE 754 fixes (`+`, `-`, `*`, `/` and square root), in an order that the specification fixes. Everything else uses integers.
 
 ### Entropy coding
 
-A range coder with adaptive probabilities. A power of two that follows the recent magnitudes splits each prediction error into a quotient and random low bits. The quotient is coded as one of 16 symbols. Two probability tables with different views of the recent magnitudes are averaged.
+A range coder with adaptive probabilities. A power of two that follows the recent magnitudes splits each prediction error into a quotient and random low bits. The quotient is coded as one of 16 symbols. Two probability tables with different views of the recent magnitudes are averaged. They start each frame with a sensible distribution instead of an empty one.
 
 ### Presets
 
-| Preset | Purpose | Adaptive filters (taps) |
-| --- | --- | --- |
-| `fast` | Quicker encoding and decoding | 32, 16 |
-| `normal` | Default; must meet the FLAC size goal | 256, 32, 16 |
-| `max` | Smallest files, slowest in both directions | 1024, 256, 32, 16 |
+| Preset | Purpose | Solvers | Adaptive filters (taps) |
+| --- | --- | ---: | --- |
+| `fast` | Quicker encoding and decoding | 1 | 32, 16 |
+| `normal` | Default; must meet the FLAC size goal | 1 | 256, 32, 16 |
+| `max` | Smallest files, slowest in both directions | 4 | 1024 + 256 of the other channel, 512 + 32, 128, 32, 16 |
 
-The filter settings are stored in each frame, so the decoder does not need to know about presets.
+These settings are stored in each frame, so the decoder does not need to know about presets.
 
 ## Parallelism and speed
 
@@ -244,7 +244,8 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] Get `SPEC.md` approved
 - [x] Freeze format version 1: set the version number to 1 and write the reference files again
 - [x] Replace it with the faster version 2, as there has been no release
-- [ ] Freeze version 2 with the first release
+- [x] Replace that with version 3, for better compression
+- [ ] Freeze the format with the first release
 
 **Done when** the reference files decode correctly and you have approved the specification.
 
@@ -287,11 +288,11 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 
 `max` saves only about 0.35% compared with `normal`, for 1.7 times the work, and makes some recordings larger. OptimFROG's preset 10 is at least 0.6% smaller, so there is room.
 
-- [ ] Find out where the remaining gain is: prediction, mixing or entropy coding
-- [ ] Test ideas on excerpts of the tuning set: a last correction step, better mixing, other filters, and better probabilities
-- [ ] Choose a design with its cost in speed, and keep decoding on one core at 10× real time or faster
-- [ ] Build it, with the specification, Python decoder, reference files and tests
-- [ ] Measure everything again, with the held-out set once at the end
+- [x] Find out where the remaining gain is: prediction, mixing or entropy coding
+- [x] Test ideas on excerpts of the tuning set: a last correction step, better mixing, other filters, and better probabilities
+- [x] Choose a design with its cost in speed, and keep decoding on one core at 10× real time or faster
+- [x] Build it, with the specification, Python decoder, reference files and tests
+- [x] Measure everything again, with the held-out set once at the end
 
 **Done when** `max` is clearly smaller than now and not larger than `normal` on any tuning recording, or when the tests show that this costs too much.
 
@@ -355,6 +356,7 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-28 | The format is not frozen any more, because there has been no release. It may change to gain speed, and is frozen again before version 1.0 |
 | 2026-12-28 | Format version 2 replaces version 1, without support for the old files. It is about twice as fast, with files that are 0.1% larger |
 | 2026-12-28 | Improve the compression of `max` first, then make `fast` much faster, both before version 1.0 |
+| 2026-12-28 | Format version 3: up to four solvers side by side, filters that see both channels, and probability tables that do not start empty. `max` takes twice as long for files that are 0.5% smaller |
 
 ## Results
 
@@ -506,7 +508,7 @@ All commands were used on the tuning set: 24 recordings, 134 minutes.
 - **Fuzzing runs clean.** `tools/fuzz/run.sh` ran for an hour with 12 processes and about 44.7 million inputs, and found no problems. It used at most 120 MiB. The slowest input took 12 seconds on the busy computer, for metadata that expands to 64 MiB. Earlier runs reported three problems. All three were mistakes in the fuzzer itself: two wrong expectations and a time limit that was too strict. The fuzzer is our own, because the usual one needs a nightly version of Rust.
 - **Memory:** a 3 kB file with 60 frames of silence of the largest size needed 6.6 GB to check, and now needs 0.9 GB. The decoder limits how much audio waits at the same time.
 - **Searching:** false frame headers that claim large, overlapping payloads now cost time in proportion to the file size. Repeated frames are decoded only once.
-- **Slow frames remain possible.** A 2 kB file with the slowest settings that the format allows takes about 10 minutes of processor time for a single frame. Version 2 of the format limits all filters together to 4,096 taps, which brings this down to about 1.5 minutes. The documentation tells programs to stop after a time of their own choice.
+- **Slow frames remain possible.** A 2 kB file with the slowest settings that the format allows takes about 10 minutes of processor time for a single frame. Version 2 of the format limits all filters together to 4,096 taps, which brought this down to about 1.5 minutes. With the four solvers of version 3 it is about 2.5 minutes. The documentation tells programs to stop after a time of their own choice.
 - **Also by design:** salvaging a file made for this purpose can write a very large amount of silence.
 - **Windows and macOS:** the review led to changes in how files are replaced, how the progress line is cleared, names that differ only in case, and tag files that start with a byte order mark. Both systems were added to the CI workflow, which has not run yet.
 
@@ -643,3 +645,42 @@ Total size of all recordings compared with `flac -8 -e -p`. All 47 files are sma
 - **Silence:** the tests showed that the prototype stored one bit for every silent sample. The sign is now part of the number that the learned symbols cover, so silence is nearly free again.
 - **The commit with 2-second frames had a failing test.** It limits the cost of listing the used sample values, which is stored once in each frame and so counts more in short frames. The limit is now 2% instead of 1%.
 - **Only the long filter loop is written with vector instructions by hand.** The compiler shuffled its numbers around, which made `max` 50% slower.
+
+### Better compression for `max`, 2026-12-28
+
+Total size compared with `flac -8 -e -p`, before and after. Every one of the 47 files got smaller with every preset, and `max` is now smaller than `normal` on all of them:
+
+| Preset | Tuning | Held-out | Change |
+| --- | ---: | ---: | ---: |
+| `fast` | -2.60% → -2.64% | -3.95% → -4.02% | -0.05 to -0.06% |
+| `normal` | -3.75% → -3.81% | -4.81% → -4.89% | -0.06 to -0.08% |
+| `max` | -4.09% → -4.55% | -5.16% → -5.64% | -0.48 to -0.50% |
+| OptimFROG preset 10 | -4.66% | -5.79% | |
+
+`max` closes about three quarters of the gap to OptimFROG 10, at about twice its encoding speed on one core and 7 times on 20 threads. It is smaller on 21 of the 47 files. Speeds of `max` in times real time:
+
+| | Encoding, 1 thread | Decoding, 1 thread | Encoding, 20 threads | Decoding, 20 threads |
+| --- | ---: | ---: | ---: | ---: |
+| Before | 42 | 44 | 144 | 154 |
+| Now | 19 | 20 | 68 | 71 |
+
+`fast` and `normal` measured 3 to 5% slower on one thread, and the same on 20 threads. Memory use grew by at most 5 MiB.
+
+What each idea was worth for `max`, on 12-second excerpts of 21 tuning recordings:
+
+| Idea | Gain | Kept |
+| --- | ---: | --- |
+| Four solvers with long and short memories, weighted by their recent errors | 0.27% | Yes |
+| Filters that also look at the other channel | 0.13% | Yes |
+| Probability tables that start with a geometric distribution (all presets, no cost in speed) | 0.05% | Yes |
+| Filters of 512 and 128 taps instead of 256 | 0.03% | Yes |
+| Faster learning of the final mix (all presets) | 0.02% | Yes |
+| Frames of 4 seconds instead of 2, for more memory | 0.13% | No |
+| Blending the probability distributions of several predictors, at a high cost in speed | 0.09%, partly the same gain as the tables | No |
+| More contexts for the probability tables | 0.01% | No |
+| Final mix by least squares, or a last least squares step after the filters | -0.1 to 0.02% | No |
+| Higher learning rates for recent samples in the filters | 0.00% | No |
+| A filter of 2,048 taps as well | 0.04% | No |
+
+- **Not done yet:** a second small solver would make `normal` 0.12 to 0.15% smaller in 10 to 25% more time. The format already allows it.
+- **Checked:** the same tests as for version 2, on x86-64 and in the ARM64 emulator, with the same bytes. The Python decoder reads all reference files. Fuzzing found no problems.

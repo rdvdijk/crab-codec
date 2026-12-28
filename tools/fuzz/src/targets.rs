@@ -2,7 +2,7 @@
 
 use crab_codec::{
     AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, FlacReader, MetadataBlock,
-    Picture, Settings, Tags, ThreadPool, WavOutput, WavReader, cue_sheet_text, salvage_wav,
+    Picture, Settings, Solver, Tags, ThreadPool, WavOutput, WavReader, cue_sheet_text, salvage_wav,
     write_wav,
 };
 use std::io::{self, Cursor};
@@ -62,7 +62,7 @@ fn with_checksum(mut bytes: Vec<u8>) -> Vec<u8> {
 }
 
 fn file_header(bits: u8, channels: u8, frame_length: u32) -> Vec<u8> {
-    let mut header = Vec::from(*b"CRAB\x02\0");
+    let mut header = Vec::from(*b"CRAB\x03\0");
     header.extend([bits, channels]);
     for field in [48_000, 0, frame_length] {
         header.extend(field.to_le_bytes());
@@ -468,25 +468,31 @@ fn flac_seeds() -> Vec<Vec<u8>> {
 
 /// Any audio with any settings has to survive, and threads must not change the file.
 fn round_trip(input: &[u8]) {
-    let Some((&[bits, channels, length, filters, ref options @ ..], data)) =
-        input.split_first_chunk::<20>()
+    let Some((&[bits, channels, length, parts, ref options @ ..], data)) =
+        input.split_first_chunk::<24>()
     else {
         return;
     };
     let format = AudioFormat::new(44_100, 1 + channels % 8, 8 + bits % 17);
-    let filters: Vec<_> = options
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .take(usize::from(filters % 5))
-        .map(|&[taps_low, taps_high, rate_low, rate_high]| {
-            let taps = u16::from_le_bytes([taps_low, taps_high]) % 64;
-            Filter {
-                taps: 16 * (taps + 1),
-                rate: u16::from_le_bytes([rate_low, rate_high]),
-            }
-        })
-        .collect();
+    let (parts, _) = options.as_chunks::<5>().0.split_at(usize::from(parts % 5));
+    let filter = |&[taps, other_taps, rate_low, rate_high, _]: &[u8; 5]| Filter {
+        taps: 16 * (u16::from(taps % 32) + 1),
+        other_taps: 16 * u16::from(other_taps % 32),
+        rate: u16::from_le_bytes([rate_low, rate_high]),
+    };
+    let solver = |&[size, .., memory]: &[u8; 5]| {
+        let block = 4 + size / 4 % 4;
+        Solver {
+            samples: 8 << (size % 3),
+            block: 1 << block,
+            memory: 1 + memory % (14 - block),
+        }
+    };
+    let mut settings = Settings::fast();
+    settings.filters = parts.iter().map(filter).collect();
+    if !parts.is_empty() {
+        settings.solvers = parts.iter().map(solver).collect();
+    }
     let shift = 32 - u32::from(format.bits);
     let mut samples: Vec<_> = data
         .as_chunks()
@@ -498,9 +504,7 @@ fn round_trip(input: &[u8]) {
 
     let encode = |pool| {
         let mut options = EncoderOptions::default();
-        options.settings = Settings {
-            filters: filters.clone(),
-        };
+        options.settings = settings.clone();
         options.frame_length = Some(1 + 16 * u32::from(length));
         options.pool = pool;
         let mut encoder = Encoder::with_options(Vec::new(), format, options).ok()?;
@@ -527,9 +531,15 @@ fn round_trip_seeds() -> Vec<Vec<u8>> {
     let mut seeds = Vec::new();
     for (bits, channels) in [(8, 1), (0, 0), (16, 1), (12, 4)] {
         let mut seed = vec![bits, channels, 7, 3];
-        for (taps, rate) in [(15_u16, 500_u16), (1, 1_000), (0, 65_535), (0, 0)] {
-            seed.extend(taps.to_le_bytes());
+        for (taps, other_taps, rate, memory) in [
+            (15, 1, 500_u16, 5),
+            (1, 0, 1_000, 2),
+            (0, 31, 65_535, 9),
+            (0, 0, 0, 0),
+        ] {
+            seed.extend([taps, other_taps]);
             seed.extend(rate.to_le_bytes());
+            seed.push(memory);
         }
         seed.extend(&audio);
         seeds.push(seed);
