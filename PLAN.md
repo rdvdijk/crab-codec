@@ -522,3 +522,25 @@ Frames now stay in memory with 2 or 3 bytes for each sample instead of 4. The pr
 - **Files are identical** for excerpts of 21 tuning recordings with all three presets.
 - **Speed is the same** within a few percent. The audio hash covers the packed form, so it no longer needs a conversion of its own.
 - **Variable frame lengths were tried and do not help.** Longer frames compress better for every recording, so the best mix nearly always uses the longest frame that is allowed. Compared with 4 seconds, files are 0.30% larger with 1 second, 0.10% larger with 2 seconds, and 0.05% smaller with 8 seconds.
+
+### Would a new format save memory? 2026-12-28
+
+Memory use is mostly the number of threads times the frame length, so the question is what makes short frames cheaper. Each frame starts learning from zero, which costs about 500 bytes. These experiments used 24 seconds of 21 tuning recordings with the default preset. Sizes are compared with the current settings and 4-second frames:
+
+| Version | 4 s | 2 s | 1 s | 0.5 s |
+| --- | ---: | ---: | ---: | ---: |
+| Now | 0 | +0.10% | +0.29% | +0.64% |
+| Format 1 with learning rates three times as high | -0.14% | -0.05% | +0.12% | +0.45% |
+| Best new format | -0.17% | -0.10% | +0.03% | +0.27% |
+
+- **The best new format** starts every frame with learned probabilities and coefficients, and with filters that learn faster at first. Its gain over format 1 is only 0.03 to 0.17 percentage points.
+- **The learning rates of the presets were too low.** Files store them, so format 1 allows higher ones. For `max`, about twice to three times the rate saves 0.12%, and for `fast` 0.04%.
+- **In the real program**, on 64 seconds of the same recordings, three times the rate gives files that are 0.17% smaller with 4-second frames and 0.08% smaller with 2-second frames. The current version reads them.
+- **Did not work:** starting with filter weights from the same recording makes files larger. Storing the weights in every frame would cost more than the 500 bytes that it could save.
+
+Memory with 20 threads for each frame length, encoding / decoding:
+
+| Audio | 4 s | 2 s | 1 s | 0.5 s |
+| --- | ---: | ---: | ---: | ---: |
+| 44.1 kHz, 16-bit | 39 / 38 MiB | 27 / 24 MiB | 20 / 16 MiB | 21 / 11 MiB |
+| 96 kHz, 24-bit | 101 / 106 MiB | 58 / 62 MiB | 36 / 35 MiB | 24 / 22 MiB |
