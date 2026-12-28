@@ -315,6 +315,13 @@ impl OutputFile {
         })
     }
 
+    pub fn set_permissions(&self, permissions: fs::Permissions) -> io::Result<()> {
+        match self {
+            Self::Pipe(_) => Ok(()),
+            Self::File { file, .. } => file.set_permissions(permissions),
+        }
+    }
+
     /// Completes the file, with the same modification time as `input`.
     pub fn finish(mut self, input: Option<&File>) -> Result<()> {
         self.flush()?;

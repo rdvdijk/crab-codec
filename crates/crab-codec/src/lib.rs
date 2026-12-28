@@ -104,5 +104,5 @@ pub use format::AudioFormat;
 pub use metadata::{Picture, Tags};
 pub use pool::ThreadPool;
 pub use settings::{Adaptive, Filter, Settings, Solver};
-pub use update::update_metadata;
+pub use update::{copy_with_metadata, replace_metadata, update_metadata};
 pub use wav::{WavOutput, WavReader, salvage_wav, write_wav};

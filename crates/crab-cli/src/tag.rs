@@ -4,8 +4,10 @@ use crate::files::{OutputFile, is_pipe};
 use crate::info::{print, printable};
 use crate::{DEFAULT_PADDING, Result};
 use clap::Args;
-use crab_codec::{Decoder, MetadataBlock, Picture, Tags, cue_sheet_text, update_metadata};
-use std::fs::{self, File};
+use crab_codec::{
+    Decoder, MetadataBlock, Picture, Tags, copy_with_metadata, cue_sheet_text, replace_metadata,
+};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
@@ -121,6 +123,22 @@ fn read_tags(path: &Path) -> std::result::Result<Vec<(String, String)>, String> 
         .collect()
 }
 
+/// Like `update_metadata` of the library, but Ctrl+C removes the unfinished file.
+fn write_metadata(path: &Path, blocks: &[MetadataBlock]) -> Result<()> {
+    // A symbolic link must stay a link.
+    let path = fs::canonicalize(path)?;
+    let mut file = OpenOptions::new().read(true).write(true).open(&path)?;
+    if replace_metadata(&mut file, blocks)? {
+        return Ok(());
+    }
+    let mut output = OutputFile::create(&path, true)?;
+    copy_with_metadata(&file, &mut output, blocks, DEFAULT_PADDING as usize)?;
+    output.set_permissions(file.metadata()?.permissions())?;
+    // Windows does not always allow replacing open files.
+    drop(file);
+    output.finish(None)
+}
+
 fn handle(
     path: &Path,
     args: &TagArgs,
@@ -136,7 +154,7 @@ fn handle(
         drop(decoder);
         change_tags(&mut blocks, args, imported)?;
         change_pictures(&mut blocks, args, cover);
-        update_metadata(path, &blocks, DEFAULT_PADDING as usize)?;
+        write_metadata(path, &blocks)?;
     }
 
     let find = |kind| {

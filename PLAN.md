@@ -373,6 +373,7 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-28 | `normal` gets a second solver and a filter that also sees the other channel: about 0.2% smaller for about 12% more time |
 | 2026-12-28 | `Settings`, `Adaptive`, `Solver` and `Filter` are marked `#[non_exhaustive]` and have functions to create them, so they can get new fields and kinds after version 1.0 |
 | 2026-12-28 | `Decoder::recover_with_pool` opens files with a damaged header with all threads, and `crab` uses it |
+| 2026-12-28 | `replace_metadata` and `copy_with_metadata` let a program choose where a file with new tags is written, so that Ctrl+C during `crab tag` leaves nothing behind |
 
 ## Results
 
@@ -752,5 +753,4 @@ A review of all code removed about 160 lines without changing any encoded byte. 
 
 Still to decide before version 1.0, because they change the library's public functions or how the command works:
 
-- `crab tag` can leave a temporary file behind if Ctrl+C stops it while it writes a file again.
 - `crab decode --salvage` decodes a damaged file up to three times.

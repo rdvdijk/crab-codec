@@ -5,7 +5,8 @@ mod common;
 use common::{Random, decode, encode, for_each};
 use crab_codec::{
     AudioFormat, Decoder, Encoder, EncoderOptions, Error, FlacReader, MetadataBlock, Picture,
-    Settings, Tags, WavOutput, WavReader, salvage_wav, update_metadata, write_wav,
+    Settings, Tags, WavOutput, WavReader, copy_with_metadata, salvage_wav, update_metadata,
+    write_wav,
 };
 use crab_test_signals::files::{temporary_folder, testdata};
 use std::fs;
@@ -526,6 +527,8 @@ fn damaged_metadata_is_not_replaced() {
     let path = temporary_folder(env!("CARGO_TARGET_TMPDIR"), "damaged").join("audio.crab");
     fs::write(&path, &file).unwrap();
     let result = update_metadata(&path, &[], 0);
+    assert!(matches!(result, Err(Error::DamagedMetadata)));
+    let result = copy_with_metadata(Cursor::new(&file), &mut Vec::new(), &[], 0);
     assert!(matches!(result, Err(Error::DamagedMetadata)));
     assert_eq!(fs::read(&path).unwrap(), file);
 }
