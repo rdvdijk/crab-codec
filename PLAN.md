@@ -284,10 +284,11 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] Limit allocations based on untrusted sizes in the file
 - [x] Limit the time spent searching for frames in a file made to slow the decoder down, with many valid frame headers that claim large payloads
 - [x] Final benchmarks with settings and versions, in `benchmarks/report.html`
-- [ ] Try the command on Windows and macOS. The code was reviewed for both, but never compiled or run there
+- [x] Try the command on Windows. See [Results](#windows-2026-12-28)
+- [ ] Try the command on macOS. The code was reviewed for it, but never compiled or run there
 - [x] README and API documentation
 - [x] Lower the memory use without changing the files. See [Results](#memory-use-2026-12-28)
-- [ ] Version 1.0. The version is now `1.0.0-rc.1`, until Windows and macOS are tested
+- [ ] Version 1.0. The version is now `1.0.0-rc.1`, until macOS is tested or released as untested
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
 
@@ -729,3 +730,14 @@ What was tried for `fast`, on 12-second excerpts of 21 tuning recordings:
 - **Not kept:** trying both orders of the channels (0.02% for twice the solving), tables that learn now and then (0.04%), and parts of 32,768 samples (0.02%, more memory).
 - **24-bit audio** decodes 3.3 times as fast as before, because it needs 64-bit sums.
 - **Checked:** all tests on x86-64 and in the ARM64 emulator, with the same bytes. The Python decoder reads all 27 reference files. Fuzzing found no problems.
+
+### Windows, 2026-12-28
+
+Tested on the Windows 11 of the development machine, with programs built in WSL for `x86_64-pc-windows-gnu`. `tools/windows/test.sh` repeats the tests.
+
+- **All tests pass**, including the one with files over 4 GB. Encoded files are the same as on Linux, byte for byte.
+- **Real recordings:** four files of 4 to 8 minutes, 16 and 24-bit, are the same as on Linux with every preset, in both directions.
+- **Windows itself:** names with accents, Japanese and emoji, paths of more than 260 characters, pipes in `cmd.exe`, read-only files, files that another program has open, and invalid names all behave as intended. Ctrl+C stops within 30 ms, removes the unfinished file and keeps an existing one.
+- **Fixed:** when the output cannot be written, the message now names the output file too.
+- **Speed:** with 20 threads, `fast` takes about 10% longer than on Linux and `normal` about 30%. This was measured once, and the cause is not known.
+- **Not tested:** the MSVC version, which most Rust developers on Windows use, and how the progress line looks in a Windows terminal.

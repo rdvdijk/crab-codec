@@ -2,14 +2,14 @@
 
 mod common;
 
-use common::{Random, decode, encode, for_each, testdata};
+use common::{Random, decode, encode, for_each, moved_to, testdata};
 use crab_codec::{
     AudioFormat, Decoder, Encoder, EncoderOptions, Error, FlacReader, MetadataBlock, Picture,
     Settings, Tags, WavOutput, WavReader, salvage_wav, update_metadata, write_wav,
 };
 use std::fs;
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn fast(metadata: Vec<MetadataBlock>) -> EncoderOptions {
     let mut options = EncoderOptions::default();
@@ -470,7 +470,9 @@ fn damaged_flac_files_are_refused() {
 }
 
 fn temporary_folder(name: &str) -> PathBuf {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let folder = moved_to()
+        .unwrap_or_else(|| env!("CARGO_TARGET_TMPDIR").into())
+        .join(name);
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
     folder

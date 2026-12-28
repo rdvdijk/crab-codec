@@ -47,7 +47,7 @@ crab tag song.crab --export-tags - | metaflac --import-tags-from=- song.flac
 
 - **Audio:** 8 to 24 bits, 1 to 8 channels, up to 768 kHz. 32-bit integer and floating-point audio is refused.
 - **Input:** WAV, including files over 4 GB (RF64), FLAC and raw audio.
-- **Systems:** Linux on x86-64 is tested. The decoder is also tested as ARM64 code in an emulator. Windows and macOS should work, but nobody has tried them yet. On Windows, use `-r` with a folder instead of `*.wav`, because the command line there does not expand `*`.
+- **Systems:** Linux and Windows on x86-64 are tested. The library is also tested as ARM64 code in an emulator. macOS should work, but nobody has tried it yet. On Windows, use `-r` with a folder instead of `*.wav`, because the command line there does not expand `*`.
 
 ### Damaged files
 
@@ -67,6 +67,7 @@ Broken or malicious files give an error, not a crash, and memory use has a limit
 
 ```bash
 cargo test --workspace
+tools/windows/test.sh   # the same tests on Windows, started from WSL
 ```
 
 Compression tests use about 2 GB of openly licensed recordings. This command downloads and verifies them:

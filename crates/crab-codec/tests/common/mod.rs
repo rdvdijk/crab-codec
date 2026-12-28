@@ -4,10 +4,19 @@ use crab_codec::{AudioFormat, Decoder, Encoder, EncoderOptions, Error};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::thread;
+use std::{env, thread};
+
+/// The folder with everything that the tests need, if they do not run where they were built. See
+/// `tools/windows/test.sh`.
+pub fn moved_to() -> Option<PathBuf> {
+    env::var_os("CRAB_TEST_FOLDER").map(PathBuf::from)
+}
 
 pub fn testdata() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
+    moved_to().map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata"),
+        |folder| folder.join("testdata"),
+    )
 }
 
 pub fn read_flac(path: &Path) -> (AudioFormat, Vec<i32>) {

@@ -1,16 +1,24 @@
 //! Runs the `crab` command the way a user would.
 
-use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, SystemTime};
+use std::{env, fs};
+
+/// The folder with everything that the tests need, if they do not run where they were built. See
+/// `tools/windows/test.sh`.
+fn moved_to() -> Option<PathBuf> {
+    env::var_os("CRAB_TEST_FOLDER").map(PathBuf::from)
+}
 
 struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        let path = moved_to()
+            .unwrap_or_else(|| env!("CARGO_TARGET_TMPDIR").into())
+            .join(name);
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -51,7 +59,11 @@ impl Folder {
 
     /// Runs the program inside this folder.
     fn run(&self, args: &[&str], input: &[u8]) -> Output {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_crab"))
+        let program = moved_to().map_or_else(
+            || env!("CARGO_BIN_EXE_crab").into(),
+            |folder| folder.join("crab.exe"),
+        );
+        let mut child = Command::new(program)
             .args(args)
             .current_dir(&self.0)
             .stdin(Stdio::piped())
@@ -82,7 +94,10 @@ impl Folder {
 }
 
 fn testdata(name: &str) -> Vec<u8> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata");
+    let folder = moved_to().map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata"),
+        |folder| folder.join("testdata"),
+    );
     fs::read(folder.join(name)).unwrap()
 }
 
@@ -365,4 +380,13 @@ fn mistakes_in_the_command_are_explained() {
         assert_eq!(output.status.code(), Some(2), "{args:?}");
         assert!(!output.stderr.is_empty());
     }
+}
+
+#[test]
+fn problems_with_the_output_name_the_output() {
+    let folder = Folder::new("unwritable");
+    folder.write("a.wav", &wav(100));
+    folder.write("file", b"");
+    let errors = folder.fail(&["encode", "a.wav", "-o", "file/b.crab"]);
+    assert!(errors.contains("cannot write file/b.crab"), "{errors}");
 }

@@ -125,6 +125,10 @@ fn already_exists(path: &Path) -> String {
     )
 }
 
+fn cannot_write(path: &Path, error: &io::Error) -> String {
+    format!("cannot write {}: {error}", path.display())
+}
+
 fn is_same_file(a: &Path, b: &Path) -> bool {
     matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
@@ -298,10 +302,11 @@ impl OutputFile {
             return Ok(Self::Pipe(stdout));
         }
         if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
+            fs::create_dir_all(folder).map_err(|error| cannot_write(path, &error))?;
         }
         let name = path.with_added_extension(format!("{}.tmp", std::process::id()));
-        let (file, temporary) = Temporary::create(name, &mut OpenOptions::new())?;
+        let (file, temporary) = Temporary::create(name, &mut OpenOptions::new())
+            .map_err(|error| cannot_write(path, &error))?;
         Ok(Self::File {
             file,
             temporary,
@@ -332,7 +337,9 @@ impl OutputFile {
         if path.exists() && !force {
             return Err(already_exists(&path).into());
         }
-        temporary.rename(&path)?;
+        temporary
+            .rename(&path)
+            .map_err(|error| cannot_write(&path, &error))?;
         Ok(())
     }
 }
