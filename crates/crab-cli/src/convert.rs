@@ -106,26 +106,25 @@ fn decode_file(
     progress: &FileProgress,
 ) -> Result<()> {
     let input = InputFile::open(&job.input)?;
-    let mut problems = Vec::new();
+    let mut damaged = None;
+    let mut checked = 0.0;
     if args.salvage {
-        problems = find_problems(&input.file, pool.clone(), |done| progress.set(done / 2.0))?;
+        checked = 0.5;
+        damaged = find_damage(&input.file, pool.clone(), |done| {
+            progress.set(done * checked);
+        })?;
         (&input.file).rewind()?;
     }
-    let is_damaged = !problems.is_empty();
-    let mut decoder = if is_damaged {
-        open_or_recover(&input.file, pool)?.0
-    } else {
-        open(&input.file, pool)?
-    };
-    let total = audio_bytes(&mut decoder)?;
-    let done = |written: u64| progress.set(written as f64 / total.max(1) as f64);
+    if let Some(damaged) = damaged {
+        return salvage(job, args, damaged, &input.file, progress);
+    }
+    let mut decoder = open(&input.file, pool)?;
+    let total = audio_bytes(&mut decoder)?.max(1) as f64;
+    let done = |written| progress.set(checked + (1.0 - checked) * written as f64 / total);
     let written = Cell::new(0);
     let mut output = OutputFile::create(&job.output, args.output.force)?;
     let mut counting = Counting(&mut output, &written, done);
-    if is_damaged {
-        // The same problems again.
-        salvage_wav(&mut decoder, &mut counting, |_| ())?;
-    } else if args.raw {
+    if args.raw {
         let format = decoder.format();
         while let Some(block) = decoder.read()? {
             counting.write_all(&to_raw(&block.samples, format))?;
@@ -140,19 +139,35 @@ fn decode_file(
     output.finish((!is_pipe(&job.input)).then_some(&input.file))?;
 
     let shown = job.output.display();
-    if is_damaged {
-        return Err(format!(
-            "damaged, but the intact audio is now in {shown}: {}",
-            join(&problems)
-        )
-        .into());
-    }
     let input = job.input.display();
     let size = size(written.get());
     progress
         .reporter()
         .note(&format!("{input} -> {shown}: {size}"));
     Ok(())
+}
+
+/// Always fails, to tell what is missing.
+fn salvage(
+    job: &Job,
+    args: &DecodeArgs,
+    mut damaged: Damaged,
+    input: &File,
+    progress: &FileProgress,
+) -> Result<()> {
+    let total = audio_bytes(&mut damaged.decoder)?.max(1) as f64;
+    let done = |written| progress.set(0.5 + 0.5 * written as f64 / total);
+    let written = Cell::new(0);
+    let mut output = OutputFile::create(&job.output, args.output.force)?;
+    let counting = Counting(&mut output, &written, done);
+    let problems = damaged.problems(|decoder, report| salvage_wav(decoder, counting, report))?;
+    output.finish((!is_pipe(&job.input)).then_some(input))?;
+    Err(format!(
+        "damaged, but the intact audio is now in {}: {}",
+        job.output.display(),
+        join(&problems)
+    )
+    .into())
 }
 
 pub fn test(args: &TestArgs) -> Result<bool> {
@@ -217,28 +232,73 @@ fn find_problems(
     pool: Option<ThreadPool>,
     done: impl Fn(f64),
 ) -> std::result::Result<Vec<Error>, Error> {
+    let Some(damaged) = find_damage(file, pool, done)? else {
+        return Ok(Vec::new());
+    };
+    damaged.problems(|decoder, report| {
+        decoder.seek(0)?;
+        loop {
+            match decoder.read() {
+                Ok(Some(_)) => {}
+                Ok(None) => return Ok(()),
+                Err(error @ Error::Io(_)) => return Err(error),
+                Err(error) => report(error),
+            }
+        }
+    })
+}
+
+/// A file that needs another pass to find everything that is wrong with it.
+struct Damaged<'a> {
+    decoder: Decoder<&'a File>,
+    /// Problems that decoding does not report.
+    found: Vec<Error>,
+    /// The problem that ended the check. Decoding normally reports it again.
+    first: Option<Error>,
+}
+
+impl<'a> Damaged<'a> {
+    /// `decode` must decode everything, and report each problem.
+    fn problems(
+        mut self,
+        decode: impl FnOnce(
+            &mut Decoder<&'a File>,
+            &mut dyn FnMut(Error),
+        ) -> std::result::Result<(), Error>,
+    ) -> std::result::Result<Vec<Error>, Error> {
+        decode(&mut self.decoder, &mut |error| self.found.push(error))?;
+        if self.found.is_empty() {
+            self.found.extend(self.first);
+        }
+        Ok(self.found)
+    }
+}
+
+/// Decodes a file up to the first problem. Fails if nothing in it can be read.
+fn find_damage(
+    file: &File,
+    pool: Option<ThreadPool>,
+    done: impl Fn(f64),
+) -> std::result::Result<Option<Damaged<'_>>, Error> {
     let (mut decoder, problem) = open_or_recover(file, pool)?;
-    let mut problems = Vec::from_iter(problem);
-    if problems.is_empty() {
+    let mut found = Vec::from_iter(problem);
+    let mut first = None;
+    if found.is_empty() {
         match check(&mut decoder, &done) {
-            Ok(()) => return Ok(problems),
+            Ok(()) => return Ok(None),
             Err(error @ Error::Io(_)) => return Err(error),
             // The audio may be intact, and other parts of it may be damaged as well.
-            Err(error @ (Error::DamagedMetadata | Error::OriginalMismatch)) => problems.push(error),
-            Err(_) => {}
+            Err(error @ (Error::DamagedMetadata | Error::OriginalMismatch)) => found.push(error),
+            Err(error) => first = Some(error),
         }
     } else if !decoder.metadata_is_intact() {
-        problems.push(Error::DamagedMetadata);
+        found.push(Error::DamagedMetadata);
     }
-    decoder.seek(0)?;
-    loop {
-        match decoder.read() {
-            Ok(Some(_)) => {}
-            Ok(None) => return Ok(problems),
-            Err(error @ Error::Io(_)) => return Err(error),
-            Err(error) => problems.push(error),
-        }
-    }
+    Ok(Some(Damaged {
+        decoder,
+        found,
+        first,
+    }))
 }
 
 /// Decodes everything, and compares it with the hashes in the file.

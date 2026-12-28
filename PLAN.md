@@ -374,6 +374,7 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-28 | `Settings`, `Adaptive`, `Solver` and `Filter` are marked `#[non_exhaustive]` and have functions to create them, so they can get new fields and kinds after version 1.0 |
 | 2026-12-28 | `Decoder::recover_with_pool` opens files with a damaged header with all threads, and `crab` uses it |
 | 2026-12-28 | `replace_metadata` and `copy_with_metadata` let a program choose where a file with new tags is written, so that Ctrl+C during `crab tag` leaves nothing behind |
+| 2026-12-28 | `crab decode --salvage` finds the problems while it writes what is left, so it decodes a damaged file at most twice instead of three times |
 
 ## Results
 
@@ -751,6 +752,4 @@ Tested on the Windows 11 of the development machine, with programs built in WSL 
 
 A review of all code removed about 160 lines without changing any encoded byte. Compared with the program from before, on 30 seconds of audio and one thread, `fast` encodes 6 to 13% faster and decodes 5 to 9% faster. `normal` and `max` are about as fast as before. The report has not been measured again.
 
-Still to decide before version 1.0, because they change the library's public functions or how the command works:
-
-- `crab decode --salvage` decodes a damaged file up to three times.
+The four open points of this review were decided and carried out on the same day. See the decision log.
