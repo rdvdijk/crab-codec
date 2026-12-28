@@ -60,18 +60,20 @@
 
 mod buffers;
 mod checksum;
+mod choice;
 mod coder;
 mod container;
 mod cue_sheet;
 mod decoder;
 mod encoder;
 mod error;
+mod filter;
 #[cfg(feature = "flac")]
 mod flac;
 mod format;
 mod frame;
+mod lanes;
 mod least_squares;
-mod lms;
 mod metadata;
 mod original;
 mod packed;

@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and version 1 of the [format](SPEC.md) is final. Milestone 8 is next.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and milestone 8 is in progress. Version 2 of the [format](SPEC.md) becomes final with the first release.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -57,15 +57,15 @@ PCM → split into frames → per frame, in parallel:
 
 ### Prediction
 
-1. **Least squares:** 16 past samples of the channel and 8 samples of the other channel. The second channel of a pair also sees the current sample of the first, so no separate stereo step is needed. The coefficients are solved again every 64 samples from recent audio, by encoder and decoder alike, so they are not stored.
-2. **Cascade of adaptive filters:** each one predicts what the previous one left over, and adjusts after every sample.
+1. **Least squares:** 16 past samples of the channel and 8 samples of the other channel. The second channel of a pair also sees the current sample of the first, so no separate stereo step is needed. The coefficients are solved again every 128 samples from recent audio, by encoder and decoder alike, so they are not stored.
+2. **Cascade of adaptive filters:** each one predicts what the previous one left over, and adjusts after every sample. It learns from each error one sample late, so that the processor does not have to wait for it.
 3. **Final mix:** the filter outputs are added with weights that also adapt. A filter that does not help gets a low weight.
 
-**All arithmetic that affects decoding uses integers.** Floating-point results can differ between CPUs and compilers, which would break losslessness. The prototype loses nothing measurable by this. The specification must define word sizes, rounding, shifts and overflow behaviour exactly.
+**All CPUs must calculate exactly the same.** The filters, the probability tables and the least squares solver use floating-point numbers, which is much faster. They use only operations with a result that IEEE 754 fixes (`+`, `-`, `*`, `/` and square root), in an order that the specification fixes. Everything else uses integers.
 
 ### Entropy coding
 
-A binary range coder with adaptive probabilities. A power of two that follows the recent magnitudes splits each prediction error into a quotient, two modelled bits and random low bits. Two models with different views of the recent magnitudes are averaged.
+A range coder with adaptive probabilities. A power of two that follows the recent magnitudes splits each prediction error into a quotient and random low bits. The quotient is coded as one of 16 symbols. Two probability tables with different views of the recent magnitudes are averaged.
 
 ### Presets
 
@@ -243,6 +243,8 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] Confirm that the reference files decode identically on ARM64, in an emulator
 - [x] Get `SPEC.md` approved
 - [x] Freeze format version 1: set the version number to 1 and write the reference files again
+- [x] Replace it with the faster version 2, as there has been no release
+- [ ] Freeze version 2 with the first release
 
 **Done when** the reference files decode correctly and you have approved the specification.
 
@@ -293,7 +295,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 | Compression gain is smaller than hoped | Milestone 2 tests this first, before most of the work |
 | Decoding is too slow on weak devices | Measure per-core speed early; `fast` limits the cost |
 | Restarting predictors in each frame costs too much | Tune the frame length and try the warm start |
-| Encoder and decoder disagree on some CPU | Integer arithmetic only, reference files, tests on two architectures |
+| Encoder and decoder disagree on some CPU | Only operations with exactly defined results, reference files, tests on two architectures |
 | Heavily limited, noisy masters barely shrink | Report results per file, not only as an average |
 
 ## Open questions
@@ -326,6 +328,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 | 2026-12-28 | Lower the memory use only in ways that keep files identical. Frames stay 4 seconds long: 2 seconds would halve the memory again, but make files about 0.1% larger |
 | 2026-12-28 | Higher learning rates and frames of 2 seconds instead of 4. Files stay as small, and memory use drops by 30 to 40% |
 | 2026-12-28 | The format is not frozen any more, because there has been no release. It may change to gain speed, and is frozen again before version 1.0 |
+| 2026-12-28 | Format version 2 replaces version 1, without support for the old files. It is about twice as fast, with files that are 0.1% larger |
 
 ## Results
 
@@ -477,7 +480,7 @@ All commands were used on the tuning set: 24 recordings, 134 minutes.
 - **Fuzzing runs clean.** `tools/fuzz/run.sh` ran for an hour with 12 processes and about 44.7 million inputs, and found no problems. It used at most 120 MiB. The slowest input took 12 seconds on the busy computer, for metadata that expands to 64 MiB. Earlier runs reported three problems. All three were mistakes in the fuzzer itself: two wrong expectations and a time limit that was too strict. The fuzzer is our own, because the usual one needs a nightly version of Rust.
 - **Memory:** a 3 kB file with 60 frames of silence of the largest size needed 6.6 GB to check, and now needs 0.9 GB. The decoder limits how much audio waits at the same time.
 - **Searching:** false frame headers that claim large, overlapping payloads now cost time in proportion to the file size. Repeated frames are decoded only once.
-- **Slow frames remain possible.** A 2 kB file with the slowest settings that the format allows takes about 10 minutes of processor time for a single frame. Version 1 of the format is frozen, so this cannot be forbidden without a new decision. The documentation tells programs to stop after a time of their own choice.
+- **Slow frames remain possible.** A 2 kB file with the slowest settings that the format allows takes about 10 minutes of processor time for a single frame. Version 2 of the format limits all filters together to 4,096 taps, which brings this down to about 1.5 minutes. The documentation tells programs to stop after a time of their own choice.
 - **Also by design:** salvaging a file made for this purpose can write a very large amount of silence.
 - **Windows and macOS:** the review led to changes in how files are replaced, how the progress line is cleared, names that differ only in case, and tag files that start with a byte order mark. Both systems were added to the CI workflow, which has not run yet.
 
@@ -587,4 +590,30 @@ Time per sample for one thread and `normal`, after each step:
 - **Floating point is safe here.** Addition, multiplication, division and square roots give the same result on every processor that follows IEEE 754, as long as the format fixes their order. Fused operations must not be used.
 - **Floating-point filters do not need a scale**, so the encoder reads each frame only once.
 - **Did not help:** storing the random bits separately from the range coder, and avoiding reads of values that were just written.
-- **Not tested:** ARM64, processors without AVX2, damaged files and the held-out set. The prototype is in `target/speed-prototype`, which is not committed.
+- **Not tested:** ARM64, processors without AVX2, damaged files and the held-out set.
+
+### Format version 2, 2026-12-28
+
+The prototype above is now part of CRAB. Speeds for CD audio, in times real time:
+
+| Preset | Encoding, 1 thread | Decoding, 1 thread | Encoding, 20 threads | Decoding, 20 threads |
+| --- | ---: | ---: | ---: | ---: |
+| `fast` | 34 → 93 | 48 → 95 | 156 → 317 | 218 → 384 |
+| `normal` | 29 → 73 | 40 → 73 | 127 → 255 | 171 → 296 |
+| `max` | 21 → 42 | 25 → 44 | 84 → 144 | 99 → 154 |
+
+The old speeds are from the run before 2-second frames. The other codecs measured the same in both runs, within a few percent.
+
+Total size of all recordings compared with `flac -8 -e -p`. All 47 files are smaller than with FLAC:
+
+| Preset | Tuning, version 1 | Version 2 | Held-out, version 1 | Version 2 |
+| --- | ---: | ---: | ---: | ---: |
+| `fast` | -2.71% | -2.60% | -4.10% | -3.95% |
+| `normal` | -3.82% | -3.75% | -4.93% | -4.81% |
+| `max` | -4.14% | -4.09% | -5.27% | -5.16% |
+
+- **Checked:** all tests on x86-64, and on ARM64 in an emulator with the same bytes as a result. The Python decoder, written from the specification, decodes all reference files. 100 seconds of fuzzing for each target found no problems.
+- **Tiny numbers:** some programs make the processor round them to 0. 46 files gave the same results in that mode.
+- **Silence:** the tests showed that the prototype stored one bit for every silent sample. The sign is now part of the number that the learned symbols cover, so silence is nearly free again.
+- **The commit with 2-second frames had a failing test.** It limits the cost of listing the used sample values, which is stored once in each frame and so counts more in short frames. The limit is now 2% instead of 1%.
+- **Only the long filter loop is written with vector instructions by hand.** The compiler shuffled its numbers around, which made `max` 50% slower.

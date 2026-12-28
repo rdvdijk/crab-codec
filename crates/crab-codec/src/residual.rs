@@ -1,14 +1,15 @@
 //! Adaptive model for the prediction errors.
 //!
-//! The magnitude is split into a quotient and low bits by a power of two that follows the recent
-//! magnitudes. The quotient is coded in unary and the two highest low bits after it, all with
-//! learned probabilities. The other low bits and the sign are practically random.
+//! Each error is numbered from small to large, and split into a quotient and low bits by a power of
+//! two that follows the recent magnitudes. The quotient is coded with learned probabilities. The
+//! low bits are practically random.
 
+use crate::choice::{self, Learner, SYMBOLS};
 use crate::coder::Coder;
 
-const NODES: usize = 32;
 const CONTEXTS: usize = 24 * 8;
-const MAX_QUOTIENT: u32 = 28;
+/// Stands for all larger quotients too.
+const LAST: u32 = SYMBOLS as u32 - 1;
 
 /// Averages of the recent magnitudes, in units of 1/65536, from fast to slow.
 const AVERAGE_SHIFTS: [u32; 4] = [2, 4, 6, 9];
@@ -16,8 +17,9 @@ const AVERAGE_SHIFTS: [u32; 4] = [2, 4, 6, 9];
 pub struct ResidualModel {
     averages: [u64; 4],
     coded: u32,
-    quotient: [Vec<Probability>; 2],
-    low_bits: [[Probability; 3]; NODES],
+    quotient: [Vec<Learner>; 2],
+    /// Large quotients are rare, so one table learns quickly and the other one accurately.
+    large_quotient: [Learner; 2],
 }
 
 impl ResidualModel {
@@ -25,8 +27,8 @@ impl ResidualModel {
         Self {
             averages: [0; 4],
             coded: 0,
-            quotient: [const { Probability::EVEN }; 2].map(|even| vec![even; CONTEXTS * NODES]),
-            low_bits: [[Probability::EVEN; 3]; NODES],
+            quotient: [(); 2].map(|()| vec![Learner::NEW; CONTEXTS]),
+            large_quotient: [Learner::NEW; 2],
         }
     }
 
@@ -44,64 +46,36 @@ impl ResidualModel {
             level(slow, 4, 2, 24) * 8 + level(fastest, 1, 3, 8),
         ];
 
-        let magnitude = value.unsigned_abs();
-        let quotient = self.code_quotient(coder, magnitude >> split, contexts);
-        let low = self.code_low_bits(coder, magnitude, quotient, split);
-        let magnitude = quotient << split | low;
-        let negative = magnitude != 0 && coder.raw(u32::from(value < 0), 1) == 1;
-
+        // Pairs 0 with -1, 1 with -2 and so on, so that the sign is usually an even chance. It is
+        // the lowest bit, which is coded with learned probabilities if the audio is very quiet.
+        let number = (value << 1 ^ value >> 31) as u32;
+        let quotient = self.code_quotient(coder, number >> split, contexts);
+        let number = quotient << split | coder.raw(number, split);
+        let magnitude = number >> 1;
         self.update_averages(magnitude);
-        let value = magnitude as i32;
-        if negative {
-            value.wrapping_neg()
-        } else {
-            value
-        }
+        (magnitude ^ (number & 1).wrapping_neg()) as i32
     }
 
     #[inline(always)]
     fn code_quotient(&mut self, coder: &mut impl Coder, value: u32, contexts: [usize; 2]) -> u32 {
-        let [first, second] = &mut self.quotient;
-        let first = &mut first[contexts[0] * NODES..][..NODES];
-        let second = &mut second[contexts[1] * NODES..][..NODES];
-        for quotient in 0..MAX_QUOTIENT {
-            let (a, b) = (
-                &mut first[quotient as usize],
-                &mut second[quotient as usize],
-            );
-            let one = (a.value() + b.value()) / 2;
-            let more = coder.bit(value > quotient, one as u16);
-            a.update(more);
-            b.update(more);
-            if !more {
-                return quotient;
-            }
+        const MAX_COUNT: u16 = 700;
+        let [a, b] = &mut self.quotient;
+        let learners = [&mut a[contexts[0]], &mut b[contexts[1]]];
+        let symbol = value.min(LAST) as usize;
+        let quotient = choice::code(coder, symbol, learners, [MAX_COUNT; 2]) as u32;
+        if quotient < LAST {
+            return quotient;
         }
-        let extra = value.wrapping_sub(MAX_QUOTIENT);
-        let bits = coder.raw(32 - extra.leading_zeros(), 5);
-        MAX_QUOTIENT.wrapping_add(coder.raw(extra, bits))
-    }
 
-    #[inline(always)]
-    fn code_low_bits(
-        &mut self,
-        coder: &mut impl Coder,
-        magnitude: u32,
-        quotient: u32,
-        split: u32,
-    ) -> u32 {
-        let models = &mut self.low_bits[(quotient as usize).min(NODES - 1)];
-        let mut low = 0;
-        let mut node = 0;
-        for done in 0..split.min(2) {
-            let bit = magnitude >> (split - 1 - done) & 1 == 1;
-            let bit = coder.bit(bit, models[node].value() as u16);
-            models[node].update(bit);
-            low = low << 1 | u32::from(bit);
-            node = 1 + usize::from(bit);
+        let more = value.wrapping_sub(LAST);
+        let symbol = more.min(LAST) as usize;
+        let more = choice::code(coder, symbol, self.large_quotient.each_mut(), [30, 250]) as u32;
+        if more < LAST {
+            return LAST + more;
         }
-        let rest = split.saturating_sub(2);
-        low << rest | coder.raw(magnitude, rest)
+        let extra = value.wrapping_sub(2 * LAST);
+        let bits = coder.raw(32 - extra.leading_zeros(), 5);
+        (2 * LAST).wrapping_add(coder.raw(extra, bits))
     }
 
     #[inline(always)]

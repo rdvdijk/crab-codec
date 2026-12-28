@@ -4,15 +4,15 @@
 
 CRAB:
 
-- makes smaller files than FLAC: 3.8 to 4.9% smaller in total on our two sets of recordings
+- makes smaller files than FLAC: 3.7 to 4.8% smaller in total on our two sets of recordings
 - uses all CPU cores for both encoding and decoding
 - supports tags and pictures the way FLAC does
 - restores original WAV files byte for byte
 - keeps damage local: a damaged file loses only the parts that were hit
 
-In exchange, decoding takes more work than for FLAC: an hour of music takes about half a minute on a laptop with 20 threads, and about two minutes on one thread. It also needs more memory: about 30 MB for CD audio with that many threads, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. Download it to view it in a browser.
+In exchange, decoding takes more work than for FLAC: an hour of music takes about 12 seconds on a laptop with 20 threads, and about 50 seconds on one thread. It also needs more memory: about 30 MB for CD audio with that many threads, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. Download it to view it in a browser.
 
-**CRAB is new, so keep your originals for now.** Everything below works, and version 1 of the format is final, but it still needs more testing before version 1.0. See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
+**CRAB is new, so keep your originals for now.** Everything below works, but the format can still change before version 1.0. Then new versions of CRAB might not read your older files. See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
 
 ## Use
 
@@ -61,7 +61,7 @@ The library `crab-codec` reads and writes streams, with or without threads. This
 cargo doc -p crab-codec --no-deps --open
 ```
 
-Broken or malicious files give an error, not a crash, and memory use has a limit. Time does not: silence takes almost no space, and in the worst case that the format allows, a frame of 2 kB takes ten minutes. A program that accepts files from strangers should stop decoding after a time of its own choice.
+Broken or malicious files give an error, not a crash, and memory use has a limit. Time does not: silence takes almost no space, and in the worst case that the format allows, a frame of a few kB takes a minute and a half. A program that accepts files from strangers should stop decoding after a time of its own choice.
 
 ## Development
 

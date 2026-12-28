@@ -1,0 +1,14 @@
+name	family	version	encoder	decoder	encode_1	decode_1	encode_all	decode_all	encode_mib	decode_mib
+flac -8 -e -p	FLAC	flac 1.5.0	flac -8 -e -p -j{threads} -s -f -o {out} {in}	flac -d -s -f -o {out} {in}	7.45	649.24	27.06	422.68	15.9	3.1
+flac -8	FLAC	flac 1.5.0	flac -8 -j{threads} -s -f -o {out} {in}	flac -d -s -f -o {out} {in}	191.88	672.16	871.36	515.53	16.9	3.1
+flac -5 (default)	FLAC	flac 1.5.0	flac -5 -j{threads} -s -f -o {out} {in}	flac -d -s -f -o {out} {in}	466.52	704.01	1275.75	596.19	16.3	3.1
+alac (ffmpeg)	ALAC	ffmpeg version 8.0.1-3ubuntu2	ffmpeg -v error -y -i {in} -map_metadata -1 -c:a alac {out}	ffmpeg -v error -y -threads {threads} -i {in} -bitexact -c:a {pcm} {out}	136.43	184.91	162.14	754.84	55.6	58.3
+wavpack (default)	WavPack	wavpack 5.9.0	wavpack --threads={threads} -q -y {in} -o {out}	wvunpack --threads={threads} -q -y {in} -o {out}	306.45	359.04	692.79	1182.02	13.7	10.2
+wavpack -hh -x3	WavPack	wavpack 5.9.0	wavpack -hh -x3 --threads={threads} -q -y {in} -o {out}	wvunpack --threads={threads} -q -y {in} -o {out}	24.15	217.52	98.60	810.79	18.4	11.8
+mac normal	Monkey's Audio	Monkey's Audio Console Front End (v 13.73)	mac {in} {out} -c2000 -threads={threads}	mac {in} {out} -d -threads={threads}	195.71	196.14	916.20	880.84	24.2	13.2
+mac extra high	Monkey's Audio	Monkey's Audio Console Front End (v 13.73)	mac {in} {out} -c4000 -threads={threads}	mac {in} {out} -d -threads={threads}	130.04	131.27	493.61	489.58	87.9	39.0
+ofr 2 (default)	OptimFROG	OptimFROG Lossless Audio Codec (Linux/x64) v5.100 [2016-09-02]	ofr --encode --preset 2 {in} --output {out}	ofr --decode {in} --output {out}	87.60	118.52	88.31	117.98	10.4	2.0
+ofr 10	OptimFROG	OptimFROG Lossless Audio Codec (Linux/x64) v5.100 [2016-09-02]	ofr --encode --preset 10 {in} --output {out}	ofr --decode {in} --output {out}	9.49	17.31	9.66	17.85	10.3	2.1
+crab fast	CRAB	crab 1.0.0-rc.1	crab encode -q -f --no-verify --threads {threads} -p fast {in} -o {out}	crab decode -q -f --threads {threads} {in} -o {out}	93.21	95.14	316.57	383.65	21.9	25.0
+crab normal	CRAB	crab 1.0.0-rc.1	crab encode -q -f --no-verify --threads {threads} {in} -o {out}	crab decode -q -f --threads {threads} {in} -o {out}	72.56	73.27	254.70	295.76	25.8	26.6
+crab max	CRAB	crab 1.0.0-rc.1	crab encode -q -f --no-verify --threads {threads} -p max {in} -o {out}	crab decode -q -f --threads {threads} {in} -o {out}	42.39	43.64	143.80	153.71	30.5	27.5

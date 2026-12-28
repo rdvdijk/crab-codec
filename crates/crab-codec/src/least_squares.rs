@@ -3,6 +3,8 @@
 //! After each block, the coefficients are solved again for the least squared error over the recent
 //! past. The decoder has the same past, so the coefficients are not stored.
 
+use crate::lanes::F64s;
+
 /// Samples of the predicted channel that are used.
 pub const OWN: usize = 16;
 /// Samples of the other channel that are used.
@@ -12,7 +14,7 @@ pub const PADDING: usize = OWN + 1;
 
 const INPUTS: usize = OWN + OTHER;
 /// The coefficients are solved again after this many samples.
-pub const BLOCK: usize = 64;
+pub const BLOCK: usize = 128;
 /// Older blocks lose 1/8 of their weight with every new block.
 const FORGET_SHIFT: u32 = 3;
 const COEFFICIENT_BITS: u32 = 24;
@@ -71,7 +73,7 @@ impl LeastSquares {
         let end = at + 1;
         let position = self.earlier + end - PADDING;
         // Short blocks at first, so that prediction starts early in the frame.
-        if position.is_multiple_of(BLOCK) || matches!(position, 16 | 32) {
+        if position.is_multiple_of(BLOCK) || matches!(position, 16 | 32 | 64) {
             self.add_block(own, other, self.block_start, end);
             self.solve(other.is_some());
             self.block_start = end;
@@ -81,32 +83,37 @@ impl LeastSquares {
     #[inline(always)]
     fn add_block(&mut self, own: &[i32], other: Option<&[i32]>, start: usize, end: usize) {
         let own = Lagged::new(own, OWN, start, end);
-        accumulate(&mut self.own, own, own);
+        accumulate::<true, _, _>(&mut self.own, own, own);
         if let Some(other) = other {
             let other = Lagged::new(other, OTHER - self.ahead, start, end);
-            accumulate(&mut self.cross, own, other);
-            accumulate(&mut self.other, other, other);
+            accumulate::<false, _, _>(&mut self.cross, own, other);
+            accumulate::<true, _, _>(&mut self.other, other, other);
         }
     }
 
+    /// Keeps the old coefficients if there is no solution.
     #[inline(always)]
     fn solve(&mut self, stereo: bool) {
         let inputs = if stereo { INPUTS } else { OWN };
-        let mut matrix = [[0; INPUTS]; INPUTS];
-        let mut target = [0; INPUTS];
-        for row in 0..OWN {
-            matrix[row][..=row].copy_from_slice(&self.own[row][..=row]);
-            target[row] = self.own[OWN][row];
-        }
-        for row in 0..inputs - OWN {
-            for (element, cross) in matrix[OWN + row].iter_mut().zip(&self.cross[..OWN]) {
-                *element = cross[row];
+        let mut equations = Equations::new(inputs);
+        for row in 0..=OWN {
+            let to = if row == OWN { TARGET } else { row };
+            for column in 0..OWN.min(row + 1) {
+                equations.set(to, column, self.own[row][column]);
             }
-            matrix[OWN + row][OWN..=OWN + row].copy_from_slice(&self.other[row][..=row]);
-            target[OWN + row] = self.cross[OWN][row];
         }
-        let energy = self.own[OWN][OWN];
-        if let Some(solution) = solve(&matrix, &target, energy, inputs) {
+        if stereo {
+            for column in 0..OTHER {
+                for row in 0..OWN {
+                    equations.set(OWN + column, row, self.cross[row][column]);
+                }
+                equations.set(TARGET, OWN + column, self.cross[OWN][column]);
+                for row in column..OTHER {
+                    equations.set(OWN + row, OWN + column, self.other[row][column]);
+                }
+            }
+        }
+        if let Some(solution) = equations.solve(self.own[OWN][OWN]) {
             self.coefficients = solution;
         }
     }
@@ -152,16 +159,18 @@ impl<'a> Lagged<'a> {
 /// Ages `sums` and adds the products of all pairs of inputs over the block.
 ///
 /// Inputs `(i, j)` see the same products as `(i + 1, j + 1)`, one sample later. Only the last row
-/// and column need a full sum; the others follow by exchanging one product at each end.
+/// and column need a full sum; the others follow by exchanging one product at each end. If the rows
+/// are the columns, only the lower triangle is added up.
 #[inline(always)]
-fn accumulate<const ROWS: usize, const COLUMNS: usize>(
+fn accumulate<const SYMMETRIC: bool, const ROWS: usize, const COLUMNS: usize>(
     sums: &mut [[i64; COLUMNS]; ROWS],
     rows: Lagged,
     columns: Lagged,
 ) {
     let mut block = [[0; COLUMNS]; ROWS];
     for row in (0..ROWS).rev() {
-        for column in (0..COLUMNS).rev() {
+        let columns_needed = if SYMMETRIC { row + 1 } else { COLUMNS };
+        for column in (0..columns_needed).rev() {
             block[row][column] = if row == ROWS - 1 || column == COLUMNS - 1 {
                 dot(rows.block(row), columns.block(column))
             } else {
@@ -177,94 +186,92 @@ fn accumulate<const ROWS: usize, const COLUMNS: usize>(
     }
 }
 
-/// Solves `matrix * x = target` by Cholesky decomposition, using the lower triangle of `matrix`.
-///
-/// `energy` is the sum of squares of the predicted samples.
-#[inline(always)]
-fn solve(
-    matrix: &[[i64; INPUTS]; INPUTS],
-    target: &[i64; INPUTS],
-    energy: i64,
+/// The row of [`Equations`] with the right sides.
+const TARGET: usize = INPUTS;
+
+/// Linear equations with a symmetric matrix, of which only the lower triangle is used.
+struct Equations {
+    rows: [[F64s; INPUTS / 4]; INPUTS + 1],
     inputs: usize,
-) -> Option<[i32; INPUTS]> {
-    /// Every sum of products below is at most the largest diagonal element, which gets this size,
-    /// so that the square roots fit in 32 bits.
-    const SCALE_BITS: u32 = 60;
-    /// Added to the diagonal, for inputs that are silent or depend on each other. The part that
-    /// depends on the energy outweighs the rounding errors of the decomposition.
-    const REGULARIZATION: i64 = 512;
-    const REGULARIZATION_SHIFT: u32 = 20;
-
-    let largest = (0..inputs).map(|i| matrix[i][i]).max()?.max(energy);
-    let regularization = REGULARIZATION + (largest >> REGULARIZATION_SHIFT);
-    let bits = (largest + regularization).ilog2();
-    // The shift is even, because the square roots are scaled by half of it.
-    let up = SCALE_BITS.saturating_sub(bits) & !1;
-    let down = bits.saturating_sub(SCALE_BITS).next_multiple_of(2);
-    let scale = |value: i64| (value >> down) << up;
-
-    let mut lower = [[0; INPUTS]; INPUTS];
-    let mut inverse = [Inverse::default(); INPUTS];
-    let mut solution = [0; INPUTS];
-    for row in 0..inputs {
-        for column in 0..row {
-            let sum = wrapping_dot(&lower[row][..column], &lower[column][..column]);
-            let rest = scale(matrix[row][column]).wrapping_sub(sum);
-            lower[row][column] = inverse[column].divide(rest.into());
-        }
-        let known = &lower[row][..row];
-        let square =
-            scale(matrix[row][row] + regularization).wrapping_sub(wrapping_dot(known, known));
-        let root = u64::try_from(square).ok()?.isqrt() as i64;
-        if root == 0 {
-            return None;
-        }
-        inverse[row] = Inverse::new(root);
-        let rest = scale(target[row]).wrapping_sub(wrapping_dot(known, &solution[..row]));
-        solution[row] = inverse[row].divide(rest.into());
-    }
-    for row in (0..inputs).rev() {
-        let mut rest = i128::from(solution[row]) << COEFFICIENT_BITS;
-        for below in row + 1..inputs {
-            rest -= i128::from(i64::from(lower[below][row]) * i64::from(solution[below]));
-        }
-        solution[row] = inverse[row].divide(rest);
-    }
-    Some(solution)
 }
 
-/// Rounding errors can make a nearly singular matrix overflow, which must not stop the decoder.
-#[inline(always)]
-fn wrapping_dot(a: &[i32], b: &[i32]) -> i64 {
-    a.iter().zip(b).fold(0, |sum: i64, (&a, &b)| {
-        sum.wrapping_add(i64::from(a) * i64::from(b))
-    })
-}
-
-/// Divides by the same number repeatedly without slow divisions.
-#[derive(Clone, Copy, Default)]
-struct Inverse {
-    reciprocal: i64,
-    shift: u32,
-}
-
-impl Inverse {
-    /// The divisor must be positive and less than 2^32.
-    fn new(divisor: i64) -> Self {
-        let shift = 54 + divisor.ilog2();
-        // One division of 64 bits, which leaves the lowest bits of the reciprocal at 0.
-        let reciprocal = (i64::MAX / divisor) << divisor.ilog2();
-        Self {
-            reciprocal: reciprocal >> 9,
-            shift,
-        }
-    }
-
-    /// The approximate quotient of a value of at most 72 bits, limited to the range of `i32`.
+impl Equations {
     #[inline(always)]
-    fn divide(self, value: i128) -> i32 {
-        let quotient = (value * i128::from(self.reciprocal)) >> self.shift;
-        quotient.clamp(i32::MIN.into(), i32::MAX.into()) as i32
+    fn new(inputs: usize) -> Self {
+        Self {
+            rows: [[F64s::all(0.0); INPUTS / 4]; INPUTS + 1],
+            inputs,
+        }
+    }
+
+    #[inline(always)]
+    fn get(&self, row: usize, column: usize) -> f64 {
+        self.rows[row][column / 4].0[column % 4]
+    }
+
+    #[inline(always)]
+    fn set(&mut self, row: usize, column: usize, value: i64) {
+        self.rows[row][column / 4].0[column % 4] = value as f64;
+    }
+
+    /// Cholesky decomposition, which needs no sums along the rows. Such sums would be slow, or
+    /// depend on the size of the vectors.
+    ///
+    /// `energy` is the sum of squares of the predicted samples.
+    #[expect(
+        clippy::needless_range_loop,
+        reason = "the indices belong to several arrays"
+    )]
+    #[inline(always)]
+    fn solve(mut self, energy: i64) -> Option<[i32; INPUTS]> {
+        /// Added to the diagonal, for inputs that are silent or depend on each other. The part
+        /// that depends on the energy outweighs the rounding errors of the decomposition.
+        const REGULARIZATION: f64 = 512.0;
+        const RELATIVE_REGULARIZATION: f64 = 1.0 / (1 << 20) as f64;
+
+        let inputs = self.inputs;
+        let diagonal = (0..inputs).map(|i| self.get(i, i));
+        let largest = diagonal.fold(energy as f64, f64::max);
+        let regularization = REGULARIZATION + largest * RELATIVE_REGULARIZATION;
+        for i in 0..inputs {
+            self.rows[i][i / 4].0[i % 4] += regularization;
+        }
+
+        let mut inverse = [0.0; INPUTS];
+        for step in 0..inputs {
+            let square = self.get(step, step);
+            if square <= 0.0 {
+                return None;
+            }
+            inverse[step] = 1.0 / square.sqrt();
+            let mut factors = [F64s::all(0.0); INPUTS / 4];
+            for row in (step + 1..inputs).chain([TARGET]) {
+                let factor = self.get(row, step) * inverse[step];
+                self.rows[row][step / 4].0[step % 4] = factor;
+                if row < TARGET {
+                    factors[row / 4].0[row % 4] = factor;
+                }
+            }
+            // Whole vectors also change numbers that are not used any more.
+            for row in (step + 1..inputs).chain([TARGET]) {
+                let factor = F64s::all(self.get(row, step));
+                let last = row.min(inputs - 1) / 4;
+                for part in (step + 1) / 4..=last {
+                    self.rows[row][part] = self.rows[row][part] - factor * factors[part];
+                }
+            }
+        }
+
+        let mut solution = [0; INPUTS];
+        for row in (0..inputs).rev() {
+            let value = self.get(TARGET, row) * inverse[row];
+            solution[row] = (value * f64::from(1 << COEFFICIENT_BITS)) as i32;
+            for part in 0..=row / 4 {
+                self.rows[TARGET][part] =
+                    self.rows[TARGET][part] - F64s::all(value) * self.rows[row][part];
+            }
+        }
+        Some(solution)
     }
 }
 
@@ -285,24 +292,13 @@ mod tests {
     }
 
     #[test]
-    fn division_is_accurate() {
-        for divisor in [1, 2, 3, 1_000_003, (1 << 31) - 1, 1 << 31] {
-            for value in [0, 1, -1, 12_345_678_901, divisor * 40_000, -(1 << 60)] {
-                let limited = (value / divisor).clamp(i32::MIN.into(), i32::MAX.into());
-                let error = i64::from(Inverse::new(divisor).divide(value.into())) - limited;
-                assert!(error.abs() <= 1, "{value} / {divisor}: {error}");
-            }
-        }
-    }
-
-    #[test]
     fn shifted_sums_match_direct_sums() {
         let a = noise(1, 24, 400);
         let b = noise(2, 24, 400);
         let rows = Lagged::new(&a, OWN, 100, 164);
         let columns = Lagged::new(&b, OTHER - 1, 100, 164);
         let mut sums = [[0; OTHER]; OWN + 1];
-        accumulate(&mut sums, rows, columns);
+        accumulate::<false, _, _>(&mut sums, rows, columns);
         for (row, sums) in sums.iter().enumerate() {
             for (column, &sum) in sums.iter().enumerate() {
                 assert_eq!(sum, dot(rows.block(row), columns.block(column)));

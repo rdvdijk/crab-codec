@@ -1,0 +1,7 @@
+key	value
+date	2026-12-28 15:57
+commit	61c6861-changed
+processor	12th Gen Intel(R) Core(TM) i7-12700H
+threads	20
+system	Linux 6.18.58.1-microsoft-standard-WSL2
+sets	heldout tuning

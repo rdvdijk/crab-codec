@@ -1,11 +1,14 @@
 //! Runs the hot loops with the best instructions of the processor.
 //!
-//! [`run`] compiles a [`Task`] once for every kind of processor. Only the loop that takes most of
-//! the time is written by hand. All versions must give exactly the same results.
+//! [`run`] compiles a [`Task`] once for every kind of processor. The compiler turns most loops into
+//! good vector instructions. Only the loop that takes most of the time is written by hand. All
+//! versions must give exactly the same results.
 //!
 //! There is no hand-written version for ARM64, where the compiler can always use NEON.
 
 #![allow(unsafe_code)]
+
+use crate::lanes::{F32s, Lanes};
 
 /// Work that contains a hot loop.
 ///
@@ -17,16 +20,19 @@ pub trait Task {
 }
 
 /// Aligned, so that no vector crosses a cache line.
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 #[repr(align(64))]
-pub struct Weights(pub [i32; 16]);
+pub struct Weights(pub [f32; 16]);
 
 pub trait Kernels: Copy {
-    /// Adds `(factor * input + rounding) >> shift` to each weight, then returns the sum of the
-    /// high halves of the weights times the inputs that are one position later. Sums wrap.
+    /// Adds `step * input` to each weight, then returns the sum of the new weights times the
+    /// inputs that are two positions later.
     ///
-    /// `inputs` has one element more than there are weights. `factor` fits in 16 bits.
-    fn adapt(self, weights: &mut [Weights], inputs: &[i16], factor: i32, shift: u32) -> i32;
+    /// The products are added up in 16 separate sums, one for each position in [`Weights`]. Then
+    /// the second half of the sums is added to the first half, until one is left.
+    ///
+    /// `inputs` has two elements more than there are weights.
+    fn adapt(self, weights: &mut [Weights], inputs: &[f32], step: f32) -> f32;
 }
 
 pub fn run<T: Task>(task: T) -> T::Output {
@@ -48,18 +54,23 @@ struct Plain;
 
 impl Kernels for Plain {
     #[inline(always)]
-    fn adapt(self, weights: &mut [Weights], inputs: &[i16], factor: i32, shift: u32) -> i32 {
-        let rounding = (1 << shift) >> 1;
+    fn adapt(self, weights: &mut [Weights], inputs: &[f32], step: f32) -> f32 {
         let taps = weights.len() * 16;
-        let (now, next) = (&inputs[..taps], &inputs[1..=taps]);
-        let mut sum = 0_i32;
-        let weights = weights.iter_mut().flat_map(|weights| &mut weights.0);
-        for ((weight, &now), &next) in weights.zip(now).zip(next) {
-            let change = (factor * i32::from(now) + rounding) >> shift;
-            *weight = weight.wrapping_add(change);
-            sum = sum.wrapping_add((*weight >> 16) * i32::from(next));
+        let step = F32s::all(step);
+        let mut sums = [F32s::all(0.0); 2];
+        let now = inputs[..taps].as_chunks::<16>().0;
+        let next = inputs[2..taps + 2].as_chunks::<16>().0;
+        for ((Weights(weights), now), next) in weights.iter_mut().zip(now).zip(next) {
+            let parts = weights.as_chunks_mut().0.iter_mut();
+            let parts = parts.zip(now.as_chunks().0).zip(next.as_chunks().0);
+            for (((weights, &now), &next), sum) in parts.zip(&mut sums) {
+                let changed = Lanes(*weights) + step * Lanes(now);
+                *weights = changed.0;
+                *sum = *sum + changed * Lanes(next);
+            }
         }
-        sum
+        let [a, b, c, d, e, f, g, h] = (sums[0] + sums[1]).0;
+        ((a + e) + (c + g)) + ((b + f) + (d + h))
     }
 }
 
@@ -79,71 +90,40 @@ mod x86 {
 
     impl Kernels for Avx2 {
         #[inline(always)]
-        fn adapt(self, weights: &mut [Weights], inputs: &[i16], factor: i32, shift: u32) -> i32 {
+        fn adapt(self, weights: &mut [Weights], inputs: &[f32], step: f32) -> f32 {
             // SAFETY: an `Avx2` value exists only if the processor has the features.
-            unsafe { adapt(weights, inputs, factor, shift) }
+            unsafe { adapt(weights, inputs, step) }
         }
     }
 
     #[target_feature(enable = "avx2")]
     #[inline]
-    fn adapt(weights: &mut [Weights], inputs: &[i16], factor: i32, shift: u32) -> i32 {
+    fn adapt(weights: &mut [Weights], inputs: &[f32], step: f32) -> f32 {
         let taps = weights.len() * 16;
-        let now = inputs[..taps].as_chunks::<16>().0;
-        let next = inputs[1..=taps].as_chunks::<16>().0;
-        let factor = _mm256_set1_epi16(factor as i16);
-        let rounding = _mm256_set1_epi32((1 << shift) >> 1);
-        let shift = _mm256_set1_epi32(shift as i32);
-
-        let mut sum = _mm256_setzero_si256();
-        for ((weights, now), next) in weights.iter_mut().zip(now).zip(next) {
-            let now = load_for_unpacking(now);
-            let low = _mm256_mullo_epi16(now, factor);
-            let high = _mm256_mulhi_epi16(now, factor);
-            let change = |product| _mm256_srav_epi32(_mm256_add_epi32(product, rounding), shift);
-
-            // SAFETY: the pointers cover the two halves of the 16 weights and are aligned.
-            let (first, second) = unsafe {
-                let first = weights.0.as_mut_ptr().cast::<__m256i>();
-                let second = first.add(1);
-                let sums = (
-                    _mm256_add_epi32(
-                        _mm256_load_si256(first),
-                        change(_mm256_unpacklo_epi16(low, high)),
-                    ),
-                    _mm256_add_epi32(
-                        _mm256_load_si256(second),
-                        change(_mm256_unpackhi_epi16(low, high)),
-                    ),
-                );
-                _mm256_store_si256(first, sums.0);
-                _mm256_store_si256(second, sums.1);
-                sums
-            };
-            let weights = _mm256_packs_epi32(
-                _mm256_srai_epi32::<16>(first),
-                _mm256_srai_epi32::<16>(second),
-            );
-            let products = _mm256_madd_epi16(weights, load_for_unpacking(next));
-            sum = _mm256_add_epi32(sum, products);
+        let now = inputs[..taps].as_chunks::<8>().0;
+        let next = inputs[2..taps + 2].as_chunks::<8>().0;
+        let step = _mm256_set1_ps(step);
+        let mut sums = [_mm256_setzero_ps(); 2];
+        let inputs = now.as_chunks::<2>().0.iter().zip(next.as_chunks::<2>().0);
+        for (Weights(weights), (now, next)) in weights.iter_mut().zip(inputs) {
+            let weights = weights.as_chunks_mut::<8>().0;
+            for part in 0..2 {
+                // SAFETY: each array has exactly the size that is read or written.
+                unsafe {
+                    let change = _mm256_mul_ps(step, _mm256_loadu_ps(now[part].as_ptr()));
+                    let weights = weights[part].as_mut_ptr();
+                    let changed = _mm256_add_ps(_mm256_loadu_ps(weights), change);
+                    _mm256_storeu_ps(weights, changed);
+                    let product = _mm256_mul_ps(changed, _mm256_loadu_ps(next[part].as_ptr()));
+                    sums[part] = _mm256_add_ps(sums[part], product);
+                }
+            }
         }
-
-        let sum = _mm_add_epi32(
-            _mm256_castsi256_si128(sum),
-            _mm256_extracti128_si256::<1>(sum),
-        );
-        let sum = _mm_add_epi32(sum, _mm_shuffle_epi32::<0b01_00_11_10>(sum));
-        let sum = _mm_add_epi32(sum, _mm_shuffle_epi32::<0b10_11_00_01>(sum));
-        _mm_cvtsi128_si32(sum)
-    }
-
-    /// Swaps the middle quarters, because unpacking and packing work on each half separately.
-    #[target_feature(enable = "avx2")]
-    #[inline]
-    fn load_for_unpacking(values: &[i16; 16]) -> __m256i {
-        // SAFETY: the array has exactly the size that is read.
-        let values = unsafe { _mm256_loadu_si256(values.as_ptr().cast()) };
-        _mm256_permute4x64_epi64::<0b11_01_10_00>(values)
+        let sums = _mm256_add_ps(sums[0], sums[1]);
+        let high = _mm256_extractf128_ps::<1>(sums);
+        let sums = _mm_add_ps(_mm256_castps256_ps128(sums), high);
+        let sums = _mm_add_ps(sums, _mm_movehl_ps(sums, sums));
+        _mm_cvtss_f32(_mm_add_ss(sums, _mm_movehdup_ps(sums)))
     }
 }
 
@@ -173,14 +153,14 @@ pub fn with_plain_version<T>(work: impl FnOnce() -> T) -> T {
 mod tests {
     use super::*;
 
-    struct Adapt<'a>(&'a mut [Weights], &'a [i16], i32, u32);
+    struct Adapt<'a>(&'a mut [Weights], &'a [f32], f32);
 
     impl Task for Adapt<'_> {
-        type Output = i32;
+        type Output = f32;
 
         #[inline(always)]
-        fn run<K: Kernels>(self, kernels: K) -> i32 {
-            kernels.adapt(self.0, self.1, self.2, self.3)
+        fn run<K: Kernels>(self, kernels: K) -> f32 {
+            kernels.adapt(self.0, self.1, self.2)
         }
     }
 
@@ -189,31 +169,21 @@ mod tests {
         let mut state = 1_u32;
         let mut noise = || {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            (state >> 8) as i32
+            (state as i32 >> 8) as f32
         };
         for round in 0..2_000 {
-            let blocks = 1 + round % 9;
-            let extreme = round % 5 == 0;
+            let blocks = round % 9;
+            let size = [1.0, 1e-9, 1e9][round % 3];
             let mut weights: Vec<_> = (0..blocks)
-                .map(|_| Weights([0; 16].map(|_: i32| noise() << 8)))
+                .map(|_| Weights([0; 16].map(|_: i32| noise() * size)))
                 .collect();
-            let inputs: Vec<_> = (0..=blocks * 16)
-                .map(|_| match (extreme, noise() & 1) {
-                    (false, _) => noise() as i16,
-                    (true, 0) => i16::MIN,
-                    (true, _) => i16::MAX,
-                })
-                .collect();
-            let factor = if extreme {
-                32_767
-            } else {
-                noise() % 65_535 - 32_767
-            };
-            let shift = round as u32 % 17;
+            let inputs: Vec<_> = (0..blocks * 16 + 2).map(|_| noise()).collect();
+            let step = noise() * size / 1e6;
             let mut expected = weights.clone();
-            let sum = Plain.adapt(&mut expected, &inputs, factor, shift);
-            assert_eq!(run(Adapt(&mut weights, &inputs, factor, shift)), sum);
-            assert!(weights.iter().zip(&expected).all(|(a, b)| a.0 == b.0));
+            let sum = Plain.adapt(&mut expected, &inputs, step);
+            let actual = run(Adapt(&mut weights, &inputs, step));
+            assert_eq!(actual.to_bits(), sum.to_bits());
+            assert_eq!(weights, expected);
         }
     }
 }

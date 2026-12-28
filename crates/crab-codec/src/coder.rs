@@ -6,6 +6,7 @@
 
 /// Probabilities are in units of 1/65536.
 pub const PROBABILITY_BITS: u32 = 16;
+const SYMBOL_BITS: u32 = 15;
 
 const RENORMALIZE_BELOW: u64 = 1 << 32;
 
@@ -15,6 +16,10 @@ pub trait Coder {
 
     /// Codes the lowest `count` bits of `value`, at most 32, without modelling them.
     fn raw(&mut self, value: u32, count: u32) -> u32;
+
+    /// Codes one of 16 symbols. `ends` has the probability of each symbol together with all
+    /// symbols before it, in units of 1/32768. It has to increase from more than 0 to 32,768.
+    fn symbol(&mut self, symbol: usize, ends: &[u16; 16]) -> usize;
 }
 
 pub struct RangeEncoder {
@@ -102,6 +107,23 @@ impl Coder for RangeEncoder {
         self.renormalize();
         value
     }
+
+    #[inline(always)]
+    fn symbol(&mut self, symbol: usize, ends: &[u16; 16]) -> usize {
+        let (start, end) = interval(symbol, ends);
+        self.range >>= SYMBOL_BITS;
+        self.advance(self.range * start);
+        self.range *= end - start;
+        self.renormalize();
+        symbol
+    }
+}
+
+/// Where a symbol starts and ends.
+#[inline(always)]
+fn interval(symbol: usize, ends: &[u16; 16]) -> (u64, u64) {
+    let start = if symbol == 0 { 0 } else { ends[symbol - 1] };
+    (start.into(), ends[symbol].into())
 }
 
 pub struct RangeDecoder<'a> {
@@ -167,6 +189,20 @@ impl Coder for RangeDecoder<'_> {
         self.renormalize();
         value as u32
     }
+
+    #[inline(always)]
+    fn symbol(&mut self, _: usize, ends: &[u16; 16]) -> usize {
+        self.range >>= SYMBOL_BITS;
+        // Only damaged input can exceed the range.
+        let value = (self.offset / self.range).min((1 << SYMBOL_BITS) - 1) as u16;
+        let symbol: u16 = ends.iter().map(|&end| u16::from(end <= value)).sum();
+        let symbol = usize::from(symbol);
+        let (start, end) = interval(symbol, ends);
+        self.offset -= self.range * start;
+        self.range *= end - start;
+        self.renormalize();
+        symbol
+    }
 }
 
 #[cfg(test)]
@@ -182,6 +218,10 @@ mod tests {
             state ^= state << 5;
             if state & 3 == 0 {
                 coded.push(coder.raw(state >> 2, state >> 27));
+            } else if state & 3 == 1 {
+                let mut ends = std::array::from_fn(|i| i as u16 * (state >> 21 | 1) as u16 + 1);
+                ends[15] = 1 << 15;
+                coded.push(coder.symbol((state >> 2) as usize % 16, &ends) as u32);
             } else {
                 let one = ((state >> 8) as u16).max(1);
                 let bit = (state >> 16) as u16 <= one;

@@ -13,8 +13,7 @@ samples in the form that the hash covers: interleaved, signed, little-endian.
 import math
 import sys
 import zlib
-
-FILTER_LIMIT = 2**30
+from array import array
 
 
 class Invalid(Exception):
@@ -41,8 +40,17 @@ def clamp(x, low, high):
     return max(low, min(x, high))
 
 
-def divide_towards_zero(a, b):
-    return a // b if a >= 0 else -(-a // b)
+def f32s(numbers):
+    """Rounds numbers to 32 bits.
+
+    Python calculates with 64 bits. Rounding the result of one +, -, * or / of 32-bit numbers
+    afterwards gives the same as an operation in 32 bits.
+    """
+    return array("f", numbers)
+
+
+def f32(x):
+    return f32s((x,))[0]
 
 
 def floor_log2(x):
@@ -80,7 +88,7 @@ class Reader:
 class FileHeader:
     def __init__(self, data):
         require(data[:4] == b"CRAB", "not a CRAB file")
-        require(data[4] == 1, "unknown format version")
+        require(data[4] == 2, "unknown format version")
         fields = Reader(data).checked(24)
         fields.take(5)
         require(fields.number(1) == 0, "unknown sample type")
@@ -182,18 +190,19 @@ def decode_payload(payload, header, samples):
     require(filter_count <= 8, "too many filters")
     for _ in range(filter_count):
         taps, rate = reader.number(2), reader.number(2)
-        require(16 <= taps <= 4096 and taps % 16 == 0, "invalid number of taps")
+        require(taps >= 16 and taps % 16 == 0, "invalid number of taps")
         filters.append((taps, rate))
+    require(sum(taps for taps, _ in filters) <= 4096, "too many taps")
     flags = [reader.number(1) for _ in range(header.channels)]
-    require(all(flag % 128 <= 32 for flag in flags), "invalid scale")
+    require(all(flag <= 1 for flag in flags), "unknown kind of channel")
 
     limit = 1 << (header.bits - unused - 1)
     coder = RangeDecoder(payload[reader.at :])
-    used = [read_used_values(coder, limit, samples) if f & 128 else None for f in flags]
+    used = [read_used_values(coder, limit, samples) if flag else None for flag in flags]
     result = []
     for i in range(0, header.channels, 2):
-        scales = [flag % 128 for flag in flags[i : i + 2]]
-        result += decode_group(coder, scales, filters, limit, samples)
+        channels = min(header.channels - i, 2)
+        result += decode_group(coder, channels, filters, limit, samples)
     for i, values in enumerate(used):
         if values is not None:
             negative = sum(value < 0 for value in values)
@@ -242,6 +251,34 @@ class RangeDecoder:
         self.refill()
         return value
 
+    def symbol(self, a, limit_a, b, limit_b):
+        end = [round(x * 0.5) for x in f32s(map(float.__add__, a.numbers, b.numbers))]
+        self.range >>= 15
+        value = min(self.offset // self.range, 32_767)
+        symbol = next(i for i in range(16) if value < end[i])
+        start = end[symbol - 1] if symbol > 0 else 0
+        assert start < end[symbol] and end[15] == 32_768, "SPEC.md is wrong about the tables"
+        self.offset -= self.range * start
+        self.range *= end[symbol] - start
+        self.refill()
+        a.update(symbol, limit_a)
+        b.update(symbol, limit_b)
+        return symbol
+
+
+class Table:
+    def __init__(self):
+        self.numbers = f32s(2048 * (i + 1) for i in range(16))
+        self.n = 0
+
+    def update(self, symbol, limit):
+        rate = f32(10 / (10 * self.n + 16))
+        targets = [2 * (i + 1) if i < symbol else 32_768 - 2 * (15 - i) for i in range(16)]
+        distances = f32s(t - x for t, x in zip(targets, self.numbers, strict=True))
+        changes = f32s(distance * rate for distance in distances)
+        self.numbers = f32s(map(float.__add__, self.numbers, changes))
+        self.n = min(self.n + 1, limit)
+
 
 class Model:
     __slots__ = ("p", "n")
@@ -287,23 +324,23 @@ def read_used_values(coder, limit, samples):
 # Section 6
 
 
-def decode_group(coder, scales, filters, limit, samples):
+def decode_group(coder, count, filters, limit, samples):
     """Decodes one or two channels that belong together."""
     # Zeros in front stand for the samples before the start.
-    channels = [[0] * 16 for _ in scales]
+    channels = [[0] * 16 for _ in range(count)]
     states = [
-        (LeastSquares(len(scales) == 2, limit), Cascade(filters, scale), Residuals())
-        for scale in scales
+        (LeastSquares(count == 2, limit), Cascade(filters), Residuals())
+        for _ in range(count)
     ]
     for _ in range(samples):
         for i, (least_squares, cascade, residuals) in enumerate(states):
             own = channels[i]
             inputs = own[-16:]
-            if len(scales) == 2:
+            if count == 2:
                 # The first channel is one sample ahead when the second one is decoded.
                 inputs += channels[1 - i][-8:]
             first = least_squares.predict(inputs)
-            prediction = (int64(first + cascade.predict()) + 128) >> 8
+            prediction = (int64(first + cascade.predict()) + 255) >> 8
             prediction = clamp(prediction, -limit, limit - 1)
             residual = residuals.read(coder)
             sample = clamp(wrap(prediction + residual, 32), -limit, limit - 1)
@@ -311,14 +348,6 @@ def decode_group(coder, scales, filters, limit, samples):
             cascade.update(sample * 256 - first)
             least_squares.update(inputs, sample)
     return [channel[16:] for channel in channels]
-
-
-def divide(x, d):
-    e = floor_log2(d)
-    reciprocal = (((2**63 - 1) // d) << e) >> 9
-    product = x * reciprocal
-    assert product.bit_length() <= 126, "SPEC.md is wrong about the size of a product"
-    return clamp(product >> (54 + e), -(2**31), 2**31 - 1)
 
 
 class LeastSquares:
@@ -339,7 +368,7 @@ class LeastSquares:
     def update(self, z, y):
         self.block.append((z, y))
         self.count += 1
-        if self.count in (16, 32) or self.count % 64 == 0:
+        if self.count in (16, 32, 64) or self.count % 128 == 0:
             self.add_block()
             solution = self.solve()
             if solution is not None:
@@ -360,96 +389,100 @@ class LeastSquares:
         self.e = age(self.e, (y * y for y in targets))
 
     def solve(self):
-        n, s = self.n, self.s
-        largest = max(self.e, *(s[i][i] for i in range(n)))
-        extra = 512 + (largest >> 20)
-        bits = floor_log2(largest + extra)
-        up = max(60 - bits, 0) // 2 * 2
-        down = (max(bits - 60, 0) + 1) // 2 * 2
+        # Python's own floating-point numbers have 64 bits.
+        n = self.n
+        m = [[float(x) for x in row] for row in self.s]
+        v = [float(x) for x in self.t]
+        largest = max(float(self.e), *(m[i][i] for i in range(n)))
+        extra = 512 + largest * 2**-20
+        for i in range(n):
+            m[i][i] += extra
 
-        def scale(x):
-            return int64((x >> down) << up)
-
-        def rest_of(x, a, b, count):
-            return wrap(scale(x) - sum(a[k] * b[k] for k in range(count)), 64)
-
-        lower = [[0] * n for _ in range(n)]
-        root = [0] * n
-        v = [0] * n
-        for row in range(n):
-            for column in range(row):
-                rest = rest_of(s[row][column], lower[row], lower[column], column)
-                lower[row][column] = divide(rest, root[column])
-            square = rest_of(s[row][row] + extra, lower[row], lower[row], row)
-            if square < 1:
+        inverse = [0.0] * n
+        for k in range(n):
+            if m[k][k] <= 0:
                 return None
-            root[row] = math.isqrt(square)
-            rest = rest_of(self.t[row], lower[row], v, row)
-            v[row] = divide(rest, root[row])
+            inverse[k] = 1 / math.sqrt(m[k][k])
+            for i in range(k + 1, n):
+                m[i][k] *= inverse[k]
+            v[k] *= inverse[k]
+            for i in range(k + 1, n):
+                for j in range(k + 1, i + 1):
+                    m[i][j] -= m[i][k] * m[j][k]
+                v[i] -= v[k] * m[i][k]
 
         c = [0] * n
-        for row in reversed(range(n)):
-            rest = (v[row] << 24) - sum(lower[k][row] * c[k] for k in range(row + 1, n))
-            assert rest.bit_length() <= 67, "SPEC.md is wrong about the size of a sum"
-            c[row] = divide(rest, root[row])
+        for i in reversed(range(n)):
+            x = v[i] * inverse[i]
+            c[i] = clamp(math.trunc(x * 2**24), -(2**31), 2**31 - 1)
+            for j in range(i):
+                v[j] -= x * m[i][j]
         return c
 
 
 class Cascade:
-    def __init__(self, filters, scale):
+    def __init__(self, filters):
         self.filters = [Filter(taps, rate) for taps, rate in filters]
-        self.scale = scale
-        self.average = 0
-        self.combined = 0
+        self.average = 1.0
+        self.combined = 0.0
 
     def predict(self):
-        self.combined = int64(sum(f.p * f.m for f in self.filters)) >> 16
-        return self.combined << self.scale
+        self.combined = 0.0
+        for f in self.filters:
+            self.combined = f32(self.combined + f32(f.p * f.m))
+        return math.trunc(self.combined)
 
     def update(self, difference):
-        actual = clamp(difference >> self.scale, -FILTER_LIMIT, FILTER_LIMIT)
-        self.update_mix(actual - self.combined)
+        actual = f32(difference)
+        self.update_mix(f32(actual - self.combined))
         value = actual
         for f in self.filters:
             value = f.update(value)
 
     def update_mix(self, error):
-        self.average += int64(abs(error) * 256 - self.average) >> 9
-        a = self.average >> 8
-        divisor = int64(sum(f.p * f.p for f in self.filters) + a * a + 1)
-        step = divide_towards_zero(int64(error << 22), divisor)
+        change = f32(f32(abs(error) - self.average) * (1 / 512))
+        self.average = max(f32(self.average + change), 1.0)
+        total = f32(self.average * self.average)
         for f in self.filters:
-            change = clamp(step * f.p, -(2**63), 2**63 - 1) >> 14
-            f.m = clamp(f.m + change, 0, 131_072)
+            total = f32(total + f32(f.p * f.p))
+        change = f32(f32(error * (1 / 256)) / total)
+        for f in self.filters:
+            f.m = min(max(f32(f.m + f32(change * f.p)), 0.0), 2.0)
 
 
 class Filter:
     def __init__(self, taps, rate):
-        self.rate = rate
-        self.w = [0] * taps
-        self.h = [0] * taps
-        self.p = 0
-        self.m = 65_536
-        self.power = 0
+        self.taps = taps
+        self.rate = rate / 65_536
+        self.w = f32s([0.0] * taps)
+        self.h = [0.0] * (taps + 1)
+        self.power = 0.0
+        self.step = 0.0
+        self.p = 0.0
+        self.m = 1.0
 
     def update(self, value):
         """Returns the error, which is the input of the next filter."""
-        error = value - self.p
-        numerator = int64((self.rate * clamp(error, -65_535, 65_535)) << 30)
-        step = divide_towards_zero(numerator, self.power + 64 * len(self.w))
-        s = clamp(abs(step).bit_length() - 15, 0, 16)
-        factor = clamp(step >> s, -32_767, 32_767)
-        shift = 16 - s
-        half = (1 << shift) >> 1
-        self.w = [
-            wrap(w + ((factor * h + half) >> shift), 32)
-            for w, h in zip(self.w, self.h, strict=True)
-        ]
-        added = clamp(value, -32_768, 32_767)
-        self.power += added * added - self.h[0] * self.h[0]
-        self.h = self.h[1:] + [added]
-        total = sum((w >> 16) * h for w, h in zip(self.w, self.h, strict=True))
-        self.p = wrap(total + 8192, 32) >> 14
+        error = f32(value - self.p)
+        old_step = self.step
+        divisor = f32(self.power + 65_536 * self.taps)
+        self.step = f32(f32(self.rate * error) / divisor)
+
+        changes = f32s(old_step * h for h in self.h[:-1])
+        self.w = f32s(map(float.__add__, self.w, changes))
+
+        self.power = max(self.power + (value * value - self.h[1] * self.h[1]), 0.0)
+        self.h = self.h[1:] + [value]
+
+        products = f32s(map(float.__mul__, self.w, self.h[1:]))
+        products[-1] = 0.0
+        s = [0.0] * 16
+        for i in range(0, self.taps, 16):
+            s = f32s(map(float.__add__, s, products[i : i + 16]))
+        for size in (8, 4, 2, 1):
+            s = f32s(s[j] + s[j + size] for j in range(size))
+        x = f32(s[0] + f32(self.w[-1] * value))
+        self.p = float(math.trunc(x)) if abs(x) <= 2**32 else 0.0
         return error
 
 
@@ -461,9 +494,10 @@ def level_of(x):
 
 class Residuals:
     def __init__(self):
-        self.quotient_a = {}
-        self.quotient_b = {}
-        self.low_bit = [[Model() for _ in range(3)] for _ in range(32)]
+        self.quotient_a = [Table() for _ in range(192)]
+        self.quotient_b = [Table() for _ in range(192)]
+        self.large_a = Table()
+        self.large_b = Table()
         self.average = [0] * 4
         self.count = 0
 
@@ -478,33 +512,16 @@ class Residuals:
         a = position(average[1], 4, 2, 23) * 8 + position(average[3], 2, 2, 7)
         b = position(average[2], 4, 2, 23) * 8 + position(average[0], 1, 3, 7)
 
-        quotient = 0
-        while quotient < 28:
-            # Created when they are first needed, because most of them never are.
-            model_a = self.quotient_a.setdefault((a, quotient), Model())
-            model_b = self.quotient_b.setdefault((b, quotient), Model())
-            bit = coder.bit((model_a.probability() + model_b.probability()) // 2)
-            model_a.update(bit)
-            model_b.update(bit)
-            if bit == 0:
-                break
-            quotient += 1
-        if quotient == 28:
-            quotient += coder.raw(coder.raw(5))
+        quotient = coder.symbol(self.quotient_a[a], 700, self.quotient_b[b], 700)
+        if quotient == 15:
+            more = coder.symbol(self.large_a, 30, self.large_b, 250)
+            quotient += more
+            if more == 15:
+                quotient = 30 + coder.raw(coder.raw(5))
 
-        models = self.low_bit[min(quotient, 31)]
-        low = 0
-        if split >= 1:
-            low = first_bit = models[0].read(coder)
-        if split >= 2:
-            low = low * 2 + models[1 + first_bit].read(coder)
-        if split >= 3:
-            low = (low << (split - 2)) + coder.raw(split - 2)
-
-        magnitude = ((quotient << split) + low) % 2**32
-        residual = wrap(magnitude, 32)
-        if magnitude != 0 and coder.raw(1) == 1:
-            residual = wrap(-residual, 32)
+        number = ((quotient << split) + coder.raw(split)) % 2**32
+        magnitude = number >> 1
+        residual = magnitude if number % 2 == 0 else -1 - magnitude
 
         self.count += 1
         for i in range(4):

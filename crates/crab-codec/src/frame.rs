@@ -3,7 +3,7 @@
 use crate::coder::{Coder, RangeDecoder, RangeEncoder};
 use crate::least_squares::{BLOCK, PADDING, PREDICTION_BITS};
 use crate::packed::{Packing, read_sample};
-use crate::predictor::{MeasureErrors, Predictor, ScaleChooser};
+use crate::predictor::Predictor;
 use crate::residual::ResidualModel;
 use crate::settings::{Filter, Settings};
 use crate::simd::{self, Kernels, Task};
@@ -16,8 +16,10 @@ const COMPRESSED: u8 = 1;
 const CONSTANT: u8 = 2;
 const CONSTANT_BYTES: usize = 3;
 
-/// Flag in a channel's scale byte: the channel is renumbered with [`UsedValues`].
-const SPARSE: u8 = 0x80;
+/// Kinds of channels in a compressed frame.
+const DENSE: u8 = 0;
+/// Renumbered with [`UsedValues`].
+const SPARSE: u8 = 1;
 
 /// Samples per channel that are unpacked at a time. The predictors need no more than
 /// [`PADDING`] earlier ones.
@@ -95,39 +97,15 @@ impl Audio<'_> {
     fn encode(&self, mut out: Vec<u8>, settings: &Settings) -> Vec<u8> {
         let limit = 1 << (self.packing.bits - self.unused_bits - 1);
         let samples = self.data.len() / self.packing.moment_bytes();
-        let mut scales = Vec::with_capacity(self.packing.channels);
-        for pair in pairs(self.packing.channels) {
-            let mut choosers: Vec<_> = pair
-                .clone()
-                .map(|i| ScaleChooser::new(i % 2 == 1))
-                .collect();
-            let mut windows = Windows::new(pair.len());
-            for start in (0..samples).step_by(WINDOW) {
-                if start > 0 {
-                    windows.advance();
-                    choosers.iter_mut().for_each(ScaleChooser::move_window);
-                }
-                self.unpack(pair.clone(), start, &mut windows);
-                for (i, chooser) in choosers.iter_mut().enumerate() {
-                    simd::run(MeasureErrors {
-                        chooser,
-                        own: &windows.0[i],
-                        other: windows.0.get(i ^ 1).map(Vec::as_slice),
-                        limit,
-                    });
-                }
-            }
-            scales.extend(choosers.iter().map(ScaleChooser::scale));
-        }
-        let flags = scales.iter().zip(&self.used_values);
-        out.extend(flags.map(|(scale, used)| scale | if used.is_some() { SPARSE } else { 0 }));
+        let kind = |used: &Option<_>| if used.is_some() { SPARSE } else { DENSE };
+        out.extend(self.used_values.iter().map(kind));
 
         let mut coder = RangeEncoder::new(out);
         for used in self.used_values.iter().flatten() {
             UsedValues::code(&mut coder, Some(used), limit, samples);
         }
         for pair in pairs(self.packing.channels) {
-            let mut states = states(settings, &scales[pair.clone()]);
+            let mut states = states(settings, pair.len());
             let mut windows = Windows::new(pair.len());
             for start in (0..samples).step_by(WINDOW) {
                 if start > 0 {
@@ -191,14 +169,9 @@ impl Windows {
 
 type State = (Predictor, ResidualModel);
 
-fn states(settings: &Settings, scales: &[u8]) -> Vec<State> {
-    let scales = scales.iter().enumerate();
-    scales
-        .map(|(i, &scale)| {
-            let predictor = Predictor::new(settings, i == 1, scale.into());
-            (predictor, ResidualModel::new())
-        })
-        .collect()
+fn states(settings: &Settings, channels: usize) -> Vec<State> {
+    let state = |channel| (Predictor::new(settings, channel == 1), ResidualModel::new());
+    (0..channels).map(state).collect()
 }
 
 /// The most bytes that [`encode_frame`] can produce.
@@ -276,16 +249,15 @@ fn decode_compressed(
             rate: input.u16()?,
         });
     }
-    let flags = input.take(packing.channels)?;
-    let scales: Vec<_> = flags.iter().map(|flags| flags & !SPARSE).collect();
-    if !settings.is_valid() || scales.iter().any(|&scale| scale > 32) {
+    let kinds = input.take(packing.channels)?;
+    if !settings.is_valid() || !kinds.iter().all(|kind| matches!(*kind, DENSE | SPARSE)) {
         return None;
     }
 
     let mut coder = RangeDecoder::new(input.0);
     let mut used_values = Vec::with_capacity(packing.channels);
-    for flags in flags {
-        used_values.push(if flags & SPARSE == 0 {
+    for &kind in kinds {
+        used_values.push(if kind == DENSE {
             None
         } else {
             Some(UsedValues::code(&mut coder, None, limit, samples)?)
@@ -293,7 +265,7 @@ fn decode_compressed(
     }
     out.resize(samples * packing.moment_bytes(), 0);
     for pair in pairs(packing.channels) {
-        let mut states = states(&settings, &scales[pair.clone()]);
+        let mut states = states(&settings, pair.len());
         let mut windows = Windows::new(pair.len());
         for (i, part) in out.chunks_mut(WINDOW * packing.moment_bytes()).enumerate() {
             if i > 0 {
@@ -360,7 +332,8 @@ impl<C: Coder> Task for CodeWindows<'_, C> {
                 };
                 let other = other.map(Vec::as_slice);
                 let prediction = predictor.predict(own, other, at, limit);
-                let rounded = (prediction + (1 << (PREDICTION_BITS - 1))) >> PREDICTION_BITS;
+                // Rounded up, because the residual model expects as many errors of -1 as of 0.
+                let rounded = (prediction + (1 << PREDICTION_BITS) - 1) >> PREDICTION_BITS;
                 let prediction = rounded.clamp(-limit, limit - 1) as i32;
                 let residual = residuals.code(coder, own[at].wrapping_sub(prediction));
                 // Damaged input can give impossible samples, which must not overflow later sums.

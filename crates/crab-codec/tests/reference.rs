@@ -1,7 +1,7 @@
 //! Decodes the reference files of the format. They must stay readable, whatever the encoder does.
 //!
-//! `UPDATE_REFERENCE=1` adds files for new cases. It never changes existing files, because the
-//! format is final.
+//! `UPDATE_REFERENCE=1` adds files for new cases. It never changes existing files. After a change
+//! of the format, which is possible only before its first release, delete the old ones first.
 
 mod common;
 
@@ -72,6 +72,12 @@ fn cases() -> Vec<Case> {
         _ => sample,
     });
     let constant = [5, -8_388_608, 0].repeat(300);
+    let mut pulses = Random::new(18);
+    let pulses = (0..6_000).map(|_| match pulses.below(24) {
+        0 => (1 << 23) - 1,
+        1 => -(1 << 23),
+        small => small as i32 % 3,
+    });
 
     let mut cases = vec![
         case("empty", cd, normal(), 100, vec![]),
@@ -157,6 +163,14 @@ fn cases() -> Vec<Case> {
             5_000,
             recording("speech-24bit-mono.flac", 5_000),
         ),
+        // Predictions so large that they are replaced by 0.
+        case(
+            "excessive-predictions",
+            (48_000, 2, 24),
+            filters(&[(16, 65_535), (32, 65_535)]),
+            3_000,
+            pulses.collect(),
+        ),
         case("tiny-frames", cd, fast(), 17, random(7, 16, 2, 300)),
     ];
     let mut metadata = case("metadata", cd, fast(), 100, random(8, 16, 2, 150));
@@ -224,10 +238,15 @@ fn files_with_originals() -> [Case; 2] {
 
 fn add_reference_files() {
     let folder = testdata().join("reference");
-    let mut table = fs::read_to_string(folder.join("expected.tsv")).unwrap();
+    let old_table = fs::read_to_string(folder.join("expected.tsv")).unwrap();
+    let header = old_table.lines().next().unwrap();
+    let mut table = format!("{header}\n");
     for case in cases() {
         let path = folder.join(case.name).with_extension("crab");
         if path.exists() {
+            let row = format!("{}.crab\t", case.name);
+            let row = old_table.lines().find(|line| line.starts_with(&row));
+            table.push_str(&format!("{}\n", row.expect("a row for every file")));
             continue;
         }
         let file = encode(case.format, case.options, &case.samples);

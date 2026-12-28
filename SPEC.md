@@ -2,7 +2,7 @@
 
 **CRAB: Completely Reversible Audio Bitstream** stores integer audio without loss. This document describes everything that is needed to write a decoder. Files use the extension `.crab`.
 
-**Status:** version 1, final since 2026-12-27. Every later version of CRAB must be able to read files of version 1.
+**Status:** version 2, not final yet. It becomes final with the first release of CRAB. Version 1 was used during development and was never released. Neither version can be read by a decoder for the other one.
 
 [tools/reference-decoder/crab_decode.py](tools/reference-decoder/crab_decode.py) is a slow decoder that follows this document step by step. The files in [testdata/reference](testdata/reference) are for testing other decoders.
 
@@ -10,14 +10,26 @@
 
 - Sizes are in bytes of 8 bits. Integers in the file are little-endian. `u8`, `u16`, `u32` and `u64` are unsigned.
 - Ranges such as `0..n` include the start and leave out the end.
-- **All arithmetic uses integers.** Unless stated otherwise, results are exact. A decoder can use 64-bit signed integers, except where section 6.2 asks for more.
+- Unless stated otherwise, **numbers are integers** and results are exact. Signed integers of 64 bits are large enough, except for the unsigned state of the range decoder (section 4).
+- **Floating-point numbers** are used only in sections 4.4, 6.2 and 6.3, as described in section 1.1.
 - `a >> n` divides by 2^n and rounds down, also for negative numbers. `a << n` multiplies by 2^n.
 - `a / b` rounds towards zero.
 - `min`, `max` and `abs` have their usual meaning. `clamp(x, low, high)` is `max(low, min(x, high))`.
 - `floor_log2(x)` is the position of the highest 1 bit of `x`, so `floor_log2(1)` is 0.
-- `bit_length(x)` is `floor_log2(x) + 1`, or 0 if `x` is 0.
-- `wrap32(x)` and `wrap64(x)` keep the lowest 32 or 64 bits of `x` and read them as a signed two's complement number.
+- `wrap32(x)` keeps the lowest 32 bits of `x` and reads them as a signed two's complement number.
 - **Checksums** are CRC-32 as in gzip and PNG: polynomial 0x04C11DB7, reflected, with initial value and final XOR 0xFFFFFFFF. The checksum of the ASCII text `123456789` is 0xCBF43926.
+
+### 1.1 Floating-point numbers
+
+`f32` and `f64` are the 32-bit and 64-bit binary formats of IEEE 754. Every decoder must get exactly the same results, so each operation has to be done as written:
+
+- The operations are `+`, `-`, `*`, `/` and `sqrt`. Each one rounds its result to the nearest number of its format, and to the one with an even last bit if two are equally near.
+- **The order of operations matters.** `a + b + c` means `(a + b) + c`, and `a * b / c` means `(a * b) / c`. A sum over a list starts with 0 and adds the elements in order.
+- An operation must not be combined with the next one. In particular, fused multiply-add gives other results. Compilers must not be allowed to reorder or combine operations, as with `-ffast-math`.
+- An operation on two `f32` numbers gives an `f32`. `f32(x)` and `f64(x)` convert a number, and round like the operations.
+- `trunc(x)` removes the fraction. `abs`, `min` and `max` are exact.
+
+Some programs make the processor replace numbers that are too small for the normal range by 0. The calculations are designed so that this does not change the decoded audio.
 
 ## 2. Structure of a file
 
@@ -34,7 +46,7 @@ A **sample** is one number for one channel. "Samples per channel" counts moments
 | Offset | Type | Contents |
 | ---: | --- | --- |
 | 0 | 4 bytes | `CRAB` in ASCII |
-| 4 | `u8` | Format version: 1. Development versions used 0 |
+| 4 | `u8` | Format version: 2. Development versions used 0 and 1 |
 | 5 | `u8` | Sample type: 0 for signed integers. Other values are reserved |
 | 6 | `u8` | Bits per sample, 8 to 24 |
 | 7 | `u8` | Channels, 1 to 8 |
@@ -138,8 +150,8 @@ A compressed payload continues with these fields:
 | --- | --- |
 | `u8` | Unused bits `u`: the lowest `u` bits of every sample are 0. Less than the bits per sample |
 | `u8` | Number of filters, at most 8 |
-| 2 × `u16` for each filter | Taps: a multiple of 16 from 16 to 4,096. Then the learning rate |
-| `u8` for each channel | Lowest 7 bits: the scale, at most 32. Highest bit: 1 if the channel is renumbered |
+| 2 × `u16` for each filter | Taps: a multiple of 16, at least 16. All filters together have at most 4,096. Then the learning rate |
+| `u8` for each channel | 1 if the channel is renumbered, otherwise 0 |
 | Remaining bytes | Range-coded data |
 
 Values outside these limits make the frame invalid.
@@ -202,6 +214,36 @@ update(bit):
     n = min(n + 1, 250)
 ```
 
+### 4.4 Reading one of 16 symbols
+
+This uses two tables, `a` and `b`. Each has 16 `f32` numbers and a count `n`. At the start, number `i` is `2048 * (i + 1)`, and `n` is 0. The numbers are the probability of each symbol together with all symbols before it, in units of 1/32768.
+
+`round(x)` is the integer nearest to `x`, and the even one if two are equally near.
+
+```text
+for i in 0..16:
+    end[i] = round((a[i] + b[i]) * 0.5)          (f32)
+
+range = range >> 15
+value = min(offset / range, 32767)
+symbol = the first i for which value < end[i]
+start = end[symbol - 1], or 0 if symbol is 0
+offset = offset - range * start
+range = range * (end[symbol] - start)
+```
+
+Then update both tables with the symbol. Each use of this section gives a `limit` for each table:
+
+```text
+rate = 10 / (10 * n + 16)                        (f32)
+for i in 0..16:
+    target = 2 * (i + 1) if i < symbol, otherwise 32768 - 2 * (15 - i)
+    a[i] = a[i] + (target - a[i]) * rate         (f32)
+n = min(n + 1, limit)
+```
+
+`end[15]` is always 32,768, and every symbol always has a probability above 0.
+
 ## 5. Used values
 
 A renumbered channel uses only some of the possible sample values. The set is coded like this:
@@ -235,11 +277,11 @@ For each moment `t`, decode one sample of the first channel of the pair, then on
 With `first` from section 6.1 and `cascade` from section 6.3:
 
 ```text
-prediction = clamp((first + cascade + 128) >> 8, -limit, limit - 1)
+prediction = clamp((first + cascade + 255) >> 8, -limit, limit - 1)
 sample = clamp(wrap32(prediction + residual), -limit, limit - 1)
 ```
 
-In this section, "sample" always means the number before the steps at the end of section 3. Samples before the start of the frame are 0.
+The prediction is rounded up. In this section, "sample" always means the number before the steps at the end of section 3. Samples before the start of the frame are 0.
 
 ### 6.1 Least squares prediction
 
@@ -260,9 +302,9 @@ This is in units of 1/256 of a sample step.
 
 ### 6.2 Updating the coefficients
 
-The coefficients change after samples 16, 32, 64, 128, 192 and every following multiple of 64 of the frame, counting from 1. A **block** is the samples since the previous change.
+The coefficients change after samples 16, 32, 64, 128, 256 and every following multiple of 128 of the frame, counting from 1. A **block** is the samples since the previous change.
 
-There is a sum `S[i][j]` for each pair of inputs, a sum `T[i]` for each input, and one sum `E`. All start at 0. At each change, first update every sum `X` with the block, where `y` is the sample at `t`:
+There is a sum `S[i][j]` for each pair of inputs, a sum `T[i]` for each input, and one sum `E`. All are integers and start at 0. At each change, first update every sum `X` with the block, where `y` is the sample at `t`:
 
 ```text
 X = X - (X >> 3) + (sum of the products over all t in the block)
@@ -270,103 +312,106 @@ X = X - (X >> 3) + (sum of the products over all t in the block)
 
 The products are `z[i] * z[j]` for `S[i][j]`, `z[i] * y` for `T[i]`, and `y * y` for `E`.
 
-Then solve for the new coefficients. If the calculation **fails**, all coefficients keep their old values.
+Then solve for the new coefficients. All numbers here are `f64`, except the coefficients `c`, which are integers. If the calculation **fails**, all coefficients keep their old values.
 
 ```text
-largest = max(E, S[0][0], S[1][1], …, S[N-1][N-1])
-extra = 512 + (largest >> 20)
-bits = floor_log2(largest + extra)
-up = max(60 - bits, 0), rounded down to an even number
-down = max(bits - 60, 0), rounded up to an even number
-scale(x) = (x >> down) << up
+M[i][j] = f64(S[i][j]) for all i and all j <= i
+v[i] = f64(T[i]) for all i
+largest = max(f64(E), M[0][0], M[1][1], …, M[N-1][N-1])
+extra = 512 + largest * 2^-20
+for i in 0..N:
+    M[i][i] = M[i][i] + extra
 
-for row in 0..N:
-    for column in 0..row:
-        rest = scale(S[row][column]) - sum(L[row][k] * L[column][k] for k in 0..column)
-        L[row][column] = divide(wrap64(rest), root[column])
-    square = wrap64(scale(S[row][row] + extra) - sum(L[row][k] * L[row][k] for k in 0..row))
-    if square < 1: fail
-    root[row] = square root of square, rounded down
-    rest = scale(T[row]) - sum(L[row][k] * v[k] for k in 0..row)
-    v[row] = divide(wrap64(rest), root[row])
+for k in 0..N:
+    if M[k][k] <= 0: fail
+    inverse[k] = 1 / sqrt(M[k][k])
+    for i in k+1..N:
+        M[i][k] = M[i][k] * inverse[k]
+    v[k] = v[k] * inverse[k]
+    for i in k+1..N:
+        for j in k+1..i+1:
+            M[i][j] = M[i][j] - M[i][k] * M[j][k]
+        v[i] = v[i] - v[k] * M[i][k]
 
-for row from N - 1 down to 0:
-    rest = (v[row] << 24) - sum(L[k][row] * c[k] for k in row+1..N)
-    c[row] = divide(rest, root[row])
+for i from N - 1 down to 0:
+    x = v[i] * inverse[i]
+    c[i] = clamp(trunc(x * 2^24), -2^31, 2^31 - 1)
+    for j in 0..i:
+        v[j] = v[j] - x * M[i][j]
 ```
-
-`divide` multiplies by a rounded reciprocal, so it is not an exact division:
-
-```text
-divide(x, d):
-    e = floor_log2(d)
-    reciprocal = (((2^63 - 1) / d) << e) >> 9
-    return clamp((x * reciprocal) >> (54 + e), -2^31, 2^31 - 1)
-```
-
-`x * reciprocal` can need up to 127 bits, including the sign. In the last loop, `rest` can need 68 bits.
 
 ### 6.3 Cascade of adaptive filters
 
-The filters are used in the order in which the frame lists them. Each filter has:
+All numbers in this section are `f32`, except `power`, which is `f64`. The filters are used in the order in which the frame lists them. Each filter has:
 
 - `w[0]` to `w[taps - 1]`, its weights, which start at 0
-- `h[0]` to `h[taps - 1]`, its latest inputs, oldest first, which start at 0
-- `p`, its prediction, which starts at 0
-- `m`, its share in the mix, which starts at 65,536
+- `h[0]` to `h[taps]`, its latest inputs, oldest first, which start at 0. There is one more input than there are weights
+- `power`, the sum of the squares of `h[1]` to `h[taps]`, which starts at 0
+- `step`, which starts at 0
+- `p`, its prediction, which starts at 0. It is always a whole number
+- `m`, its share in the mix, which starts at 1
 
-Each channel also has `average`, which starts at 0.
+Each channel also has `average`, which starts at 1.
 
-**Prediction**, in units of 1/256 of a sample step:
+**Prediction**, in units of 1/256 of a sample step. The result `cascade` is an integer:
 
 ```text
-combined = sum(p * m over all filters) >> 16
-cascade = combined << scale of the channel
+combined = sum(p * m over all filters)
+cascade = trunc(combined)
 ```
 
 **Update**, once the sample is known:
 
 ```text
-actual = clamp((sample * 256 - first) >> scale, -2^30, 2^30)
+actual = f32(sample * 256 - first)
 ```
 
 First update the mix, with the predictions `p` that were used for this sample:
 
 ```text
 error = actual - combined
-average = average + ((abs(error) * 256 - average) >> 9)
-a = average >> 8
-step = (error << 22) / (sum(p * p over all filters) + a * a + 1)
+average = max(average + (abs(error) - average) * (1 / 512), 1)
+total = average * average
 for each filter:
-    change = clamp(step * p, -2^63, 2^63 - 1) >> 14
-    m = clamp(m + change, 0, 131072)
+    total = total + p * p
+change = error * (1 / 256) / total
+for each filter:
+    m = min(max(m + change * p, 0), 2)
 ```
 
-Then update the filters in order. The first one has `actual` as its input. The input of every other filter is the error of the one before it.
+Then update the filters in order. The first one has `actual` as its input. The input of every other filter is the `error` of the one before it.
 
 ```text
 error = input - p
-power = sum(h[i] * h[i])
-step = ((rate * clamp(error, -65535, 65535)) << 30) / (power + 64 * taps)
-s = clamp(bit_length(abs(step)) - 15, 0, 16)
-factor = clamp(step >> s, -32767, 32767)
-shift = 16 - s
-half = (1 << shift) >> 1
-for each i:
-    w[i] = wrap32(w[i] + ((factor * h[i] + half) >> shift))
+old_step = step
+step = (rate / 65536) * error / f32(power + 65536 * taps)
 
-remove h[0], and add clamp(input, -32768, 32767) at the end of h
-p = wrap32(sum((w[i] >> 16) * h[i]) + 8192) >> 14
+for i in 0..taps:
+    w[i] = w[i] + old_step * h[i]
+
+power = max(power + (f64(input) * f64(input) - f64(h[1]) * f64(h[1])), 0)
+remove h[0], and add input at the end of h
+
+for j in 0..16:
+    s[j] = sum(w[i] * h[i + 1] for all i with i mod 16 = j, but not for i = taps - 1)
+for size in 8, 4, 2, 1:
+    for j in 0..size:
+        s[j] = s[j] + s[j + size]
+x = s[0] + w[taps - 1] * input
+
+p = trunc(x) if abs(x) <= 2^32, otherwise 0
 ```
 
-`power` does not have to be added up every time: it changes only by the input that is added and the one that is removed.
+- **The weights learn one sample late.** `old_step` comes from the error of the sample before this one, and `h[0]` to `h[taps - 1]` are the inputs that led to that error. This allows a decoder to work on several steps at the same time.
+- Sudden loud sounds and high learning rates can make `x` far too large. The limit keeps all numbers finite.
+- `power` has to be calculated as written. Adding up all squares again could give another result.
 
 ### 6.4 Residuals
 
 Each channel has these models and numbers:
 
-- `quotient_a` and `quotient_b`: 192 × 28 models each
-- `low_bit`: 32 × 3 models
+- `quotient_a` and `quotient_b`: 192 tables each (section 4.4)
+- `large_a` and `large_b`: one table each
 - `average[0]` to `average[3]`, which start at 0. They follow the magnitudes, in units of 1/65536
 - `count`, which starts at 0
 
@@ -381,7 +426,7 @@ position(x, steps, offset, highest):
     return min((distance * steps) / 4, highest)
 ```
 
-**1. Choose the split and the models:**
+**1. Choose the split and the tables:**
 
 ```text
 split = level_of((average[2] * 5 + average[1] * 3) / 8) / 4
@@ -389,44 +434,27 @@ a = position(average[1], 4, 2, 23) * 8 + position(average[3], 2, 2, 7)
 b = position(average[2], 4, 2, 23) * 8 + position(average[0], 1, 3, 7)
 ```
 
-**2. Read the quotient.** Each bit uses the average of two models, and both are updated with it:
+**2. Read the quotient:**
 
 ```text
-quotient = 0
-while quotient < 28:
-    one = (probability(quotient_a[a][quotient]) + probability(quotient_b[b][quotient])) / 2
-    read a bit with probability one, and update both models
-    if the bit is 0: stop
-    quotient = quotient + 1
-if quotient is 28, because no bit was 0:
-    size = raw(5)
-    quotient = 28 + raw(size)
+quotient = symbol read with quotient_a[a] and quotient_b[b], with limit 700 for both
+if quotient is 15:
+    more = symbol read with large_a and large_b, with limits 30 and 250
+    quotient = 15 + more
+    if more is 15:
+        size = raw(5)
+        quotient = 30 + raw(size)
 ```
 
-**3. Read the low bits,** highest first:
+**3. Add the low bits.** The lowest bit of the whole number is the sign:
 
 ```text
-row = min(quotient, 31)
-low = 0
-if split >= 1:
-    first_bit = bit read with low_bit[row][0]
-    low = first_bit
-if split >= 2:
-    low = low * 2 + bit read with low_bit[row][1 + first_bit]
-if split >= 3:
-    low = (low << (split - 2)) + raw(split - 2)
+number = ((quotient << split) + raw(split)) mod 2^32
+magnitude = number >> 1
+residual = magnitude if number is even, otherwise -1 - magnitude
 ```
 
-**4. Combine them:**
-
-```text
-magnitude = ((quotient << split) + low) mod 2^32
-residual = wrap32(magnitude)
-if magnitude is not 0 and raw(1) is 1:
-    residual = wrap32(-residual)
-```
-
-**5. Update the averages:**
+**4. Update the averages:**
 
 ```text
 count = count + 1
@@ -443,7 +471,6 @@ An encoder may make any choice that a decoder can follow. This section describes
 - **Frame type:** constant if possible. Verbatim if that is smaller than compressed.
 - **Unused bits:** the largest number that fits all samples of the frame.
 - **Filters:** 32 and 16 taps (`fast`), 256, 32 and 16 (`normal`), or 1,024, 256, 32 and 16 (`max`). Learning rates are 2,949 for 16 and 32 taps, 3,933 for 256 taps and 2,622 for 1,024 taps.
-- **Scale:** run only the least squares stage over the channel, and let `mean` be the average absolute error in units of 1/256 of a sample step. The scale is `max(bit_length(mean) - 8, 0)`.
 - **Renumbering:** tried if fewer than 95% of the values that are no louder than the average magnitude are used, and kept if the frame gets smaller.
 
 The range encoder must produce data from which the decoder in section 4 reads the intended values. Bytes at the end that are 0 can be left out.

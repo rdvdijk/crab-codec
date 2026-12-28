@@ -1,7 +1,8 @@
 /// One adaptive filter of the cascade.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Filter {
-    /// Number of past values the filter looks at. Must be a multiple of 16, up to 4,096.
+    /// Number of past values the filter looks at. Must be a multiple of 16. All filters
+    /// together can have 4,096.
     pub taps: u16,
     /// Learning rate in units of 1/65536.
     pub rate: u16,
@@ -23,7 +24,8 @@ impl Default for Settings {
 
 impl Settings {
     pub(crate) const MAX_FILTERS: usize = 8;
-    pub(crate) const MAX_TAPS: u16 = 4096;
+    /// Of all filters together, to limit the time that a frame can take.
+    pub(crate) const MAX_TAPS: u32 = 4096;
 
     /// Files are about 1% larger than with [`Settings::normal`], in about 20% less time.
     pub fn fast() -> Self {
@@ -35,7 +37,7 @@ impl Settings {
         Self::new(&[(256, 3933), (32, 2949), (16, 2949)])
     }
 
-    /// Files are about 0.4% smaller than with [`Settings::normal`], in about 1.5 times the time.
+    /// Files are about 0.4% smaller than with [`Settings::normal`], in about 1.7 times the time.
     pub fn max() -> Self {
         Self::new(&[(1024, 2622), (256, 3933), (32, 2949), (16, 2949)])
     }
@@ -50,9 +52,16 @@ impl Settings {
     }
 
     pub(crate) fn is_valid(&self) -> bool {
+        let taps: u32 = self
+            .filters
+            .iter()
+            .map(|filter| u32::from(filter.taps))
+            .sum();
         self.filters.len() <= Self::MAX_FILTERS
-            && self.filters.iter().all(|filter| {
-                filter.taps > 0 && filter.taps <= Self::MAX_TAPS && filter.taps.is_multiple_of(16)
-            })
+            && taps <= Self::MAX_TAPS
+            && self
+                .filters
+                .iter()
+                .all(|filter| filter.taps > 0 && filter.taps.is_multiple_of(16))
     }
 }
