@@ -7,8 +7,8 @@ mod common;
 
 use common::{Random, decode, encode, read_flac, testdata};
 use crab_codec::{
-    AudioFormat, Decoder, EncoderOptions, Filter, MetadataBlock, Settings, Solver, WavOutput,
-    WavReader, write_wav,
+    Adaptive, AudioFormat, Decoder, EncoderOptions, Filter, MetadataBlock, Settings, Solver,
+    WavOutput, WavReader, write_wav,
 };
 use std::io::Cursor;
 use std::{env, fs};
@@ -38,26 +38,29 @@ fn case(
     }
 }
 
-fn filters(filters: &[(u16, u16, u16)]) -> Settings {
-    let filter = |&(taps, other_taps, rate)| Filter {
-        taps,
-        other_taps,
-        rate,
-    };
-    let mut settings = Settings::fast();
-    settings.filters = filters.iter().map(filter).collect();
-    settings
-}
-
-fn solvers(solvers: &[(u8, u8, u8)]) -> Settings {
+fn adaptive(solvers: &[(u8, u8, u8)], filters: &[(u16, u16, u16)]) -> Settings {
     let solver = |&(samples, block, memory)| Solver {
         samples,
         block,
         memory,
     };
-    let mut settings = Settings::fast();
-    settings.solvers = solvers.iter().map(solver).collect();
-    settings
+    let filter = |&(taps, other_taps, rate)| Filter {
+        taps,
+        other_taps,
+        rate,
+    };
+    Settings::Adaptive(Adaptive {
+        solvers: solvers.iter().map(solver).collect(),
+        filters: filters.iter().map(filter).collect(),
+    })
+}
+
+fn filters(filters: &[(u16, u16, u16)]) -> Settings {
+    adaptive(&[(16, 128, 3)], filters)
+}
+
+fn solvers(solvers: &[(u8, u8, u8)]) -> Settings {
+    adaptive(solvers, &[(32, 0, 2_949), (16, 0, 2_949)])
 }
 
 /// A piece of a real recording, starting after one second.
@@ -79,6 +82,7 @@ fn cases() -> Vec<Case> {
         350 => -(1 << 23),
         _ => sample,
     });
+    let clicks: Vec<_> = clicks.collect();
     let mut full_scale = Random::new(12);
     let full_scale = (0..1_200).map(|_| full_scale.below(1 << 16) as i32 - (1 << 15));
     let gaps = recording("violin-live-16bit.flac", 3_000);
@@ -86,6 +90,7 @@ fn cases() -> Vec<Case> {
         0 => (sample / 8) * 3,
         _ => sample,
     });
+    let gaps: Vec<_> = gaps.collect();
     let constant = [5, -8_388_608, 0].repeat(300);
     let mut pulses = Random::new(18);
     let pulses = (0..6_000).map(|_| match pulses.below(24) {
@@ -99,14 +104,34 @@ fn cases() -> Vec<Case> {
         case("one-sample", (8_000, 1, 8), normal(), 100, vec![-128]),
         case("constant", (48_000, 3, 24), normal(), 200, constant),
         case("verbatim", cd, normal(), 250, full_scale.collect()),
-        case("clicks", (48_000, 2, 24), normal(), 2_000, clicks.collect()),
-        case("gaps-in-one-channel", cd, normal(), 3_000, gaps.collect()),
+        case("clicks", (48_000, 2, 24), normal(), 2_000, clicks.clone()),
+        case("clicks-fast", (48_000, 2, 24), fast(), 2_000, clicks),
+        case("gaps-in-one-channel", cd, normal(), 3_000, gaps.clone()),
+        case("gaps-fast", cd, fast(), 3_000, gaps),
         case(
             "violin-normal",
             cd,
             normal(),
             2_500,
             recording("violin-live-16bit.flac", 6_000),
+        ),
+        case(
+            "violin-fast",
+            cd,
+            fast(),
+            40_000,
+            recording("violin-live-16bit.flac", 40_000),
+        ),
+        case(
+            "silence-in-one-channel",
+            cd,
+            fast(),
+            20_000,
+            recording("violin-live-16bit.flac", 20_000)
+                .into_iter()
+                .enumerate()
+                .map(|(i, sample)| sample * i32::from(i % 2 == 0 || i > 38_000))
+                .collect(),
         ),
         case(
             "piano-max",

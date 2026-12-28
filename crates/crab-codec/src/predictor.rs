@@ -2,7 +2,7 @@
 
 use crate::filter::Filter;
 use crate::least_squares::{LeastSquares, PREDICTION_BITS};
-use crate::settings::Settings;
+use crate::settings::Adaptive;
 use crate::simd::Kernels;
 
 pub struct Predictor {
@@ -14,7 +14,7 @@ pub struct Predictor {
 }
 
 impl Predictor {
-    pub fn new(settings: &Settings, has_other: bool, other_is_ahead: bool) -> Self {
+    pub fn new(settings: &Adaptive, has_other: bool, other_is_ahead: bool) -> Self {
         Self {
             first: LeastSquares::new(&settings.solvers, other_is_ahead),
             cascade: Cascade::new(settings, has_other),
@@ -69,7 +69,7 @@ struct Cascade {
 }
 
 impl Cascade {
-    fn new(settings: &Settings, has_other: bool) -> Self {
+    fn new(settings: &Adaptive, has_other: bool) -> Self {
         let filters = settings.filters.iter();
         Self {
             filters: filters

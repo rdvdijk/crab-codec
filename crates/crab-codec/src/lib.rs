@@ -55,9 +55,10 @@
 //! Tags and pictures are stored as [`MetadataBlock`]s. [`Tags`] and [`Picture`] read and write
 //! these, and [`update_metadata`] changes them in an existing file.
 //!
-//! Everything that influences decoding uses integer arithmetic only, so that every platform
-//! reconstructs exactly the same samples.
+//! Everything that influences decoding uses only operations with exactly defined results, so that
+//! every platform reconstructs exactly the same samples.
 
+mod ans;
 mod buffers;
 mod checksum;
 mod choice;
@@ -68,6 +69,7 @@ mod decoder;
 mod encoder;
 mod error;
 mod filter;
+mod fit;
 #[cfg(feature = "flac")]
 mod flac;
 mod format;
@@ -83,6 +85,8 @@ mod residual;
 mod settings;
 mod simd;
 mod sparse;
+mod stored;
+mod tables;
 mod update;
 mod wav;
 
@@ -96,6 +100,6 @@ pub use flac::FlacReader;
 pub use format::AudioFormat;
 pub use metadata::{Picture, Tags};
 pub use pool::ThreadPool;
-pub use settings::{Filter, Settings, Solver};
+pub use settings::{Adaptive, Filter, Settings, Solver};
 pub use update::update_metadata;
 pub use wav::{WavOutput, WavReader, salvage_wav, write_wav};

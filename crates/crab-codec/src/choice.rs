@@ -131,6 +131,8 @@ mod tests {
     struct Check(usize);
 
     impl Coder for Check {
+        const DECODES: bool = false;
+
         fn bit(&mut self, bit: bool, _: u16) -> bool {
             bit
         }

@@ -33,7 +33,7 @@ The prototype meets both size targets on the full test sets. See [Results](#resu
 
 FLAC computes fixed prediction coefficients per block and stores them. That makes decoding extremely cheap, but limits compression. Codecs that compress better, such as Monkey's Audio and OptimFROG, use predictors that keep adapting to each sample. The decoder must then repeat the same work as the encoder.
 
-CRAB takes the second route and uses parallelism to win back speed. The consequences are:
+CRAB takes the second route for `normal` and `max`, and uses parallelism to win back speed. The preset `fast` takes the first route. The consequences of the second route are:
 
 - **Decoding costs about as much as encoding.** Per core, CRAB will decode more slowly than FLAC. Using all cores makes up for some or all of that in elapsed time, but not in energy use.
 - **Frames must be independent** to run in parallel, so the predictors restart in every frame. Longer frames compress better; shorter frames give better parallelism and faster seeking.
@@ -57,6 +57,8 @@ PCM → split into frames → per frame, in parallel:
 
 ### Prediction
 
+This is how `normal` and `max` predict. See below for `fast`.
+
 1. **Least squares:** a solver predicts from 8 to 32 past samples of the channel and half as many of the other channel. The second channel of a pair also sees the current sample of the first, so no separate stereo step is needed. The coefficients are solved again at least every 128 samples from recent audio, by encoder and decoder alike, so they are not stored. Up to four solvers with long and short memories work side by side, and count for more when they did well lately.
 2. **Cascade of adaptive filters:** each one predicts what the previous one left over, and adjusts after every sample. It can also look at what the first stage left over in the other channel. It learns from each error one sample late, so that the processor does not have to wait for it.
 3. **Final mix:** the filter outputs are added with weights that also adapt. A filter that does not help gets a low weight.
@@ -67,12 +69,19 @@ PCM → split into frames → per frame, in parallel:
 
 A range coder with adaptive probabilities. A power of two that follows the recent magnitudes splits each prediction error into a quotient and random low bits. The quotient is coded as one of 16 symbols. Two probability tables with different views of the recent magnitudes are averaged. They start each frame with a sensible distribution instead of an empty one.
 
+### Stored coefficients, for `fast`
+
+- **Prediction:** up to 32 past samples of the channel and 16 of the other one, with coefficients that are stored in the file. Blocks have 1,024 to 16,384 samples.
+- **Encoder:** calculates the best coefficients, how many to use, how precisely to store them and how to divide the audio into blocks. All of this follows from sums of products, without trying alternatives.
+- **Entropy coding:** fixed probability tables, measured on the tuning recordings, and a coder that decodes without divisions (ANS, as in Zstandard).
+- **Integers only** in the decoder.
+
 ### Presets
 
 | Preset | Purpose | Solvers | Adaptive filters (taps) |
 | --- | --- | ---: | --- |
-| `fast` | Quicker encoding and decoding | 1 | 32, 16 |
-| `normal` | Default; must meet the FLAC size goal | 1 | 256, 32, 16 |
+| `fast` | Much faster decoding, still smaller than FLAC | none, stored coefficients | none |
+| `normal` | Default; must meet the FLAC size goal | 2 | 256 + 32 of the other channel, 32, 16 |
 | `max` | Smallest files, slowest in both directions | 4 | 1024 + 256 of the other channel, 512 + 32, 128, 32, 16 |
 
 These settings are stored in each frame, so the decoder does not need to know about presets.
@@ -83,7 +92,7 @@ These settings are stored in each frame, so the decoder does not need to know ab
 - **Dynamic scheduling:** workers take the next frame when they are free. This matters on CPUs with mixed fast and slow cores, such as the i7-12700H in the development machine.
 - **Decoding:** the frame index lets workers start anywhere in the file. For piped input, a reader finds the frames in sequence and still passes them to the workers.
 - **Many files:** all files share one pool, so short files keep every core busy too.
-- **Within a frame:** the whole frame loop is compiled twice, for AVX2 and for any processor, and chosen at runtime. Only the filter loop is written by hand for AVX2. A plain Rust version is the reference, and the AVX2 version must match it bit for bit.
+- **Within a frame:** the whole frame loop is compiled twice, for AVX2 and for any processor, and chosen at runtime. Only the filter loop and the sum for stored coefficients are written by hand for AVX2. A plain Rust version is the reference, and the AVX2 version must match it bit for bit.
 - **ARM64:** every ARM64 processor has NEON, so the compiler already uses it for the plain version. A hand-written version needs an ARM64 machine to measure whether it helps.
 - **Control:** `--threads N`, defaulting to all available threads. Output is byte-identical for any thread count.
 
@@ -300,10 +309,10 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 
 `fast` is only about 1.3 times as fast as `normal`. FLAC decodes about 7 times as fast on one core.
 
-- [ ] Find out which parts take the time, and how simple a preset can be while it still makes smaller files than `flac -8 -e -p`
-- [ ] Choose a design from measurements of size and speed
-- [ ] Build it, with the specification, Python decoder, reference files and tests
-- [ ] Measure everything again, with the held-out set once at the end
+- [x] Find out which parts take the time, and how simple a preset can be while it still makes smaller files than `flac -8 -e -p`
+- [x] Choose a design from measurements of size and speed
+- [x] Build it, with the specification, Python decoder, reference files and tests
+- [x] Measure everything again, with the held-out set once at the end
 
 **Done when** `fast` is much faster than `normal` on one core in both directions and still beats `flac -8 -e -p` in total size.
 
@@ -357,6 +366,8 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-28 | Format version 2 replaces version 1, without support for the old files. It is about twice as fast, with files that are 0.1% larger |
 | 2026-12-28 | Improve the compression of `max` first, then make `fast` much faster, both before version 1.0 |
 | 2026-12-28 | Format version 3: up to four solvers side by side, filters that see both channels, and probability tables that do not start empty. `max` takes twice as long for files that are 0.5% smaller |
+| 2026-12-28 | `fast` stores its coefficients in the file, as FLAC does, instead of learning them while decoding. This is a new frame type, still in format version 3. Three presets stay enough |
+| 2026-12-28 | `normal` gets a second solver and a filter that also sees the other channel: about 0.2% smaller for about 12% more time |
 
 ## Results
 
@@ -684,3 +695,37 @@ What each idea was worth for `max`, on 12-second excerpts of 21 tuning recording
 
 - **Not done yet:** a second small solver would make `normal` 0.12 to 0.15% smaller in 10 to 25% more time. The format already allows it.
 - **Checked:** the same tests as for version 2, on x86-64 and in the ARM64 emulator, with the same bytes. The Python decoder reads all reference files. Fuzzing found no problems.
+
+### A much faster `fast`, 2026-12-28
+
+Total size compared with `flac -8 -e -p`. All 47 files are smaller than FLAC's with every preset:
+
+| Preset | Tuning | Held-out |
+| --- | ---: | ---: |
+| `fast` | -2.64% → -1.61% | -4.02% → -2.85% |
+| `normal` | -3.81% → -3.97% | -4.89% → -5.12% |
+| `max` | -4.55% | -5.64% |
+
+Speed in times real time, for CD audio:
+
+| | Encoding, 1 thread | Decoding, 1 thread | Encoding, 20 threads | Decoding, 20 threads |
+| --- | ---: | ---: | ---: | ---: |
+| `fast` | 88 → 157 | 91 → 314 | 320 → 470 | 394 → 862 |
+| `normal` | 69 → 61 | 71 → 63 | 258 → 235 | 296 → 258 |
+| `flac -8` | 196 | 701 | 846 | 521 |
+
+`fast` decodes about half as fast as FLAC on one core. With 20 threads it uses 33 MiB for encoding (was 26) and 21 MiB for decoding (was 27).
+
+What was tried for `fast`, on 12-second excerpts of 21 tuning recordings:
+
+| Design | Size | Decoding |
+| --- | ---: | --- |
+| Before: solver, two filters, learned tables | -2.15% | 1 |
+| Smaller solver, one filter, simpler tables | about -1.5% | 1.4 times as fast |
+| Stored coefficients, the same choice for each block | about 0% | about 4 times as fast |
+| Stored coefficients, best of many choices for each block | -1.2 to -1.4% | about 4 times as fast |
+| **Stored coefficients, calculated choices** | **-1.22%** | **4.3 times as fast** |
+
+- **Not kept:** trying both orders of the channels (0.02% for twice the solving), tables that learn now and then (0.04%), and parts of 32,768 samples (0.02%, more memory).
+- **24-bit audio** decodes 3.3 times as fast as before, because it needs 64-bit sums.
+- **Checked:** all tests on x86-64 and in the ARM64 emulator, with the same bytes. The Python decoder reads all 25 reference files. Fuzzing found no problems.

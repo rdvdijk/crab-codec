@@ -181,10 +181,30 @@ def decode_payload(payload, header, samples):
         return [[plain(size) for _ in range(samples)] for _ in range(header.channels)]
     if kind == 2:
         return [[plain(3)] * samples for _ in range(header.channels)]
-    require(kind == 1, "unknown frame type")
+    require(kind in (1, 3), "unknown frame type")
 
     unused = reader.number(1)
     require(unused < header.bits, "too many unused bits")
+    limit = 1 << (header.bits - unused - 1)
+    if kind == 3:
+        used, result = decode_stored(reader, header.channels, limit, samples)
+    else:
+        used, result = decode_adaptive(reader, header.channels, limit, samples)
+    for i, values in enumerate(used):
+        if values is not None:
+            negative = sum(value < 0 for value in values)
+            last = len(values) - 1
+            result[i] = [values[clamp(x + negative, 0, last)] for x in result[i]]
+    return [[sample << unused for sample in channel] for channel in result]
+
+
+def read_flags(reader, channels):
+    flags = [reader.number(1) for _ in range(channels)]
+    require(all(flag <= 1 for flag in flags), "unknown kind of channel")
+    return flags
+
+
+def decode_adaptive(reader, channel_count, limit, samples):
     solvers = []
     solver_count = reader.number(1)
     require(1 <= solver_count <= 4, "invalid number of solvers")
@@ -202,22 +222,15 @@ def decode_payload(payload, header, samples):
         require(taps >= 16 and taps % 16 == other_taps % 16 == 0, "invalid number of taps")
         filters.append((taps, other_taps, rate))
     require(sum(taps + other for taps, other, _ in filters) <= 4096, "too many taps")
-    flags = [reader.number(1) for _ in range(header.channels)]
-    require(all(flag <= 1 for flag in flags), "unknown kind of channel")
+    flags = read_flags(reader, channel_count)
 
-    limit = 1 << (header.bits - unused - 1)
-    coder = RangeDecoder(payload[reader.at :])
+    coder = RangeDecoder(reader.data[reader.at :])
     used = [read_used_values(coder, limit, samples) if flag else None for flag in flags]
     result = []
-    for i in range(0, header.channels, 2):
-        channels = min(header.channels - i, 2)
+    for i in range(0, channel_count, 2):
+        channels = min(channel_count - i, 2)
         result += decode_group(coder, channels, solvers, filters, limit, samples)
-    for i, values in enumerate(used):
-        if values is not None:
-            negative = sum(value < 0 for value in values)
-            last = len(values) - 1
-            result[i] = [values[clamp(x + negative, 0, last)] for x in result[i]]
-    return [[sample << unused for sample in channel] for channel in result]
+    return used, result
 
 
 # Section 4
@@ -603,7 +616,231 @@ class Residuals:
         return residual
 
 
-# Section 8
+# Section 7
+
+
+OWN_SIZES = (
+    572, 644, 597, 501, 407, 347, 275, 245, 237, 192, 187, 190, 163, 171, 144, 155,
+    157, 131, 123, 119, 100, 102, 86, 78, 74, 65, 63, 57, 48, 53, 40, 20,
+)
+OTHER_SIZES = (
+    134, 185, 238, 243, 218, 229, 241, 204, 166, 191, 187, 145, 111, 94, 81, 53,
+)
+# fmt: off
+ENDS = (
+    (32249, 32746, 32755, 32756, 32757, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (17734, 18065, 18070, 18154, 18155, 18212, 18213, 18214, 18272, 18330, 18331, 18332, 18390, 18447, 18505, 32768),
+    (32249, 32746, 32755, 32756, 32757, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (31286, 32688, 32752, 32756, 32757, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (31286, 32688, 32752, 32756, 32757, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (31286, 32688, 32752, 32756, 32757, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (30380, 32582, 32743, 32755, 32757, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (30380, 32582, 32743, 32755, 32757, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (30380, 32582, 32743, 32755, 32757, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (29524, 32436, 32724, 32753, 32757, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (29524, 32436, 32724, 32753, 32757, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (29524, 32436, 32724, 32753, 32757, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (28327, 32156, 32674, 32745, 32756, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (28238, 32055, 32572, 32745, 32756, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (28327, 32156, 32674, 32745, 32756, 32758, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (26874, 31699, 32566, 32722, 32751, 32757, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (26790, 31702, 32566, 32722, 32751, 32757, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (26874, 31699, 32566, 32722, 32751, 32757, 32759, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (25564, 31176, 32409, 32680, 32740, 32754, 32758, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (25483, 31181, 32410, 32680, 32740, 32754, 32758, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (25564, 31176, 32409, 32680, 32740, 32754, 32758, 32760, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (24375, 30611, 32207, 32616, 32721, 32749, 32757, 32759, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (24375, 30611, 32207, 32616, 32721, 32749, 32757, 32759, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (24375, 30611, 32207, 32616, 32721, 32749, 32757, 32759, 32761, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (22785, 29720, 31832, 32475, 32671, 32732, 32751, 32758, 32760, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (22642, 29637, 31735, 32477, 32672, 32732, 32751, 32758, 32760, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (22785, 29720, 31832, 32475, 32671, 32732, 32751, 32758, 32760, 32762, 32763, 32764, 32765, 32766, 32767, 32768),
+    (20962, 28509, 31227, 32206, 32559, 32687, 32733, 32751, 32758, 32761, 32763, 32764, 32765, 32766, 32767, 32768),
+    (20831, 28433, 31134, 32209, 32560, 32687, 32733, 32751, 32758, 32761, 32763, 32764, 32765, 32766, 32767, 32768),
+    (20962, 28509, 31227, 32206, 32559, 32687, 32733, 32751, 32758, 32761, 32763, 32764, 32765, 32766, 32767, 32768),
+    (19410, 27318, 30540, 31854, 32389, 32608, 32698, 32735, 32751, 32758, 32761, 32763, 32765, 32766, 32767, 32768),
+    (19349, 27232, 30444, 31857, 32391, 32609, 32698, 32735, 32751, 32758, 32761, 32763, 32765, 32766, 32767, 32768),
+    (19410, 27318, 30540, 31854, 32389, 32608, 32698, 32735, 32751, 32758, 32761, 32763, 32765, 32766, 32767, 32768),
+    (18071, 26172, 29805, 31433, 32164, 32492, 32640, 32707, 32737, 32751, 32758, 32762, 32764, 32766, 32767, 32768),
+    (17958, 26111, 29721, 31442, 32168, 32494, 32641, 32707, 32737, 32751, 32758, 32762, 32764, 32766, 32767, 32768),
+    (18071, 26172, 29805, 31433, 32164, 32492, 32640, 32707, 32737, 32751, 32758, 32762, 32764, 32766, 32767, 32768),
+    (15596, 23716, 27731, 30198, 31386, 32118, 32531, 32646, 32704, 32734, 32749, 32757, 32761, 32764, 32766, 32768),
+    (16274, 24515, 28584, 30619, 31637, 32147, 32402, 32530, 32595, 32730, 32747, 32756, 32761, 32764, 32766, 32768),
+    (16377, 24566, 28661, 30709, 31734, 32246, 32503, 32632, 32697, 32730, 32747, 32756, 32761, 32764, 32766, 32768),
+    (9751, 17810, 22642, 27021, 29095, 30690, 31527, 32110, 32254, 32548, 32654, 32752, 32758, 32762, 32765, 32768),
+    (12731, 20860, 25532, 28523, 30295, 31491, 31918, 32439, 32546, 32689, 32722, 32741, 32752, 32759, 32763, 32768),
+    (14557, 22645, 27139, 29636, 31024, 31795, 32224, 32463, 32596, 32670, 32712, 32736, 32749, 32757, 32762, 32768),
+    (7560, 14821, 19996, 24449, 27283, 29620, 30882, 31952, 32256, 32519, 32560, 32697, 32702, 32762, 32765, 32768),
+    (8468, 15271, 20616, 25050, 27554, 29906, 30971, 31989, 32315, 32603, 32639, 32670, 32696, 32761, 32764, 32768),
+    (13102, 20963, 25681, 28511, 30210, 31230, 31842, 32210, 32431, 32564, 32644, 32693, 32722, 32740, 32752, 32768),
+    (6867, 13398, 18371, 23144, 25912, 28845, 30032, 31439, 31940, 32467, 32598, 32697, 32739, 32752, 32764, 32768),
+    (7031, 13931, 19121, 23997, 26870, 29500, 30631, 31808, 32175, 32572, 32660, 32721, 32740, 32753, 32760, 32768),
+    (11892, 19332, 24168, 27383, 29301, 30522, 31299, 31896, 32211, 32412, 32540, 32622, 32675, 32709, 32730, 32768),
+    (9034, 16810, 22734, 26823, 29414, 30972, 31840, 32316, 32543, 32655, 32708, 32735, 32747, 32754, 32758, 32768),
+    (9206, 17243, 23414, 27589, 30106, 31482, 32172, 32499, 32644, 32709, 32736, 32749, 32755, 32759, 32762, 32768),
+    (8098, 15334, 21162, 25342, 28143, 29864, 30906, 31539, 31910, 32150, 32303, 32415, 32489, 32542, 32580, 32768),
+    (7465, 14200, 19770, 24051, 27159, 29289, 30689, 31557, 32078, 32390, 32558, 32649, 32702, 32729, 32743, 32768),
+    (7578, 14511, 20296, 24735, 27878, 29944, 31203, 31935, 32332, 32542, 32650, 32704, 32731, 32746, 32754, 32768),
+    (6706, 12872, 18027, 22354, 25627, 27999, 29579, 30557, 31220, 31659, 31940, 32151, 32278, 32378, 32452, 32768),
+    (6385, 12291, 17465, 21682, 24973, 27476, 29226, 30471, 31306, 31864, 32218, 32435, 32564, 32646, 32692, 32768),
+    (6458, 12498, 17811, 22193, 25603, 28104, 29840, 30992, 31719, 32163, 32422, 32572, 32656, 32703, 32729, 32768),
+    (5631, 10989, 15676, 19707, 23095, 25706, 27600, 28991, 29988, 30665, 31176, 31563, 31831, 32017, 32166, 32768),
+    (5530, 10771, 15502, 19568, 22876, 25534, 27563, 29119, 30254, 31056, 31627, 32013, 32280, 32451, 32561, 32768),
+    (5592, 10925, 15767, 19968, 23420, 26156, 28230, 29741, 30792, 31507, 31977, 32280, 32470, 32588, 32657, 32768),
+    (4904, 9559, 13906, 17722, 20981, 23703, 25872, 27540, 28789, 29741, 30431, 30965, 31358, 31664, 31874, 32768),
+)
+# fmt: on
+
+
+class AnsDecoder:
+    """One run. The input is shared by all runs of a frame."""
+
+    def __init__(self, reader, lanes):
+        self.reader = reader
+        self.lane = 0
+        self.states = []
+        for _ in range(lanes):
+            high = reader.number(4)
+            self.states.append(high << 32 | reader.number(4))
+
+    def set_state(self, state):
+        if state < 2**32:
+            state = state << 32 | self.reader.number(4)
+        assert state < 2**64, "SPEC.md is wrong about the size of the state"
+        self.states[self.lane] = state
+
+    def interval(self, bits, start, size):
+        state = self.states[self.lane]
+        self.set_state((state >> bits) * size + state % 2**bits - start)
+
+    def bit(self, one):
+        bit = 1 if self.states[self.lane] % 2**16 < one else 0
+        self.interval(16, *((0, one) if bit else (one, 2**16 - one)))
+        return bit
+
+    def raw(self, count):
+        assert count <= 31, "SPEC.md is wrong about the number of raw bits"
+        state = self.states[self.lane]
+        self.set_state(state >> count)
+        return state % 2**count
+
+    def symbol(self, end):
+        value = self.states[self.lane] % 2**15
+        symbol = next(i for i in range(16) if value < end[i])
+        start = end[symbol - 1] if symbol > 0 else 0
+        self.interval(15, start, end[symbol] - start)
+        return symbol
+
+    def finish(self):
+        require(all(state == 2**32 for state in self.states), "a run ends in the wrong state")
+
+
+def decode_stored(reader, channel_count, limit, samples):
+    flags = read_flags(reader, channel_count)
+    used = [None] * channel_count
+    if any(flags):
+        coder = AnsDecoder(reader, 1)
+        used = [read_used_values(coder, limit, samples) if flag else None for flag in flags]
+        coder.finish()
+    result = []
+    for i in range(0, channel_count, 2):
+        count = min(channel_count - i, 2)
+        channels = [[0] * 32 for _ in range(count)]
+        averages = [Averages() for _ in range(count)]
+        for start in range(0, samples, 16_384):
+            coder = AnsDecoder(reader, count)
+            length = min(samples - start, 16_384)
+            for block in read_blocks(coder, 16_384, length):
+                decode_block(coder, channels, averages, limit, block)
+            coder.finish()
+        result += [channel[32:] for channel in channels]
+    require(reader.at == len(reader.data), "there is data after the last run")
+    return used, result
+
+
+def read_blocks(coder, size, left):
+    half = size // 2
+    if size > 1024:
+        if left <= half:
+            return read_blocks(coder, half, left)
+        if coder.raw(1) == 1:
+            return read_blocks(coder, half, half) + read_blocks(coder, half, left - half)
+    return [min(size, left)]
+
+
+def decode_block(coder, channels, averages, limit, length):
+    pair = len(channels) == 2
+    predictions = []
+    for i in range(len(channels)):
+        coder.lane = i
+        predictions.append(read_coefficients(coder, pair))
+    for _ in range(length):
+        for i, (shift, own_weights, other_weights) in enumerate(predictions):
+            coder.lane = i
+            own = channels[i]
+            total = sum(map(int.__mul__, own_weights, reversed(own[-32:])))
+            if pair:
+                # The first channel is one sample ahead when the second one is decoded.
+                total += sum(map(int.__mul__, other_weights, reversed(channels[1 - i][-16:])))
+            total = int64(total + (1 << shift) - 1)
+            if limit > 32_768:
+                prediction = clamp(total >> shift, -(2**23), 2**23)
+            else:
+                prediction = wrap(total, 32) >> shift
+            left_over = averages[i].read(coder)
+            own.append(clamp(wrap(prediction + left_over, 32), -limit, limit - 1))
+
+
+def read_coefficients(coder, pair):
+    """Returns the shift, and the coefficients for both channels with the newest sample first."""
+    shift = coder.raw(4)
+    count = coder.raw(6)
+    require(count <= (48 if pair else 32), "too many coefficients")
+    own, other = [0] * 32, [0] * 16
+    ratio = 256
+    for i in reversed(range(count)):
+        if not pair:
+            weights, sizes, back = own, OWN_SIZES, i
+        elif i % 3 == 1:
+            weights, sizes, back = other, OTHER_SIZES, i // 3
+        else:
+            weights, sizes, back = own, OWN_SIZES, i - (i + 2) // 3
+        expected = (sizes[back] * ratio) << shift
+        weights[back] = read_number(coder, expected, expected)
+        seen = (abs(weights[back]) << 16) // (sizes[back] << shift)
+        ratio = max(ratio - ratio // 8 + min(seen, 2560) // 8, 32)
+    return shift, own, other
+
+
+def read_number(coder, fast, slow):
+    scaled = (fast * 3 + slow * 5) // 8 + 4096
+    e = floor_log2(scaled)
+    split = max(e - 16, 0)
+    level = (e - split - 12) * 4 + (scaled >> (e - 2)) % 4
+    trend = (4 * (fast + 4096) >= 3 * (slow + 4096)) + (2 * (fast + 4096) >= 3 * (slow + 4096))
+    quotient = coder.symbol(ENDS[level * 3 + trend])
+    if quotient == 15:
+        quotient += coder.raw(coder.raw(5))
+    number = ((quotient << split) + coder.raw(split)) % 2**32
+    return number >> 1 if number % 2 == 0 else -1 - (number >> 1)
+
+
+class Averages:
+    def __init__(self):
+        self.fast = self.slow = self.count = 0
+
+    def read(self, coder):
+        value = read_number(coder, self.fast, self.slow)
+        magnitude = (value if value >= 0 else -1 - value) << 16
+        self.count += 1
+        s = min(floor_log2(self.count), 3)
+        self.fast += -(self.fast >> s) + (magnitude >> s)
+        s = min(floor_log2(self.count), 6)
+        self.slow += -(self.slow >> s) + (magnitude >> s)
+        return value
+
+
+# Section 9
 
 
 def restore(block, header, audio):

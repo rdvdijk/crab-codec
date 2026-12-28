@@ -13,13 +13,14 @@ Small `.crab` files for testing decoders. Together they use every frame type and
 | `metadata` | Unknown metadata blocks, one of them empty |
 | `wav-8-bit`, `wav-24-bit-in-4-bytes` | WAV files that can be restored. Their other data is stored as it is in the first one, and compressed in the second one |
 | `tiny-frames` | Many frames of 17 samples |
-| `clicks` | Loud clicks in quiet 24-bit audio, which reach the limits of the arithmetic |
-| `gaps-in-one-channel` | One renumbered channel and one normal channel |
+| `clicks`, `clicks-fast` | Loud clicks in quiet 24-bit audio, which reach the limits of the arithmetic |
+| `gaps-in-one-channel`, `gaps-fast` | One renumbered channel and one normal channel |
+| `silence-in-one-channel` | One channel without sound, except at the end |
 | `unused-bits` | 16-bit audio stored as 24-bit |
-| `violin-normal`, `piano-max`, `speech-mono` | Recordings, with each preset |
+| `violin-fast`, `speech-mono`, `violin-normal`, `piano-max` | Recordings, with each preset |
 | `8-bit-3-channels`, `12-bit-5-channels`, `20-bit-8-channels`, `24-bit-6-channels` | Other bit depths and channel counts |
 | `four-solvers` | Solver settings that no preset uses |
 | `no-filters`, `eight-filters`, `longest-filter` | Filter settings that no preset uses |
 | `excessive-predictions` | Predictions so large that they are replaced by 0 |
 
-The recordings in `violin-normal`, `piano-max`, `unused-bits`, `speech-mono`, `longest-filter`, `four-solvers` and `gaps-in-one-channel` are parts of the [test audio](../README.md) and keep the licences listed there. `gaps-in-one-channel` is a changed version of `violin-live-16bit`. The other files are generated.
+The recordings in `violin-fast`, `violin-normal`, `piano-max`, `unused-bits`, `speech-mono`, `longest-filter`, `four-solvers`, `silence-in-one-channel`, `gaps-fast` and `gaps-in-one-channel` are parts of the [test audio](../README.md) and keep the licences listed there. The last three are changed versions of `violin-live-16bit`. The other files are generated.

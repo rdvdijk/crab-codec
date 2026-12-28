@@ -2,8 +2,8 @@ mod common;
 
 use common::{Decoded, Random, decode, encode, for_each};
 use crab_codec::{
-    AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, MetadataBlock, Settings, Solver,
-    ThreadPool,
+    Adaptive, AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, MetadataBlock,
+    Settings, Solver, ThreadPool,
 };
 use crab_test_signals::{Signal, all};
 use std::cell::Cell;
@@ -47,38 +47,40 @@ fn every_edge_case_survives() {
 #[test]
 fn unusual_settings_survive() {
     let signals = all();
+    let solver = |(samples, block, memory)| Solver {
+        samples,
+        block,
+        memory,
+    };
     for (taps, rate) in [(16, 0), (16, u16::MAX), (2048, u16::MAX), (48, 1)] {
-        let mut settings = Settings::fast();
         let filter = |other_taps| Filter {
             taps,
             other_taps,
             rate,
         };
-        settings.filters = if taps == 2048 {
-            vec![filter(2048)]
-        } else {
-            vec![filter(0), filter(taps)]
-        };
+        let settings = Settings::Adaptive(Adaptive {
+            solvers: vec![solver((16, 128, 3))],
+            filters: if taps == 2048 {
+                vec![filter(2048)]
+            } else {
+                vec![filter(0), filter(taps)]
+            },
+        });
         for_each(&signals, |signal| {
             if signal.bits == 24 {
                 check(signal, &settings);
             }
         });
     }
-    let solver = |(samples, block, memory)| Solver {
-        samples,
-        block,
-        memory,
-    };
     let solvers = [
         vec![(8, 16, 1)],
         vec![(32, 128, 7), (32, 16, 10), (8, 64, 8), (8, 64, 8)],
     ];
     for solvers in solvers {
-        let settings = Settings {
+        let settings = Settings::Adaptive(Adaptive {
             solvers: solvers.into_iter().map(solver).collect(),
             filters: Vec::new(),
-        };
+        });
         for_each(&signals, |signal| {
             check(signal, &settings);
         });

@@ -6,15 +6,22 @@
 
 /// Probabilities are in units of 1/65536.
 pub const PROBABILITY_BITS: u32 = 16;
-const SYMBOL_BITS: u32 = 15;
+pub const SYMBOL_BITS: u32 = 15;
 
 const RENORMALIZE_BELOW: u64 = 1 << 32;
 
 pub trait Coder {
+    /// Whether the values come from the coder.
+    const DECODES: bool;
+
+    /// Chooses the state that codes the next values, if there is more than one.
+    #[inline(always)]
+    fn set_lane(&mut self, _: usize) {}
+
     /// Codes a bit that is 1 with probability `one`, which must not be 0.
     fn bit(&mut self, bit: bool, one: u16) -> bool;
 
-    /// Codes the lowest `count` bits of `value`, at most 32, without modelling them.
+    /// Codes the lowest `count` bits of `value`, at most 31, without modelling them.
     fn raw(&mut self, value: u32, count: u32) -> u32;
 
     /// Codes one of 16 symbols. `ends` has the probability of each symbol together with all
@@ -86,6 +93,8 @@ impl RangeEncoder {
 }
 
 impl Coder for RangeEncoder {
+    const DECODES: bool = false;
+
     #[inline(always)]
     fn bit(&mut self, bit: bool, one: u16) -> bool {
         let bound = (self.range >> PROBABILITY_BITS) * u64::from(one);
@@ -121,7 +130,7 @@ impl Coder for RangeEncoder {
 
 /// Where a symbol starts and ends.
 #[inline(always)]
-fn interval(symbol: usize, ends: &[u16; 16]) -> (u64, u64) {
+pub fn interval(symbol: usize, ends: &[u16; 16]) -> (u64, u64) {
     let start = if symbol == 0 { 0 } else { ends[symbol - 1] };
     (start.into(), ends[symbol].into())
 }
@@ -166,6 +175,8 @@ impl<'a> RangeDecoder<'a> {
 }
 
 impl Coder for RangeDecoder<'_> {
+    const DECODES: bool = true;
+
     #[inline(always)]
     fn bit(&mut self, _: bool, one: u16) -> bool {
         let bound = (self.range >> PROBABILITY_BITS) * u64::from(one);

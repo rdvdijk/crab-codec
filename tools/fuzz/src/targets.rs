@@ -1,9 +1,9 @@
 //! What is tested, and what has to be true for every input.
 
 use crab_codec::{
-    AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, FlacReader, MetadataBlock,
-    Picture, Settings, Solver, Tags, ThreadPool, WavOutput, WavReader, cue_sheet_text, salvage_wav,
-    write_wav,
+    Adaptive, AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, FlacReader,
+    MetadataBlock, Picture, Settings, Solver, Tags, ThreadPool, WavOutput, WavReader,
+    cue_sheet_text, salvage_wav, write_wav,
 };
 use std::io::{self, Cursor};
 use std::num::NonZero;
@@ -488,11 +488,14 @@ fn round_trip(input: &[u8]) {
             memory: 1 + memory % (14 - block),
         }
     };
-    let mut settings = Settings::fast();
-    settings.filters = parts.iter().map(filter).collect();
-    if !parts.is_empty() {
-        settings.solvers = parts.iter().map(solver).collect();
-    }
+    let settings = if parts.is_empty() {
+        Settings::Stored
+    } else {
+        Settings::Adaptive(Adaptive {
+            solvers: parts.iter().map(solver).collect(),
+            filters: parts.iter().map(filter).collect(),
+        })
+    };
     let shift = 32 - u32::from(format.bits);
     let mut samples: Vec<_> = data
         .as_chunks()

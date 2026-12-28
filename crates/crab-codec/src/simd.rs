@@ -1,10 +1,10 @@
 //! Runs the hot loops with the best instructions of the processor.
 //!
 //! [`run`] compiles a [`Task`] once for every kind of processor. The compiler turns most loops into
-//! good vector instructions. Only the loop that takes most of the time is written by hand. All
+//! good vector instructions. Only the loops that take most of the time are written by hand. All
 //! versions must give exactly the same results.
 //!
-//! There is no hand-written version for ARM64, where the compiler can always use NEON.
+//! There are no hand-written versions for ARM64, where the compiler can always use NEON.
 
 #![allow(unsafe_code)]
 
@@ -33,6 +33,12 @@ pub trait Kernels: Copy {
     ///
     /// `inputs` has two elements more than there are weights.
     fn adapt(self, weights: &mut [Weights], inputs: &[f32], step: f32) -> f32;
+
+    /// The sum of all weights times their samples, wrapped to 32 bits.
+    fn sum(self, weights: (&[i32; 32], &[i32; 16]), samples: (&[i32; 32], &[i32; 16])) -> i32;
+
+    /// The same, but exact. Samples have at most 24 bits, so it always fits.
+    fn wide_sum(self, weights: (&[i32; 32], &[i32; 16]), samples: (&[i32; 32], &[i32; 16])) -> i64;
 }
 
 pub fn run<T: Task>(task: T) -> T::Output {
@@ -72,6 +78,23 @@ impl Kernels for Plain {
         let [a, b, c, d, e, f, g, h] = (sums[0] + sums[1]).0;
         ((a + e) + (c + g)) + ((b + f) + (d + h))
     }
+
+    #[inline(always)]
+    fn sum(self, weights: (&[i32; 32], &[i32; 16]), samples: (&[i32; 32], &[i32; 16])) -> i32 {
+        let pairs = weights.0.iter().zip(samples.0);
+        let pairs = pairs.chain(weights.1.iter().zip(samples.1));
+        pairs.fold(0, |sum, (weight, sample)| {
+            sum.wrapping_add(weight.wrapping_mul(*sample))
+        })
+    }
+
+    #[inline(always)]
+    fn wide_sum(self, weights: (&[i32; 32], &[i32; 16]), samples: (&[i32; 32], &[i32; 16])) -> i64 {
+        let product = |(&weight, &sample): (&i32, &i32)| i64::from(weight) * i64::from(sample);
+        let first: i64 = weights.0.iter().zip(samples.0).map(product).sum();
+        let second: i64 = weights.1.iter().zip(samples.1).map(product).sum();
+        first + second
+    }
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -94,6 +117,73 @@ mod x86 {
             // SAFETY: an `Avx2` value exists only if the processor has the features.
             unsafe { adapt(weights, inputs, step) }
         }
+
+        #[inline(always)]
+        fn sum(self, weights: (&[i32; 32], &[i32; 16]), samples: (&[i32; 32], &[i32; 16])) -> i32 {
+            // SAFETY: as above.
+            unsafe { sum(weights, samples) }
+        }
+
+        #[inline(always)]
+        fn wide_sum(
+            self,
+            weights: (&[i32; 32], &[i32; 16]),
+            samples: (&[i32; 32], &[i32; 16]),
+        ) -> i64 {
+            // SAFETY: as above.
+            unsafe { wide_sum(weights, samples) }
+        }
+    }
+
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    fn load(numbers: &[i32; 8]) -> __m256i {
+        // SAFETY: the array has exactly the size that is read.
+        unsafe { _mm256_loadu_si256(numbers.as_ptr().cast()) }
+    }
+
+    /// The newest samples are added last, because they have only just been written.
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    fn sum(weights: (&[i32; 32], &[i32; 16]), samples: (&[i32; 32], &[i32; 16])) -> i32 {
+        let product = |weights: &[i32], samples: &[i32], part: usize| {
+            let (weights, samples) = (weights.as_chunks().0, samples.as_chunks().0);
+            _mm256_mullo_epi32(load(&weights[part]), load(&samples[part]))
+        };
+        let own = |part| product(weights.0, samples.0, part);
+        let other = |part| product(weights.1, samples.1, part);
+        let old = _mm256_add_epi32(_mm256_add_epi32(own(0), own(1)), own(2));
+        let old = _mm256_add_epi32(old, other(0));
+        let sums = _mm256_add_epi32(old, _mm256_add_epi32(own(3), other(1)));
+        let high = _mm256_extracti128_si256::<1>(sums);
+        let sums = _mm_add_epi32(_mm256_castsi256_si128(sums), high);
+        let sums = _mm_add_epi32(sums, _mm_shuffle_epi32::<0b01_00_11_10>(sums));
+        let sums = _mm_add_epi32(sums, _mm_shuffle_epi32::<0b10_11_00_01>(sums));
+        _mm_cvtsi128_si32(sums)
+    }
+
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    fn wide_sum(weights: (&[i32; 32], &[i32; 16]), samples: (&[i32; 32], &[i32; 16])) -> i64 {
+        let mut sums = _mm256_setzero_si256();
+        for (weights, samples) in [
+            (&weights.0[..], &samples.0[..]),
+            (&weights.1[..], &samples.1[..]),
+        ] {
+            let parts = weights.as_chunks().0.iter().zip(samples.as_chunks().0);
+            for (weights, samples) in parts {
+                let (weights, samples) = (load(weights), load(samples));
+                let even = _mm256_mul_epi32(weights, samples);
+                let odd = _mm256_mul_epi32(
+                    _mm256_srli_epi64::<32>(weights),
+                    _mm256_srli_epi64::<32>(samples),
+                );
+                sums = _mm256_add_epi64(sums, _mm256_add_epi64(even, odd));
+            }
+        }
+        let high = _mm256_extracti128_si256::<1>(sums);
+        let sums = _mm_add_epi64(_mm256_castsi256_si128(sums), high);
+        _mm_cvtsi128_si64(_mm_add_epi64(sums, _mm_unpackhi_epi64(sums, sums)))
     }
 
     #[target_feature(enable = "avx2")]
@@ -161,6 +251,44 @@ mod tests {
         #[inline(always)]
         fn run<K: Kernels>(self, kernels: K) -> f32 {
             kernels.adapt(self.0, self.1, self.2)
+        }
+    }
+
+    struct Sum<'a>(&'a [i32; 48], &'a [i32; 48]);
+
+    impl Task for Sum<'_> {
+        type Output = (i32, i64);
+
+        #[inline(always)]
+        fn run<K: Kernels>(self, kernels: K) -> (i32, i64) {
+            let split = |numbers: &'_ [i32; 48]| {
+                let (own, other) = numbers.split_at(32);
+                (own.try_into().unwrap(), other.try_into().unwrap())
+            };
+            let ((a, b), (c, d)): (([i32; 32], [i32; 16]), _) = (split(self.0), split(self.1));
+            let (weights, samples) = ((&a, &b), (&c, &d));
+            (
+                kernels.sum(weights, samples),
+                kernels.wide_sum(weights, samples),
+            )
+        }
+    }
+
+    #[test]
+    fn all_versions_sum_identically() {
+        let mut state = 1_u32;
+        let mut noise = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            state as i32
+        };
+        for _ in 0..2_000 {
+            let weights = [0; 48].map(|_| noise());
+            let samples = [0; 48].map(|_| noise() >> 8);
+            let products = weights.iter().zip(&samples);
+            let expected: i64 = products.map(|(&a, &b)| i64::from(a) * i64::from(b)).sum();
+            let expected = (expected as i32, expected);
+            assert_eq!(Sum(&weights, &samples).run(Plain), expected);
+            assert_eq!(run(Sum(&weights, &samples)), expected);
         }
     }
 

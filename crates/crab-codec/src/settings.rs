@@ -23,9 +23,18 @@ pub struct Filter {
     pub rate: u16,
 }
 
-/// The settings that a frame is coded with. The decoder reads them from the frame.
+/// How frames are coded. The decoder reads it from each frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Settings {
+pub enum Settings {
+    /// The encoder calculates coefficients for the predictions and stores them. Fast to decode.
+    Stored,
+    /// The encoder and the decoder both keep learning how to predict. Smaller, but slower.
+    Adaptive(Adaptive),
+}
+
+/// Predictors that learn from the audio that they already know.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Adaptive {
     /// 1 to 4. Their predictions are averaged, with more weight for those that did well lately.
     pub solvers: Vec<Solver>,
     /// At most 8, with at most 4,096 taps for both channels of a pair in total. Each one predicts
@@ -41,25 +50,21 @@ impl Default for Settings {
 }
 
 impl Settings {
-    pub(crate) const MAX_SOLVERS: usize = 4;
-    pub(crate) const MAX_FILTERS: usize = 8;
-    /// Of all filters together, to limit the time that a frame can take.
-    pub(crate) const MAX_TAPS: u32 = 4096;
-
-    /// Files are about 1% larger than with [`Settings::normal`], in about 20% less time.
+    /// Files are about 2.5% larger than with [`Settings::normal`]. Encoding is about 2.5 times as fast,
+    /// and decoding about 5 times.
     pub fn fast() -> Self {
-        Self::new(&[(16, 128, 3)], &[(32, 0, 2949), (16, 0, 2949)])
+        Self::Stored
     }
 
     /// The default.
     pub fn normal() -> Self {
         Self::new(
-            &[(16, 128, 3)],
-            &[(256, 0, 3933), (32, 0, 2949), (16, 0, 2949)],
+            &[(16, 128, 4), (8, 128, 1)],
+            &[(256, 32, 3933), (32, 0, 2949), (16, 0, 2949)],
         )
     }
 
-    /// Files are about 0.8% smaller than with [`Settings::normal`], in about 3.6 times the time.
+    /// Files are about 0.6% smaller than with [`Settings::normal`], in about 3 times the time.
     pub fn max() -> Self {
         Self::new(
             &[(32, 128, 6), (16, 128, 4), (16, 128, 2), (8, 32, 2)],
@@ -84,11 +89,25 @@ impl Settings {
             other_taps,
             rate,
         };
-        Self {
+        Self::Adaptive(Adaptive {
             solvers: solvers.iter().map(solver).collect(),
             filters: filters.iter().map(filter).collect(),
+        })
+    }
+
+    pub(crate) fn is_valid(&self) -> bool {
+        match self {
+            Self::Stored => true,
+            Self::Adaptive(adaptive) => adaptive.is_valid(),
         }
     }
+}
+
+impl Adaptive {
+    pub(crate) const MAX_SOLVERS: usize = 4;
+    pub(crate) const MAX_FILTERS: usize = 8;
+    /// Of all filters together, to limit the time that a frame can take.
+    pub(crate) const MAX_TAPS: u32 = 4096;
 
     pub(crate) fn is_valid(&self) -> bool {
         let taps = self.filters.iter();

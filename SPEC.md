@@ -10,7 +10,7 @@
 
 - Sizes are in bytes of 8 bits. Integers in the file are little-endian. `u8`, `u16`, `u32` and `u64` are unsigned.
 - Ranges such as `0..n` include the start and leave out the end.
-- Unless stated otherwise, **numbers are integers** and results are exact. Signed integers of 64 bits are large enough, except for the unsigned state of the range decoder (section 4).
+- Unless stated otherwise, **numbers are integers** and results are exact. Signed integers of 64 bits are large enough, except for the unsigned states of the decoders in sections 4 and 7.1.
 - **Floating-point numbers** are used only in sections 4.4 and 6.1 to 6.4, as described in section 1.1.
 - `a >> n` divides by 2^n and rounds down, also for negative numbers. `a << n` multiplies by 2^n.
 - `a / b` rounds towards zero.
@@ -77,7 +77,7 @@ Kind 0 ends the metadata. Its size and data checksum are 0. The first frame, or 
 | 1 | Tags: the data of a FLAC `VORBIS_COMMENT` block, without the 4-byte header that FLAC puts before it. At most one block |
 | 2 | Picture: the data of a FLAC `PICTURE` block, likewise |
 | 3 | Cue sheet: the data of a FLAC `CUESHEET` block, likewise |
-| 4 | Original file: what is needed to restore the file that was encoded (section 8). At most one block |
+| 4 | Original file: what is needed to restore the file that was encoded (section 9). At most one block |
 | 5 | Padding: room for later changes. The contents are ignored |
 
 FLAC's blocks are described in [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639), sections 8.6 to 8.8. Integers inside them have the byte order that FLAC uses. If a kind that may occur once occurs more often, the first block counts.
@@ -139,12 +139,15 @@ The first byte is the type of the frame:
 | Type | Name | Contents after the first byte |
 | ---: | --- | --- |
 | 0 | Verbatim | All samples of the first channel, then of the second, and so on, as signed integers of `sample bytes` bytes |
-| 1 | Compressed | See below |
+| 1 | Adaptive | See below |
 | 2 | Constant | One signed 3-byte integer for each channel. All its samples in this frame have that value |
+| 3 | Stored | See section 7 |
 
-Other types are invalid. So is a payload that is too short, or a verbatim or constant sample that does not fit in the bits per sample. Bytes after the end of the contents are ignored.
+Other types are invalid. So is a payload that is too short, or a verbatim or constant sample that does not fit in the bits per sample. Bytes after the end of the contents are ignored, except in a stored frame.
 
-A compressed payload continues with these fields:
+**Adaptive** frames predict each sample with coefficients that the decoder calculates from earlier samples. **Stored** frames contain the coefficients, which makes decoding much faster but usually takes more space.
+
+An adaptive payload continues with these fields:
 
 | Type | Contents |
 | --- | --- |
@@ -509,27 +512,241 @@ for i in 0..4:
     average[i] = average[i] - (average[i] >> s) + ((magnitude * 65536) >> s)
 ```
 
-## 7. Notes for encoders
+## 7. Stored coefficients
+
+After the type, a stored payload continues with these fields:
+
+| Type | Contents |
+| --- | --- |
+| `u8` | Unused bits `u`, as in section 3 |
+| `u8` for each channel | 1 if the channel is renumbered, otherwise 0 |
+| Remaining bytes | Runs |
+
+A **run** is data that is decoded as in section 7.1. The runs follow each other directly:
+
+1. If any channel is renumbered: one run with one lane. It has the used values of these channels, in order (section 5).
+2. For each pair of channels: one run for every **part**. Parts are 16,384 samples long, and the last one has what is left. The number of lanes is the number of channels that are coded together, 1 or 2.
+
+The payload ends with the last run. More data makes the frame invalid. `limit`, the pairs and the last steps are as in section 3.
+
+### 7.1 Decoding a run
+
+This is an asymmetric numeral system. Each lane has a `state`, an unsigned 64-bit integer. **Start:** for each lane, read two `u32`: first the highest 32 bits of its state, then the lowest.
+
+Every operation uses the state of the current lane:
+
+```text
+bits from the state, and the rest:
+    raw(count):                         count is at most 31
+        value = state mod 2^count
+        state = state >> count
+
+    bit with probability one:           in units of 1/65536
+        value = state mod 65536
+        if value < one:
+            bit = 1
+            state = (state >> 16) * one + value
+        else:
+            bit = 0
+            state = (state >> 16) * (65536 - one) + value - one
+
+    symbol with a row of end[0] to end[15]:
+        value = state mod 32768
+        symbol = the first i for which value < end[i]
+        start = end[symbol - 1], or 0 if symbol is 0
+        state = (state >> 15) * (end[symbol] - start) + value - start
+```
+
+**After every operation**, if `state < 2^32`: `state = state * 2^32 + w`, where `w` is the next `u32` of the payload. The lanes share the payload, and each one takes the next word when it needs one.
+
+At the end of a run, every state must be exactly 2^32. If it is not, or if the payload was too short, the frame is invalid.
+
+### 7.2 Blocks
+
+A part is divided into blocks. Lane 0 reads the division with `blocks(16384, samples in the part)`, which gives the lengths of the blocks:
+
+```text
+blocks(size, left):
+    half = size / 2
+    if size > 1024:
+        if left <= half:
+            return blocks(half, left)
+        if raw(1) is 1:
+            return blocks(half, half), then blocks(half, left - half)
+    return min(size, left)
+```
+
+Then follow the blocks. For each block, read the coefficients of the first channel with lane 0, then those of the second channel with lane 1 (section 7.4). After that come its samples (section 7.5).
+
+### 7.3 Numbers
+
+Coefficients and residuals are read in the same way. `fast` and `slow` say how large the number is expected to be, in units of 1/65536:
+
+```text
+scaled = (fast * 3 + slow * 5) / 8 + 4096
+e = floor_log2(scaled)
+split = max(e - 16, 0)
+level = (e - split - 12) * 4 + ((scaled >> (e - 2)) mod 4)
+trend = 0
+if 4 * (fast + 4096) >= 3 * (slow + 4096): trend = trend + 1
+if 2 * (fast + 4096) >= 3 * (slow + 4096): trend = trend + 1
+
+quotient = symbol read with row level * 3 + trend of the table in section 7.6
+if quotient is 15:
+    size = raw(5)
+    quotient = 15 + raw(size)
+number = ((quotient << split) + raw(split)) mod 2^32
+result = number >> 1 if number is even, otherwise -1 - (number >> 1)
+```
+
+### 7.4 Coefficients
+
+Each channel has 32 coefficients `own` for its own samples. If it is part of a pair, it also has 16 coefficients `other` for the other channel. Those that are not in the file are 0.
+
+```text
+shift = raw(4)
+count = raw(6)
+ratio = 256
+for i from count - 1 down to 0:
+    if the channel is coded alone:  c = own[i],               size = own_size[i]
+    else if i mod 3 is 1:           c = other[i / 3],         size = other_size[i / 3]
+    else:                           c = own[i - (i + 2) / 3], size = own_size[i - (i + 2) / 3]
+    expected = (size * ratio) << shift
+    c = number read with fast = expected and slow = expected
+    seen = (abs(c) << 16) / (size << shift)
+    ratio = max(ratio - ratio / 8 + min(seen, 2560) / 8, 32)
+```
+
+The frame is invalid if `count` is more than 48, or more than 32 for a channel that is coded alone.
+
+`own_size` for index 0 to 31, and `other_size` for index 0 to 15:
+
+```text
+ 572  644  597  501  407  347  275  245  237  192  187  190  163  171  144  155
+ 157  131  123  119  100  102   86   78   74   65   63   57   48   53   40   20
+
+ 134  185  238  243  218  229  241  204  166  191  187  145  111   94   81   53
+```
+
+### 7.5 Samples
+
+For each moment `t` in the block, decode the sample of the first channel with lane 0, then the one of the second channel with lane 1:
+
+```text
+sum = own[0] * (sample of this channel at t - 1) + own[1] * (at t - 2) + … + own[31] * (at t - 32)
+```
+
+If the channel is part of a pair, add `other[0]` to `other[15]` times 16 samples of the other channel, also newest first. For the first channel, `other[0]` belongs to the sample at `t - 1`. For the second channel, it belongs to the one at `t`, which is already known. Samples before the start of the frame are 0. Samples from earlier blocks and parts are used as usual.
+
+```text
+sum = sum + (1 << shift) - 1
+if limit > 32768: prediction = clamp(sum >> shift, -2^23, 2^23)
+otherwise:        prediction = wrap32(sum) >> shift
+residual = number read with fast and slow
+sample = clamp(wrap32(prediction + residual), -limit, limit - 1)
+```
+
+Each channel has its own `fast`, `slow` and `count`, which start at 0 in every frame and continue through all its blocks and parts. Update them after each sample:
+
+```text
+magnitude = residual if residual >= 0, otherwise -1 - residual
+count = count + 1
+s = min(floor_log2(count), 3)
+fast = fast - (fast >> s) + ((magnitude * 65536) >> s)
+s = min(floor_log2(count), 6)
+slow = slow - (slow >> s) + ((magnitude * 65536) >> s)
+```
+
+### 7.6 Probabilities
+
+Each row has `end[0]` to `end[15]`: the probability of each symbol together with all symbols before it, in units of 1/32768. The numbers were measured on recordings. The first row is number 0.
+
+```text
+32249 32746 32755 32756 32757 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+17734 18065 18070 18154 18155 18212 18213 18214 18272 18330 18331 18332 18390 18447 18505 32768
+32249 32746 32755 32756 32757 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+31286 32688 32752 32756 32757 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+31286 32688 32752 32756 32757 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+31286 32688 32752 32756 32757 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+30380 32582 32743 32755 32757 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+30380 32582 32743 32755 32757 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+30380 32582 32743 32755 32757 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+29524 32436 32724 32753 32757 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+29524 32436 32724 32753 32757 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+29524 32436 32724 32753 32757 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+28327 32156 32674 32745 32756 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+28238 32055 32572 32745 32756 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+28327 32156 32674 32745 32756 32758 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+26874 31699 32566 32722 32751 32757 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+26790 31702 32566 32722 32751 32757 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+26874 31699 32566 32722 32751 32757 32759 32760 32761 32762 32763 32764 32765 32766 32767 32768
+25564 31176 32409 32680 32740 32754 32758 32760 32761 32762 32763 32764 32765 32766 32767 32768
+25483 31181 32410 32680 32740 32754 32758 32760 32761 32762 32763 32764 32765 32766 32767 32768
+25564 31176 32409 32680 32740 32754 32758 32760 32761 32762 32763 32764 32765 32766 32767 32768
+24375 30611 32207 32616 32721 32749 32757 32759 32761 32762 32763 32764 32765 32766 32767 32768
+24375 30611 32207 32616 32721 32749 32757 32759 32761 32762 32763 32764 32765 32766 32767 32768
+24375 30611 32207 32616 32721 32749 32757 32759 32761 32762 32763 32764 32765 32766 32767 32768
+22785 29720 31832 32475 32671 32732 32751 32758 32760 32762 32763 32764 32765 32766 32767 32768
+22642 29637 31735 32477 32672 32732 32751 32758 32760 32762 32763 32764 32765 32766 32767 32768
+22785 29720 31832 32475 32671 32732 32751 32758 32760 32762 32763 32764 32765 32766 32767 32768
+20962 28509 31227 32206 32559 32687 32733 32751 32758 32761 32763 32764 32765 32766 32767 32768
+20831 28433 31134 32209 32560 32687 32733 32751 32758 32761 32763 32764 32765 32766 32767 32768
+20962 28509 31227 32206 32559 32687 32733 32751 32758 32761 32763 32764 32765 32766 32767 32768
+19410 27318 30540 31854 32389 32608 32698 32735 32751 32758 32761 32763 32765 32766 32767 32768
+19349 27232 30444 31857 32391 32609 32698 32735 32751 32758 32761 32763 32765 32766 32767 32768
+19410 27318 30540 31854 32389 32608 32698 32735 32751 32758 32761 32763 32765 32766 32767 32768
+18071 26172 29805 31433 32164 32492 32640 32707 32737 32751 32758 32762 32764 32766 32767 32768
+17958 26111 29721 31442 32168 32494 32641 32707 32737 32751 32758 32762 32764 32766 32767 32768
+18071 26172 29805 31433 32164 32492 32640 32707 32737 32751 32758 32762 32764 32766 32767 32768
+15596 23716 27731 30198 31386 32118 32531 32646 32704 32734 32749 32757 32761 32764 32766 32768
+16274 24515 28584 30619 31637 32147 32402 32530 32595 32730 32747 32756 32761 32764 32766 32768
+16377 24566 28661 30709 31734 32246 32503 32632 32697 32730 32747 32756 32761 32764 32766 32768
+ 9751 17810 22642 27021 29095 30690 31527 32110 32254 32548 32654 32752 32758 32762 32765 32768
+12731 20860 25532 28523 30295 31491 31918 32439 32546 32689 32722 32741 32752 32759 32763 32768
+14557 22645 27139 29636 31024 31795 32224 32463 32596 32670 32712 32736 32749 32757 32762 32768
+ 7560 14821 19996 24449 27283 29620 30882 31952 32256 32519 32560 32697 32702 32762 32765 32768
+ 8468 15271 20616 25050 27554 29906 30971 31989 32315 32603 32639 32670 32696 32761 32764 32768
+13102 20963 25681 28511 30210 31230 31842 32210 32431 32564 32644 32693 32722 32740 32752 32768
+ 6867 13398 18371 23144 25912 28845 30032 31439 31940 32467 32598 32697 32739 32752 32764 32768
+ 7031 13931 19121 23997 26870 29500 30631 31808 32175 32572 32660 32721 32740 32753 32760 32768
+11892 19332 24168 27383 29301 30522 31299 31896 32211 32412 32540 32622 32675 32709 32730 32768
+ 9034 16810 22734 26823 29414 30972 31840 32316 32543 32655 32708 32735 32747 32754 32758 32768
+ 9206 17243 23414 27589 30106 31482 32172 32499 32644 32709 32736 32749 32755 32759 32762 32768
+ 8098 15334 21162 25342 28143 29864 30906 31539 31910 32150 32303 32415 32489 32542 32580 32768
+ 7465 14200 19770 24051 27159 29289 30689 31557 32078 32390 32558 32649 32702 32729 32743 32768
+ 7578 14511 20296 24735 27878 29944 31203 31935 32332 32542 32650 32704 32731 32746 32754 32768
+ 6706 12872 18027 22354 25627 27999 29579 30557 31220 31659 31940 32151 32278 32378 32452 32768
+ 6385 12291 17465 21682 24973 27476 29226 30471 31306 31864 32218 32435 32564 32646 32692 32768
+ 6458 12498 17811 22193 25603 28104 29840 30992 31719 32163 32422 32572 32656 32703 32729 32768
+ 5631 10989 15676 19707 23095 25706 27600 28991 29988 30665 31176 31563 31831 32017 32166 32768
+ 5530 10771 15502 19568 22876 25534 27563 29119 30254 31056 31627 32013 32280 32451 32561 32768
+ 5592 10925 15767 19968 23420 26156 28230 29741 30792 31507 31977 32280 32470 32588 32657 32768
+ 4904  9559 13906 17722 20981 23703 25872 27540 28789 29741 30431 30965 31358 31664 31874 32768
+```
+
+## 8. Notes for encoders
 
 An encoder may make any choice that a decoder can follow. This section describes the current one.
 
 - **Frame length:** 2 seconds, but at least 16,384 samples per channel.
-- **Frame type:** constant if possible. Verbatim if that is smaller than compressed.
+- **Frame type:** constant if possible. Verbatim if that is smaller. Otherwise stored for the preset `fast`, and adaptive for the others.
 - **Unused bits:** the largest number that fits all samples of the frame.
 - **Solvers and filters** for each preset. Solvers are written as samples/block/memory, and filters as taps + taps for the other channel:
 
 | Preset | Solvers | Filters |
 | --- | --- | --- |
-| `fast` | 16/128/3 | 32, 16 |
-| `normal` | 16/128/3 | 256, 32, 16 |
+| `normal` | 16/128/4, 8/128/1 | 256 + 32, 32, 16 |
 | `max` | 32/128/6, 16/128/4, 16/128/2, 8/32/2 | 1,024 + 256, 512 + 32, 128, 32, 16 |
 
 - **Learning rates:** 2,949 for 16 and 32 taps, 3,933 for 128 and 256 taps, and 2,622 for 512 and 1,024 taps.
+- **Stored coefficients:** calculated with least squares from the sums of products over each block. One solution shows how much every number of coefficients would leave over. Together with the estimated size of the coefficients, this gives the number of coefficients, the shift and the division into blocks. The number of coefficients is a multiple of 4, and the shift is 4 to 14.
 - **Renumbering:** tried if fewer than 95% of the values that are no louder than the average magnitude are used, and kept if the frame gets smaller.
 
 The range encoder must produce data from which the decoder in section 4 reads the intended values. Bytes at the end that are 0 can be left out.
 
-## 8. Original file
+The encoder for section 7.1 does the steps of a run in reverse. It starts with the state 2^32 and the last number, and writes the words from back to front.
+
+## 9. Original file
 
 A metadata block of kind 4 makes it possible to restore the encoded file byte for byte. It holds everything in that file outside the audio:
 

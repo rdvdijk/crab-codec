@@ -101,7 +101,7 @@ struct EncodeArgs {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Preset {
-    /// Quicker, with slightly larger files
+    /// Much quicker, especially to decode, with larger files that are still smaller than FLAC
     Fast,
     Normal,
     /// The smallest files, but slower to encode and decode
