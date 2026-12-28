@@ -66,9 +66,8 @@ impl Drop for Threads {
     }
 }
 
-/// The most samples of all channels together that jobs may hold at the same time. They take 512 MiB,
-/// and up to twice as much while a frame is being decoded. Ordinary audio stays far below this, but
-/// a tiny file can claim many frames of the largest size.
+/// The most samples of all channels together that jobs may hold at the same time. They take 512 MiB.
+/// Ordinary audio stays far below this, but a tiny file can claim many frames of the largest size.
 const MAX_WAITING_SAMPLES: usize = 1 << 27;
 
 /// Results in the order in which their jobs were added, whatever order they finish in.
@@ -99,7 +98,9 @@ impl<T: Send + 'static> OrderedResults<T> {
     /// Callers must take a result before they add more, which bounds the memory in use.
     pub fn is_full(&self) -> bool {
         // Some threads are slower than others, and the oldest result may be on one of those.
-        let limit = self.pool.as_ref().map_or(1, |pool| 2 * pool.threads());
+        // Two jobs for each thread were not faster, but took more memory.
+        let threads = self.pool.as_ref().map(ThreadPool::threads);
+        let limit = threads.map_or(1, |threads| (3 * threads).div_ceil(2));
         self.results.len() >= limit || self.samples >= MAX_WAITING_SAMPLES
     }
 

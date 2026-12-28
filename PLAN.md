@@ -79,7 +79,7 @@ The filter settings are stored in each frame, so the decoder does not need to kn
 
 ## Parallelism and speed
 
-- **Between frames:** the calling thread reads and writes files and calculates the hash. A pool of threads encodes or decodes the frames, and the results are put back in order. At most two frames per thread are in progress, so memory use depends on the thread count and not on the file length.
+- **Between frames:** the calling thread reads and writes files and calculates the hash. A pool of threads encodes or decodes the frames, and the results are put back in order. At most one and a half frames per thread are in progress, and their buffers are used again, so memory use depends on the thread count and not on the file length.
 - **Dynamic scheduling:** workers take the next frame when they are free. This matters on CPUs with mixed fast and slow cores, such as the i7-12700H in the development machine.
 - **Decoding:** the frame index lets workers start anywhere in the file. For piped input, a reader finds the frames in sequence and still passes them to the workers.
 - **Many files:** all files share one pool, so short files keep every core busy too.
@@ -274,6 +274,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] Final benchmarks with settings and versions, in `benchmarks/report.html`
 - [ ] Try the command on Windows and macOS. The code was reviewed for both, but never compiled or run there
 - [x] README and API documentation
+- [x] Lower the memory use without changing the files. See [Results](#memory-use-2026-12-28)
 - [ ] Version 1.0. The version is now `1.0.0-rc.1`, until Windows and macOS are tested
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
@@ -322,6 +323,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 | 2026-12-27 | Format version 1 is frozen. Every later version of CRAB must read these files, and existing reference files never change |
 | 2026-12-27 | No FLAC output. It is unusual for a codec's own tools and would need a FLAC encoder. Metadata is stored as in FLAC, so it can be added later |
 | 2026-12-27 | Scaling is compared with independent runs instead of the number of cores, because the power limit of a laptop slows all cores down when many of them work |
+| 2026-12-28 | Lower the memory use only in ways that keep files identical. Frames stay 4 seconds long: 2 seconds would halve the memory again, but make files about 0.1% larger |
 
 ## Results
 
@@ -466,7 +468,7 @@ All commands were used on the tuning set: 24 recordings, 134 minutes.
 - **CRAB makes every one of the 47 files smaller than FLAC does**, with all three presets. Only OptimFROG at its strongest setting makes smaller files in total.
 - **One group of held-out recordings, `hairy-larry`, is unusual:** CRAB and OptimFROG save more than 20% there. Without it, CRAB saves 2.8%, 3.5% and 3.9% (`fast`, `normal`, `max`).
 - **Monkey's Audio and ALAC do not detect 16-bit audio in 24-bit files.** Without those files, Monkey's Audio at extra high saves 2.4% (tuning) and 2.6% (held-out).
-- **Memory is CRAB's weak point:** about 150 MiB for encoding and 70 MiB for decoding with 20 threads. FLAC needs 16 and 3 MiB.
+- **Memory is CRAB's weak point:** about 150 MiB for encoding and 70 MiB for decoding with 20 threads. FLAC needs 16 and 3 MiB. This was [improved later](#memory-use-2026-12-28).
 
 ### Hardening, 2026-12-27
 
@@ -489,3 +491,20 @@ Measured with version `1.0.0-rc.1` and shown in full in [benchmarks/report.html]
 
 - **All size and speed goals are met.** All 47 files are smaller than with FLAC. The scaling goal was measured in milestone 4 and not again.
 - **The hardening changed no file size**, and there is no sign that it cost speed. Every codec in this run was 11% to 37% faster than in the run three hours earlier, including those that did not change. That difference comes from the laptop, so compare speeds only within one run.
+
+### Memory use, 2026-12-28
+
+Highest memory use and time for 3 minutes of audio with the default preset. With 20 threads, these are medians of five runs that alternate between the versions. Memory with 1 and 8 threads comes from one run.
+
+| Audio | Threads | Encoding before | Now | Decoding before | Now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 44.1 kHz, 16-bit | 1 | 14 MiB | 8 MiB | 8 MiB | 9 MiB |
+| 44.1 kHz, 16-bit | 8 | 73 MiB | 29 MiB | 35 MiB | 29 MiB |
+| 44.1 kHz, 16-bit | 20 | 146 MiB | 58 MiB | 66 MiB | 58 MiB |
+| 96 kHz, 24-bit | 20 | 293 MiB | 123 MiB | 142 MiB | 123 MiB |
+
+- **What changed:** the encoder writes samples straight into the buffers that it works on, instead of making up to four copies. Buffers are used again for later frames. One and a half frames for each thread are in progress instead of two.
+- **Files did not change:** excerpts of 40 test recordings are byte-identical with all three presets, and all 47 full recordings have the same size as before. The pinned files and reference files are the same too.
+- **Speed is the same** within the differences between runs, with 1, 8 and 20 threads.
+- **Only the reading of extreme silent files became slower:** a 3 kB file that holds 4 minutes of 8-channel silence at 768 kHz takes about 9.6 instead of 7.5 seconds to check, because one thread now puts the channels together. It takes 0.7 GB, as before.
+- **The report was measured again.** With 20 threads and the default preset, it shows 62 MiB for encoding (was 150) and 58 MiB for decoding (was 69). A first run was thrown away, because the laptop was still warm from the tests and slowed down the codecs that are measured first. Let the computer cool down before recording a run.

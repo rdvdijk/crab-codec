@@ -202,7 +202,8 @@ impl FrameHeader {
         valid.then_some(header)
     }
 
-    fn total_bytes(&self) -> usize {
+    /// The size of the header and the payload.
+    pub fn total_bytes(&self) -> usize {
         Self::BYTES + self.payload_bytes as usize
     }
 }

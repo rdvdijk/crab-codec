@@ -1,7 +1,9 @@
+use crate::buffers::Buffers;
 use crate::container::{FileHeader, Footer, FrameHeader, Index, Item, MetadataBlock, Source};
 use crate::error::Error;
 use crate::format::{AudioFormat, AudioHasher};
 use crate::frame::decode_frame;
+use crate::least_squares::PADDING;
 use crate::pool::{OrderedResults, ThreadPool};
 use std::io::{self, Read, Seek};
 
@@ -32,6 +34,7 @@ pub struct Decoder<R> {
     position: u64,
     /// Parts of the file after `position` that were already read.
     parts: OrderedResults<Part>,
+    buffers: Buffers,
     /// The end of the last sample in `parts`, or in audio that was already returned.
     parts_end: u64,
     /// A frame that `parts` seems to contain already.
@@ -47,10 +50,17 @@ pub struct Decoder<R> {
 
 enum Part {
     /// `None` if the frame is invalid.
-    Frame(Option<Block>),
+    Frame(Option<DecodedFrame>),
     Footer(Footer),
     EndOfFile,
     ReadError(io::Error),
+}
+
+struct DecodedFrame {
+    /// The position in the file of the first sample, counted per channel.
+    position: u64,
+    /// In the form that [`decode_frame`] gives.
+    channels: Vec<Vec<i32>>,
 }
 
 impl<R: Read> Decoder<R> {
@@ -63,7 +73,7 @@ impl<R: Read> Decoder<R> {
 
     /// Like [`Decoder::new`], but decodes on the threads of a pool.
     ///
-    /// The decoder then reads ahead in the input, by two frames for each thread.
+    /// The decoder then reads ahead in the input, by up to one and a half frames for each thread.
     pub fn with_pool(input: R, pool: ThreadPool) -> Result<Self, Error> {
         Self::open(input, Some(pool))
     }
@@ -91,6 +101,7 @@ impl<R: Read> Decoder<R> {
             index: None,
             position: 0,
             parts: OrderedResults::new(pool),
+            buffers: Buffers::default(),
             parts_end: 0,
             repeated: None,
             hasher: Some(AudioHasher::new(&header.format)),
@@ -134,7 +145,8 @@ impl<R: Read> Decoder<R> {
         while !self.finished {
             self.read_ahead();
             match self.parts.next() {
-                Some(Part::Frame(block)) => {
+                Some(Part::Frame(frame)) => {
+                    let block = frame.map(|frame| self.interleave(frame));
                     let Some(block) = block.and_then(|block| self.unread_part(block)) else {
                         continue;
                     };
@@ -189,9 +201,19 @@ impl<R: Read> Decoder<R> {
                     if end > self.position {
                         self.parts_end = self.parts_end.max(end);
                         let format = self.header.format;
-                        let samples = header.samples as usize * usize::from(format.channels);
-                        self.parts.add(samples, move || {
-                            Part::Frame(decode_block(&header, first, &payload, &format))
+                        let samples = header.samples as usize;
+                        let buffers = self.buffers.clone();
+                        let total = samples * usize::from(format.channels);
+                        self.parts.add(total, move || {
+                            let mut channels: Vec<_> = (0..format.channels)
+                                .map(|_| buffers.take(PADDING + samples))
+                                .collect();
+                            let bits = format.bits.into();
+                            let valid = decode_frame(&payload, &mut channels, samples, bits);
+                            Part::Frame(valid.map(|()| DecodedFrame {
+                                position: first,
+                                channels,
+                            }))
                         });
                     }
                     continue;
@@ -202,6 +224,26 @@ impl<R: Read> Decoder<R> {
             };
             self.parts.add_ready(part);
             self.input_ended = true;
+        }
+    }
+
+    fn interleave(&self, frame: DecodedFrame) -> Block {
+        // Small enough for the processor's cache, which makes this much faster for many channels.
+        const PIECE: usize = 1024;
+        let count = frame.channels.len();
+        let mut samples = vec![0; count * (frame.channels[0].len() - PADDING)];
+        for (at, piece) in samples.chunks_mut(count * PIECE).enumerate() {
+            for (i, channel) in frame.channels.iter().enumerate() {
+                let outputs = piece[i..].iter_mut().step_by(count);
+                for (output, sample) in outputs.zip(&channel[PADDING + at * PIECE..]) {
+                    *output = *sample;
+                }
+            }
+        }
+        self.buffers.give_back(frame.channels);
+        Block {
+            position: frame.position,
+            samples,
         }
     }
 
@@ -292,22 +334,4 @@ impl<R: Read + Seek> Decoder<R> {
         };
         Ok(self.index.insert(index))
     }
-}
-
-fn decode_block(
-    header: &FrameHeader,
-    position: u64,
-    payload: &[u8],
-    format: &AudioFormat,
-) -> Option<Block> {
-    let length = header.samples as usize;
-    let channels = decode_frame(payload, format.channels.into(), length, format.bits.into())?;
-    let mut samples = vec![0; channels.len() * length];
-    for (i, channel) in channels.iter().enumerate() {
-        let outputs = samples[i..].iter_mut().step_by(channels.len());
-        for (output, sample) in outputs.zip(channel) {
-            *output = *sample;
-        }
-    }
-    Some(Block { position, samples })
 }

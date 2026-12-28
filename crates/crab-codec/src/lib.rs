@@ -58,6 +58,7 @@
 //! Everything that influences decoding uses integer arithmetic only, so that every platform
 //! reconstructs exactly the same samples.
 
+mod buffers;
 mod checksum;
 mod coder;
 mod container;

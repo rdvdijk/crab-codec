@@ -1,9 +1,11 @@
+use crate::buffers::Buffers;
 use crate::container::{
     FileHeader, Footer, FrameHeader, MAX_FRAME_LENGTH, MAX_FRAMES, MetadataBlock,
 };
 use crate::error::Error;
 use crate::format::{AudioFormat, AudioHasher};
 use crate::frame::{encode_frame, sample_range};
+use crate::least_squares::PADDING;
 use crate::pool::{OrderedResults, ThreadPool};
 use crate::settings::Settings;
 use std::io::Write;
@@ -31,10 +33,14 @@ pub struct Encoder<W: Write> {
     output: W,
     header: FileHeader,
     settings: Arc<Settings>,
-    /// Interleaved samples that do not fill a frame yet.
-    pending: Vec<i32>,
+    /// Channels that do not fill a frame yet, in the form that [`encode_frame`] needs. Empty
+    /// between two frames.
+    pending: Vec<Vec<i32>>,
+    /// Samples of all channels together in `pending`.
+    pending_samples: usize,
+    buffers: Buffers,
     /// Frames that are being encoded.
-    frames: OrderedResults<Vec<u8>>,
+    frames: OrderedResults<(FrameHeader, Vec<u8>)>,
     started_frames: u32,
     hasher: AudioHasher,
     samples: u64,
@@ -77,6 +83,8 @@ impl<W: Write> Encoder<W> {
             header,
             settings: Arc::new(options.settings),
             pending: Vec::new(),
+            pending_samples: 0,
+            buffers: Buffers::default(),
             frames: OrderedResults::new(options.pool),
             started_frames: 0,
             hasher: AudioHasher::new(&format),
@@ -97,10 +105,11 @@ impl<W: Write> Encoder<W> {
         }
         let full = self.header.frame_length as usize * self.channels();
         while !samples.is_empty() {
-            let (now, later) = samples.split_at(samples.len().min(full - self.pending.len()));
-            self.pending.extend(now);
+            let (now, later) = samples.split_at(samples.len().min(full - self.pending_samples));
+            self.add_to_pending(now);
+            self.hasher.update(now);
             samples = later;
-            if self.pending.len() == full {
+            if self.pending_samples == full {
                 self.start_frame()?;
             }
         }
@@ -109,7 +118,7 @@ impl<W: Write> Encoder<W> {
 
     /// Completes the file and returns the output.
     pub fn finish(mut self) -> Result<W, Error> {
-        if !self.pending.len().is_multiple_of(self.channels()) {
+        if !self.pending_samples.is_multiple_of(self.channels()) {
             return Err(Error::InvalidInput("the last sample lacks some channels"));
         }
         if !self.pending.is_empty() {
@@ -133,20 +142,44 @@ impl<W: Write> Encoder<W> {
         self.header.format.channels.into()
     }
 
+    fn add_to_pending(&mut self, samples: &[i32]) {
+        let count = self.channels();
+        if self.pending.is_empty() {
+            let length = PADDING + self.header.frame_length as usize;
+            self.pending = (0..count)
+                .map(|_| {
+                    let mut channel = self.buffers.take(length);
+                    channel.resize(PADDING, 0);
+                    channel
+                })
+                .collect();
+        }
+        let next = self.pending_samples % count;
+        for (i, channel) in self.pending.iter_mut().enumerate() {
+            let first = (i + count - next) % count;
+            channel.extend(samples.iter().skip(first).step_by(count));
+        }
+        self.pending_samples += samples.len();
+    }
+
     fn start_frame(&mut self) -> Result<(), Error> {
         let number = self.started_frames;
         if number == MAX_FRAMES {
             return Err(Error::InvalidInput("the audio is too long"));
         }
         self.started_frames += 1;
-        self.hasher.update(&self.pending);
-        self.samples += (self.pending.len() / self.channels()) as u64;
+        let total = std::mem::take(&mut self.pending_samples);
+        let samples = (total / self.channels()) as u32;
+        self.samples += u64::from(samples);
 
-        let samples = std::mem::take(&mut self.pending);
-        let format = self.header.format;
+        let mut channels = std::mem::take(&mut self.pending);
+        let bits = self.header.format.bits.into();
         let settings = Arc::clone(&self.settings);
-        self.frames.add(samples.len(), move || {
-            encode_whole_frame(number, &samples, &format, &settings)
+        let buffers = self.buffers.clone();
+        self.frames.add(total, move || {
+            let payload = encode_frame(&mut channels, bits, &settings);
+            buffers.give_back(channels);
+            (FrameHeader::new(number, samples, &payload), payload)
         });
         if self.frames.is_full() {
             self.write_frame()?;
@@ -156,33 +189,11 @@ impl<W: Write> Encoder<W> {
 
     /// Writes the oldest frame, once it is ready.
     fn write_frame(&mut self) -> Result<(), Error> {
-        if let Some(frame) = self.frames.next() {
-            self.output.write_all(&frame)?;
-            self.frame_bytes.push(frame.len() as u32);
+        if let Some((header, payload)) = self.frames.next() {
+            self.output.write_all(&header.to_bytes())?;
+            self.output.write_all(&payload)?;
+            self.frame_bytes.push(header.total_bytes() as u32);
         }
         Ok(())
     }
-}
-
-/// Encodes interleaved samples as a frame with its header.
-fn encode_whole_frame(
-    number: u32,
-    samples: &[i32],
-    format: &AudioFormat,
-    settings: &Settings,
-) -> Vec<u8> {
-    let count = usize::from(format.channels);
-    let channels: Vec<Vec<_>> = (0..count)
-        .map(|channel| {
-            let samples = samples[channel..].iter();
-            samples.step_by(count).copied().collect()
-        })
-        .collect();
-    let slices: Vec<_> = channels.iter().map(Vec::as_slice).collect();
-    let payload = encode_frame(&slices, format.bits.into(), settings);
-
-    let header = FrameHeader::new(number, channels[0].len() as u32, &payload);
-    let mut frame = header.to_bytes().to_vec();
-    frame.extend(payload);
-    frame
 }
