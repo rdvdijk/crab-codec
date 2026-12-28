@@ -36,10 +36,12 @@ pub fn record(codecs: &[&Codec], sets: &[String], fresh: bool) -> Result<()> {
     let single = measure_speeds(codecs, &clips, 1, &work.0)?;
     let long_clips = long_clips(&work.0)?;
     let parallel = measure_speeds(codecs, &long_clips, threads, &work.0)?;
-    let memory = codecs
-        .iter()
-        .map(|codec| measure_memory(codec, &long_clips[0], threads, &work.0))
-        .collect::<Result<Vec<_>>>()?;
+    let memory = |threads| {
+        let codecs = codecs.iter();
+        let memory = codecs.map(|codec| measure_memory(codec, &long_clips[0], threads, &work.0));
+        memory.collect::<Result<Vec<_>>>()
+    };
+    let (single_memory, parallel_memory) = (memory(1)?, memory(threads)?);
 
     let mut recordings = Vec::new();
     for set in sets {
@@ -71,12 +73,12 @@ pub fn record(codecs: &[&Codec], sets: &[String], fresh: bool) -> Result<()> {
     }
     let mut table = String::from(
         "name\tfamily\tversion\tencoder\tdecoder\tencode_1\tdecode_1\tencode_all\tdecode_all\t\
-         encode_mib\tdecode_mib\n",
+         encode_mib\tdecode_mib\tencode_mib_1\tdecode_mib_1\n",
     );
     for (i, codec) in codecs.iter().enumerate() {
         writeln!(
             table,
-            "{}\t{}\t{}\t{}\t{}\t{:.2}\t{:.2}\t{:.2}\t{:.2}\t{:.1}\t{:.1}",
+            "{}\t{}\t{}\t{}\t{}\t{:.2}\t{:.2}\t{:.2}\t{:.2}\t{:.1}\t{:.1}\t{:.1}\t{:.1}",
             codec.name,
             codec.family,
             codec.version(),
@@ -86,8 +88,10 @@ pub fn record(codecs: &[&Codec], sets: &[String], fresh: bool) -> Result<()> {
             single[i].decode,
             parallel[i].encode,
             parallel[i].decode,
-            memory[i].0,
-            memory[i].1,
+            parallel_memory[i].0,
+            parallel_memory[i].1,
+            single_memory[i].0,
+            single_memory[i].1,
         )?;
     }
 

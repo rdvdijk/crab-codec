@@ -139,6 +139,7 @@ const el = (tag, attrs = {}, ...children) => {
 const isCrab = codec => codec.family === "CRAB";
 const signed = (value, digits = 2) => `${value < 0 ? "−" : value > 0 ? "+" : ""}${Math.abs(value).toFixed(digits)}%`;
 const time = seconds => seconds >= 90 ? `${(seconds / 60).toFixed(1)} min` : `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
+const mebibytes = value => `${value.toFixed(value < 10 ? 1 : 0)} MiB`;
 const sum = (rows, name) => rows.reduce((total, row) => total + Number(row[name]), 0);
 const change = (rows, name) => 100 * (sum(rows, name) / sum(rows, BASE) - 1);
 
@@ -291,15 +292,15 @@ function draw() {
   for (const way of ["encode", "decode"]) {
     scatter($(`trade-${way}`), facts.map(fact => ({ ...fact, seconds: fact[way] })));
     bars($(way), sorted(fact => fact[way]).map(fact => ({ ...fact, value: fact[way] })), time);
-    const memory = fact => Number(fact.codec[`${way}_mib`]);
-    bars($(`${way}-memory`), sorted(memory).map(fact => ({ ...fact, value: memory(fact), lines: [`${memory(fact).toFixed(1)} MiB`] })), value => `${value.toFixed(0)} MiB`);
+    const memory = fact => Number(fact.codec[`${way}_mib${threads === "1" ? "_1" : ""}`]);
+    bars($(`${way}-memory`), sorted(memory).map(fact => ({ ...fact, value: memory(fact), lines: [`${memory(fact).toFixed(1)} MiB`] })), mebibytes);
   }
   for (const way of ["encode", "decode"]) {
     const limited = run.codecs.filter(codec => !codec[`${way}r`].includes("{threads}")).map(codec => codec.name);
     $(`${way}-note`).textContent = "Shorter is better. " + (threads === "1" ? "Every program used one thread."
       : `Every program could use ${run.info.threads} threads, but these can only use one: ${limited.join(", ")}.`);
   }
-  document.querySelectorAll(".memory").forEach(node => node.textContent = `Highest use with ${run.info.threads} threads allowed. Shorter is better.`);
+  document.querySelectorAll(".memory").forEach(node => node.textContent = `Highest use with ${threads === "1" ? "one thread" : `${run.info.threads} threads allowed`}. Shorter is better.`);
 
   const groups = [...new Set(rows.map(row => row.group))];
   const values = groups.map(group => run.codecs.slice(1).map(codec => change(rows.filter(row => row.group === group), codec.name)));
@@ -307,10 +308,10 @@ function draw() {
     groups.map((group, g) => [group, ...values[g].map(value => signed(value, 1))]),
     (r, c) => c === 0 ? "" : `background:color-mix(in srgb, var(--${values[r][c - 1] < 0 ? "smaller" : "larger"}) ${Math.min(1, Math.abs(values[r][c - 1]) / 8) * 45}%, var(--surface))`);
 
-  table($("numbers"), ["Codec", "Size", "Of WAV", "Against FLAC", "Encode, 1 thread", `Encode, ${run.info.threads}`, "Decode, 1 thread", `Decode, ${run.info.threads}`, "Encode memory", "Decode memory"],
+  table($("numbers"), ["Codec", "Size", "Of WAV", "Against FLAC", "Encode, 1 thread", `Encode, ${run.info.threads}`, "Decode, 1 thread", `Decode, ${run.info.threads}`, "Encode memory, 1 thread", `Encode memory, ${run.info.threads}`, "Decode memory, 1 thread", `Decode memory, ${run.info.threads}`],
     facts.map(({ codec, size }) => [codec.name, `${(sum(rows, codec.name) / 1e6).toFixed(1)} MB`, `${(100 * sum(rows, codec.name) / wav).toFixed(2)}%`, codec.name === BASE ? "—" : signed(size),
       ...["encode_1", "encode_all", "decode_1", "decode_all"].map(key => `${Number(codec[key]).toFixed(0)}×`),
-      ...["encode_mib", "decode_mib"].map(key => `${Number(codec[key]).toFixed(0)} MiB`)]));
+      ...["encode_mib_1", "encode_mib", "decode_mib_1", "decode_mib"].map(key => mebibytes(Number(codec[key])))]));
   drawChanges(rows);
 }
 
@@ -350,6 +351,7 @@ const count = sets.map(set => {
 $("method").append(
   el("p", {}, `Sizes: ${count}, all freely licensed. Every encoded file was decoded and compared with the original. For programs and settings that did not change, sizes can come from an earlier run.`),
   el("p", {}, "Speed with one thread: 25 seconds of every tuning recording. Speed with all threads: the first 3 minutes of one recording from each tuning group. The recordings differ, so do not compare the two exactly. Files were handled one at a time, and times include starting the program and reading and writing files. The best of up to three rounds counts; slow codecs get fewer rounds."),
+  el("p", {}, "Memory: the most that each program used for the first 3 minutes of one recording, 16-bit stereo at 44.1 kHz. Higher sample rates and bit depths can take more."),
   el("p", {}, "CRAB ran without its check after encoding, because the other codecs do not check either. By default, the crab command does check, which takes longer."),
   el("p", {}, "Speeds depend on the computer, and on a laptop also on its temperature. Differences of a few percent mean little."));
 table($("commands"), ["Codec", "Version", "Encoding", "Decoding"], run.codecs.map(codec => [codec.name, codec.version, el("code", {}, codec.encoder), el("code", {}, codec.decoder)]));
