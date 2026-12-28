@@ -728,4 +728,4 @@ What was tried for `fast`, on 12-second excerpts of 21 tuning recordings:
 
 - **Not kept:** trying both orders of the channels (0.02% for twice the solving), tables that learn now and then (0.04%), and parts of 32,768 samples (0.02%, more memory).
 - **24-bit audio** decodes 3.3 times as fast as before, because it needs 64-bit sums.
-- **Checked:** all tests on x86-64 and in the ARM64 emulator, with the same bytes. The Python decoder reads all 25 reference files. Fuzzing found no problems.
+- **Checked:** all tests on x86-64 and in the ARM64 emulator, with the same bytes. The Python decoder reads all 27 reference files. Fuzzing found no problems.

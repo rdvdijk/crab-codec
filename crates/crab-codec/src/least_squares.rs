@@ -251,20 +251,25 @@ impl<
     fn solve(&mut self, stereo: bool) {
         let inputs = if stereo { OWN + OTHER } else { OWN };
         let mut equations = Equations::<PARTS, EQUATIONS>::new(inputs);
-        for row in 0..=OWN {
+        for (row, sums) in self.own.iter().enumerate() {
             let to = if row == OWN { Self::TARGET } else { row };
-            for column in 0..OWN.min(row + 1) {
-                equations.set(to, column, self.own[row][column]);
+            for (column, &sum) in sums[..OWN.min(row + 1)].iter().enumerate() {
+                equations.set(to, column, sum);
             }
         }
         if stereo {
-            for column in 0..OTHER {
-                for row in 0..OWN {
-                    equations.set(OWN + column, row, self.cross[row][column]);
+            for (row, sums) in self.cross.iter().enumerate() {
+                for (column, &sum) in sums.iter().enumerate() {
+                    if row == OWN {
+                        equations.set(Self::TARGET, OWN + column, sum);
+                    } else {
+                        equations.set(OWN + column, row, sum);
+                    }
                 }
-                equations.set(Self::TARGET, OWN + column, self.cross[OWN][column]);
-                for row in column..OTHER {
-                    equations.set(OWN + row, OWN + column, self.other[row][column]);
+            }
+            for (row, sums) in self.other.iter().enumerate() {
+                for (column, &sum) in sums[..=row].iter().enumerate() {
+                    equations.set(OWN + row, OWN + column, sum);
                 }
             }
         }
@@ -425,10 +430,6 @@ impl<const PARTS: usize, const ROWS: usize> Equations<PARTS, ROWS> {
     /// depend on the size of the vectors.
     ///
     /// `energy` is the sum of squares of the predicted samples.
-    #[expect(
-        clippy::needless_range_loop,
-        reason = "the indices belong to several arrays"
-    )]
     #[inline(always)]
     fn solve(mut self, energy: i64) -> Option<[[i32; 4]; PARTS]> {
         /// Added to the diagonal, for inputs that are silent or depend on each other. The part
