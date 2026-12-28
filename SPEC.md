@@ -439,10 +439,10 @@ for i in 0..4:
 
 An encoder may make any choice that a decoder can follow. This section describes the current one.
 
-- **Frame length:** 4 seconds, but at least 16,384 samples per channel.
+- **Frame length:** 2 seconds, but at least 16,384 samples per channel.
 - **Frame type:** constant if possible. Verbatim if that is smaller than compressed.
 - **Unused bits:** the largest number that fits all samples of the frame.
-- **Filters:** 32 and 16 taps (`fast`), 256, 32 and 16 (`normal`), or 1,024, 256, 32 and 16 (`max`). Learning rates are 983, but 1,311 for filters of 256 taps or more.
+- **Filters:** 32 and 16 taps (`fast`), 256, 32 and 16 (`normal`), or 1,024, 256, 32 and 16 (`max`). Learning rates are 2,949 for 16 and 32 taps, 3,933 for 256 taps and 2,622 for 1,024 taps.
 - **Scale:** run only the least squares stage over the channel, and let `mean` be the average absolute error in units of 1/256 of a sample step. The scale is `max(bit_length(mean) - 8, 0)`.
 - **Renumbering:** tried if fewer than 95% of the values that are no louder than the average magnitude are used, and kept if the frame gets smaller.
 

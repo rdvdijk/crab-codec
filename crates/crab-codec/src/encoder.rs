@@ -11,7 +11,7 @@ use crate::settings::Settings;
 use std::io::Write;
 use std::sync::Arc;
 
-const FRAME_SECONDS: u32 = 4;
+const FRAME_SECONDS: u32 = 2;
 /// Keeps very low sample rates from spending most of the file on frame headers.
 const MIN_DEFAULT_FRAME_LENGTH: u32 = 1 << 14;
 
@@ -19,7 +19,7 @@ const MIN_DEFAULT_FRAME_LENGTH: u32 = 1 << 14;
 #[non_exhaustive]
 pub struct EncoderOptions {
     pub settings: Settings,
-    /// Samples per channel in each frame. About 4 seconds if this is `None`.
+    /// Samples per channel in each frame. About 2 seconds if this is `None`.
     pub frame_length: Option<u32>,
     pub metadata: Vec<MetadataBlock>,
     /// Encodes on these threads instead of the calling one. The memory in use grows with their number.

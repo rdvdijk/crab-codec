@@ -27,17 +27,17 @@ impl Settings {
 
     /// Files are about 1% larger than with [`Settings::normal`], in about 20% less time.
     pub fn fast() -> Self {
-        Self::new(&[(32, 983), (16, 983)])
+        Self::new(&[(32, 2949), (16, 2949)])
     }
 
     /// The default.
     pub fn normal() -> Self {
-        Self::new(&[(256, 1311), (32, 983), (16, 983)])
+        Self::new(&[(256, 3933), (32, 2949), (16, 2949)])
     }
 
     /// Files are about 0.4% smaller than with [`Settings::normal`], in about 1.5 times the time.
     pub fn max() -> Self {
-        Self::new(&[(1024, 1311), (256, 1311), (32, 983), (16, 983)])
+        Self::new(&[(1024, 2622), (256, 3933), (32, 2949), (16, 2949)])
     }
 
     fn new(filters: &[(u16, u16)]) -> Self {

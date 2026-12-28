@@ -50,7 +50,7 @@ PCM → split into frames → per frame, in parallel:
 ### Frames
 
 - Each frame decodes without any other frame.
-- About 4 seconds per frame. Frames of 8 seconds save only 0.05% more, and frames of 1 second cost 0.3%.
+- About 2 seconds per frame. Frames of 4 seconds save 0.1% more but take almost twice as much memory, and frames of 1 second cost 0.2%.
 - Frame types: silence/constant, compressed, and raw PCM. The raw fallback means incompressible audio grows only by the size of the headers.
 - Detect unused low bits, for example 16-bit audio stored as 24-bit.
 - Renumber the samples of a channel when it skips many values, which digital gain can cause. The encoder keeps this only if the frame gets smaller.
@@ -324,6 +324,8 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 | 2026-12-27 | No FLAC output. It is unusual for a codec's own tools and would need a FLAC encoder. Metadata is stored as in FLAC, so it can be added later |
 | 2026-12-27 | Scaling is compared with independent runs instead of the number of cores, because the power limit of a laptop slows all cores down when many of them work |
 | 2026-12-28 | Lower the memory use only in ways that keep files identical. Frames stay 4 seconds long: 2 seconds would halve the memory again, but make files about 0.1% larger |
+| 2026-12-28 | Higher learning rates and frames of 2 seconds instead of 4. Files stay as small, and memory use drops by 30 to 40% |
+| 2026-12-28 | The format is not frozen any more, because there has been no release. It may change to gain speed, and is frozen again before version 1.0 |
 
 ## Results
 
@@ -544,3 +546,15 @@ Memory with 20 threads for each frame length, encoding / decoding:
 | --- | ---: | ---: | ---: | ---: |
 | 44.1 kHz, 16-bit | 39 / 38 MiB | 27 / 24 MiB | 20 / 16 MiB | 21 / 11 MiB |
 | 96 kHz, 24-bit | 101 / 106 MiB | 58 / 62 MiB | 36 / 35 MiB | 24 / 22 MiB |
+
+### Higher learning rates and 2-second frames, 2026-12-28
+
+Total size of all recordings compared with `flac -8 -e -p`:
+
+| Preset | Tuning before | Now | Held-out before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| `fast` | -2.72% | -2.71% | -4.13% | -4.10% |
+| `normal` | -3.72% | -3.82% | -4.87% | -4.93% |
+| `max` | -4.08% | -4.14% | -5.26% | -5.27% |
+
+All 47 files are still smaller than with FLAC. The settings were chosen with excerpts of the tuning set, and the held-out set was used once to check them. Encoding CD audio with 20 threads takes about 27 MiB instead of 39, and decoding 24 MiB instead of 38. Damage now costs 2 seconds of audio instead of 4.

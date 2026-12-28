@@ -244,13 +244,13 @@ fn damage_is_found_and_the_rest_can_be_saved() {
 
     let errors = folder.fail(&["test", "song.crab", "damaged.crab"]);
     assert!(errors.contains("song.crab: ok"), "{errors}");
-    assert!(errors.contains("samples 176400 to 352799"), "{errors}");
+    assert!(errors.contains("samples 88200 to 176399"), "{errors}");
     let errors = folder.fail(&["decode", "damaged.crab"]);
     assert!(errors.contains("--salvage"), "{errors}");
     assert!(!folder.path("damaged.wav").exists());
     folder.fail(&["decode", "damaged.crab", "--salvage"]);
     let saved = folder.read("damaged.wav");
-    let lost = 44 + 4 * 176_400..44 + 4 * 352_800;
+    let lost = 44 + 4 * 88_200..44 + 4 * 176_400;
     assert!(saved[44..lost.start] == original[44..lost.start]);
     assert!(saved[lost.clone()].iter().all(|&byte| byte == 0));
     assert!(saved[lost.end..] == original[lost.end..original.len() - 26]);
