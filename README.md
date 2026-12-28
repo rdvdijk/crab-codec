@@ -14,6 +14,8 @@ In exchange, decoding takes more work than for FLAC: an hour of music takes abou
 
 **CRAB is new, so keep your originals for now.** Everything below works, but the format can still change before version 1.0. Then new versions of CRAB might not read your older files. See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
 
+[How CRAB works](docs/how-crab-works.md) explains the compression step by step, with diagrams, for readers who are new to it. The same text is also a [web page](docs/how-crab-works.html).
+
 ## Use
 
 Build and install the `crab` command:

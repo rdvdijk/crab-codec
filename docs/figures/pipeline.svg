@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" role="img" aria-label="The steps of the encoder from left to right, and the same steps back for the decoder"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="22" text-anchor="start">Encoding</text>
+<text class="ink bold" x="10" y="192" text-anchor="start">Decoding</text>
+<rect class="pn" x="10" y="36" width="108" height="62" rx="6"></rect>
+<text class="ink bold" x="64.0" y="63.0" text-anchor="middle">Audio</text>
+<text class="dim small" x="64.0" y="80.0" text-anchor="middle">samples</text>
+<rect class="pn" x="136" y="36" width="108" height="62" rx="6"></rect>
+<text class="ink bold" x="190.0" y="63.0" text-anchor="middle">Frames</text>
+<text class="dim small" x="190.0" y="80.0" text-anchor="middle">2 seconds each</text>
+<polyline class="none sn" points="119.0,67.0 129.0,67.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="135.0,67.0 127.8,70.5 127.8,63.5"></polygon>
+<rect class="pa" x="262" y="36" width="108" height="62" rx="6"></rect>
+<text class="ink bold" x="316.0" y="63.0" text-anchor="middle">Predict</text>
+<text class="dim small" x="316.0" y="80.0" text-anchor="middle">from the past</text>
+<polyline class="none sn" points="245.0,67.0 255.0,67.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="261.0,67.0 253.8,70.5 253.8,63.5"></polygon>
+<rect class="pb" x="388" y="36" width="108" height="62" rx="6"></rect>
+<text class="ink bold" x="442.0" y="63.0" text-anchor="middle">Subtract</text>
+<text class="dim small" x="442.0" y="80.0" text-anchor="middle">keep the errors</text>
+<polyline class="none sn" points="371.0,67.0 381.0,67.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="387.0,67.0 379.8,70.5 379.8,63.5"></polygon>
+<rect class="pc" x="514" y="36" width="108" height="62" rx="6"></rect>
+<text class="ink bold" x="568.0" y="63.0" text-anchor="middle">Shorten</text>
+<text class="dim small" x="568.0" y="80.0" text-anchor="middle">entropy coding</text>
+<polyline class="none sn" points="497.0,67.0 507.0,67.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="513.0,67.0 505.8,70.5 505.8,63.5"></polygon>
+<rect class="pn" x="640" y="36" width="108" height="62" rx="6"></rect>
+<text class="ink bold" x="694.0" y="71.5" text-anchor="middle">.crab file</text>
+<polyline class="none sn" points="623.0,67.0 633.0,67.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="639.0,67.0 631.8,70.5 631.8,63.5"></polygon>
+<rect class="pn" x="10" y="206" width="112" height="62" rx="6"></rect>
+<text class="ink bold" x="66.0" y="241.5" text-anchor="middle">.crab file</text>
+<rect class="pc" x="136" y="206" width="112" height="62" rx="6"></rect>
+<text class="ink bold" x="192.0" y="233.0" text-anchor="middle">Read errors</text>
+<text class="dim small" x="192.0" y="250.0" text-anchor="middle">entropy coding</text>
+<polyline class="none sn" points="123.0,237.0 129.0,237.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="135.0,237.0 127.8,240.5 127.8,233.5"></polygon>
+<rect class="pa" x="262" y="206" width="112" height="62" rx="6"></rect>
+<text class="ink bold" x="318.0" y="233.0" text-anchor="middle">Predict</text>
+<text class="dim small" x="318.0" y="250.0" text-anchor="middle">exactly the same</text>
+<polyline class="none sn" points="249.0,237.0 255.0,237.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="261.0,237.0 253.8,240.5 253.8,233.5"></polygon>
+<rect class="pb" x="388" y="206" width="112" height="62" rx="6"></rect>
+<text class="ink bold" x="444.0" y="233.0" text-anchor="middle">Add</text>
+<text class="dim small" x="444.0" y="250.0" text-anchor="middle">error + prediction</text>
+<polyline class="none sn" points="375.0,237.0 381.0,237.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="387.0,237.0 379.8,240.5 379.8,233.5"></polygon>
+<rect class="pn" x="514" y="206" width="112" height="62" rx="6"></rect>
+<text class="ink bold" x="570.0" y="241.5" text-anchor="middle">Join frames</text>
+<polyline class="none sn" points="501.0,237.0 507.0,237.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="513.0,237.0 505.8,240.5 505.8,233.5"></polygon>
+<rect class="pn" x="640" y="206" width="112" height="62" rx="6"></rect>
+<text class="ink bold" x="696.0" y="233.0" text-anchor="middle">Audio</text>
+<text class="dim small" x="696.0" y="250.0" text-anchor="middle">identical samples</text>
+<polyline class="none sn" points="627.0,237.0 633.0,237.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="639.0,237.0 631.8,240.5 631.8,233.5"></polygon>
+<polyline class="none sn" points="442.0,98.0 442.0,124.0 316.0,124.0 316.0,104.0" stroke-width="1.5" stroke-dasharray="4 3"></polyline>
+<polyline class="none sn" points="316.0,112.0 316.0,106.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="316.0,100.0 319.5,107.2 312.5,107.2"></polygon>
+<text class="dim small" x="379" y="142" text-anchor="middle">each sample, once it is known, helps to predict the next</text>
+<polyline class="none sn" points="444.0,268.0 444.0,294.0 318.0,294.0 318.0,276.0" stroke-width="1.5" stroke-dasharray="4 3"></polyline>
+<polyline class="none sn" points="318.0,284.0 318.0,276.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="318.0,270.0 321.5,277.2 314.5,277.2"></polygon>
+<text class="dim small" x="381" y="312" text-anchor="middle">the decoder has the same past, so it makes the same prediction</text></svg>

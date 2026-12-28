@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 265" role="img" aria-label="Which samples of both channels each prediction uses"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="20" text-anchor="start">First channel of the pair</text>
+<text class="dim small" x="10" y="65" text-anchor="start">left</text>
+<rect class="pa" x="50" y="48" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="62" cy="60" r="4.5"></circle>
+<rect class="pa" x="84" y="48" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="96" cy="60" r="4.5"></circle>
+<rect class="pa" x="118" y="48" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="130" cy="60" r="4.5"></circle>
+<rect class="pa" x="152" y="48" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="164" cy="60" r="4.5"></circle>
+<rect class="pa" x="186" y="48" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="198" cy="60" r="4.5"></circle>
+<rect class="pa" x="220" y="48" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="232" cy="60" r="4.5"></circle>
+<rect class="pa" x="254" y="48" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="266" cy="60" r="4.5"></circle>
+<rect class="pa" x="288" y="48" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="300" cy="60" r="4.5"></circle>
+<rect class="pb" x="320" y="46" width="28" height="28" rx="5"></rect>
+<text class="b bold" x="334" y="65" text-anchor="middle">?</text>
+<text class="dim small" x="10" y="135" text-anchor="start">right</text>
+<circle class="pn" cx="62" cy="130" r="4.5"></circle>
+<circle class="pn" cx="96" cy="130" r="4.5"></circle>
+<circle class="pn" cx="130" cy="130" r="4.5"></circle>
+<circle class="pn" cx="164" cy="130" r="4.5"></circle>
+<rect class="pc" x="186" y="118" width="24" height="24" rx="5"></rect>
+<circle class="c" cx="198" cy="130" r="4.5"></circle>
+<rect class="pc" x="220" y="118" width="24" height="24" rx="5"></rect>
+<circle class="c" cx="232" cy="130" r="4.5"></circle>
+<rect class="pc" x="254" y="118" width="24" height="24" rx="5"></rect>
+<circle class="c" cx="266" cy="130" r="4.5"></circle>
+<rect class="pc" x="288" y="118" width="24" height="24" rx="5"></rect>
+<circle class="c" cx="300" cy="130" r="4.5"></circle>
+<circle class="pn" cx="334" cy="130" r="4.5"></circle>
+<text class="dim small" x="334" y="176" text-anchor="middle">now</text>
+<polyline class="none sn" points="62.0,172.0 290.6,172.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="296.6,172.0 289.4,175.5 289.4,168.5"></polygon>
+<text class="dim small" x="62" y="192" text-anchor="start">time</text>
+<text class="ink bold" x="395" y="20" text-anchor="start">Second channel of the pair</text>
+<text class="dim small" x="395" y="65" text-anchor="start">left</text>
+<circle class="pn" cx="447" cy="60" r="4.5"></circle>
+<circle class="pn" cx="481" cy="60" r="4.5"></circle>
+<circle class="pn" cx="515" cy="60" r="4.5"></circle>
+<circle class="pn" cx="549" cy="60" r="4.5"></circle>
+<rect class="pc" x="571" y="48" width="24" height="24" rx="5"></rect>
+<circle class="c" cx="583" cy="60" r="4.5"></circle>
+<rect class="pc" x="605" y="48" width="24" height="24" rx="5"></rect>
+<circle class="c" cx="617" cy="60" r="4.5"></circle>
+<rect class="pc" x="639" y="48" width="24" height="24" rx="5"></rect>
+<circle class="c" cx="651" cy="60" r="4.5"></circle>
+<rect class="pc" x="673" y="48" width="24" height="24" rx="5"></rect>
+<circle class="c" cx="685" cy="60" r="4.5"></circle>
+<rect class="pc" x="707" y="48" width="24" height="24" rx="5"></rect>
+<circle class="c" cx="719" cy="60" r="4.5"></circle>
+<text class="dim small" x="395" y="135" text-anchor="start">right</text>
+<rect class="pa" x="435" y="118" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="447" cy="130" r="4.5"></circle>
+<rect class="pa" x="469" y="118" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="481" cy="130" r="4.5"></circle>
+<rect class="pa" x="503" y="118" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="515" cy="130" r="4.5"></circle>
+<rect class="pa" x="537" y="118" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="549" cy="130" r="4.5"></circle>
+<rect class="pa" x="571" y="118" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="583" cy="130" r="4.5"></circle>
+<rect class="pa" x="605" y="118" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="617" cy="130" r="4.5"></circle>
+<rect class="pa" x="639" y="118" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="651" cy="130" r="4.5"></circle>
+<rect class="pa" x="673" y="118" width="24" height="24" rx="5"></rect>
+<circle class="a" cx="685" cy="130" r="4.5"></circle>
+<rect class="pb" x="705" y="116" width="28" height="28" rx="5"></rect>
+<text class="b bold" x="719" y="135" text-anchor="middle">?</text>
+<text class="dim small" x="719" y="176" text-anchor="middle">now</text>
+<polyline class="none sn" points="447.0,172.0 675.6,172.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="681.6,172.0 674.4,175.5 674.4,168.5"></polygon>
+<text class="dim small" x="447" y="192" text-anchor="start">time</text>
+<circle class="a" cx="20" cy="228" r="5"></circle>
+<text class="ink" x="32" y="232" text-anchor="start">past samples of the channel itself</text>
+<circle class="c" cx="270" cy="228" r="5"></circle>
+<text class="ink" x="282" y="232" text-anchor="start">samples of the other channel, half as many</text>
+<text class="b bold" x="580" y="232" text-anchor="start">?</text>
+<text class="ink" x="594" y="232" text-anchor="start">predicted</text>
+<text class="dim small" x="10" y="256" text-anchor="start">Drawn with 8 + 4 samples. The second channel also sees the current sample of the first.</text></svg>

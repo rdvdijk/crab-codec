@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 230" role="img" aria-label="A prediction error becomes a number whose highest bits are modelled and whose low bits are not"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pb" x="10" y="20" width="150" height="52" rx="6"></rect>
+<text class="ink bold" x="85.0" y="42.0" text-anchor="middle">Prediction error</text>
+<text class="dim small" x="85.0" y="59.0" text-anchor="middle">23</text>
+<polyline class="none sn" points="160.0,46.0 200.0,46.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="206.0,46.0 198.8,49.5 198.8,42.5"></polygon>
+<rect class="pn" x="210" y="20" width="150" height="52" rx="6"></rect>
+<text class="ink bold" x="285.0" y="42.0" text-anchor="middle">As a number</text>
+<text class="dim small" x="285.0" y="59.0" text-anchor="middle">46</text>
+<polyline class="none sn" points="360.0,46.0 400.0,46.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="406.0,46.0 398.8,49.5 398.8,42.5"></polygon>
+<rect class="pa" x="410" y="24" width="29" height="44" rx="5"></rect>
+<text class="ink mono" x="424" y="51" text-anchor="middle">0</text>
+<rect class="pa" x="443" y="24" width="29" height="44" rx="5"></rect>
+<text class="ink mono" x="457" y="51" text-anchor="middle">0</text>
+<rect class="pa" x="476" y="24" width="29" height="44" rx="5"></rect>
+<text class="ink mono" x="490" y="51" text-anchor="middle">0</text>
+<rect class="pa" x="509" y="24" width="29" height="44" rx="5"></rect>
+<text class="ink mono" x="523" y="51" text-anchor="middle">0</text>
+<rect class="pa" x="542" y="24" width="29" height="44" rx="5"></rect>
+<text class="ink mono" x="556" y="51" text-anchor="middle">1</text>
+<rect class="pn" x="575" y="24" width="29" height="44" rx="5"></rect>
+<text class="ink mono" x="589" y="51" text-anchor="middle">0</text>
+<rect class="pn" x="608" y="24" width="29" height="44" rx="5"></rect>
+<text class="ink mono" x="622" y="51" text-anchor="middle">1</text>
+<rect class="pn" x="641" y="24" width="29" height="44" rx="5"></rect>
+<text class="ink mono" x="655" y="51" text-anchor="middle">1</text>
+<rect class="pn" x="674" y="24" width="29" height="44" rx="5"></rect>
+<text class="ink mono" x="688" y="51" text-anchor="middle">1</text>
+<rect class="pn" x="707" y="24" width="29" height="44" rx="5"></rect>
+<text class="ink mono" x="721" y="51" text-anchor="middle">0</text>
+<polyline class="none sa" points="410.0,82.0 410.0,90.0 570.0,90.0 570.0,82.0" stroke-width="1.8"></polyline>
+<polyline class="none sn" points="575.0,82.0 575.0,90.0 736.0,90.0 736.0,82.0" stroke-width="1.8"></polyline>
+<polyline class="none sa" points="490.0,92.0 425.1,130.9" stroke-width="1.5"></polyline>
+<polygon class="a" points="420.0,134.0 424.4,127.3 428.0,133.3"></polygon>
+<polyline class="none sn" points="655.5,92.0 659.8,128.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="660.5,134.0 656.2,127.3 663.1,126.4"></polygon>
+<rect class="pa" x="290" y="138" width="215" height="62" rx="6"></rect>
+<text class="ink bold" x="397.5" y="165.0" text-anchor="middle">Quotient: 1</text>
+<text class="dim small" x="397.5" y="182.0" text-anchor="middle">learned probabilities, 2.1 bits</text>
+<rect class="pn" x="530" y="138" width="215" height="62" rx="6"></rect>
+<text class="ink bold" x="637.5" y="165.0" text-anchor="middle">Low bits: 14</text>
+<text class="dim small" x="637.5" y="182.0" text-anchor="middle">practically random, 5 bits</text>
+<text class="ink bold" x="10" y="160" text-anchor="start">In total 7.1 bits</text>
+<text class="dim" x="10" y="179" text-anchor="start">instead of 16</text></svg>

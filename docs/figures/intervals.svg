@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 265" role="img" aria-label="A range is divided again and again, by the probability of each symbol"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="56" text-anchor="start">First: A</text>
+<rect class="a" x="131.0" y="34" width="303.0" height="34" rx="4"></rect>
+<text class="ink bold" x="282.5" y="56" text-anchor="middle">A  50%</text>
+<rect class="pn" x="436.0" y="34" width="150.5" height="34" rx="4"></rect>
+<text class="dim" x="511.25" y="56" text-anchor="middle">B  25%</text>
+<rect class="pn" x="588.5" y="34" width="150.5" height="34" rx="4"></rect>
+<text class="dim" x="663.75" y="56" text-anchor="middle">C  25%</text>
+<text class="dim small" x="135.0" y="28" text-anchor="start">0</text>
+<text class="dim small" x="735.0" y="28" text-anchor="end">1</text>
+<polyline class="none sa" points="130.0,68.0 130.0,112.0" stroke-width="1" stroke-dasharray="3 3"></polyline>
+<polyline class="none sa" points="435.0,68.0 740.0,112.0" stroke-width="1" stroke-dasharray="3 3"></polyline>
+<text class="ink bold" x="10" y="134" text-anchor="start">Then: C</text>
+<rect class="pn" x="131.0" y="112" width="303.0" height="34" rx="4"></rect>
+<text class="dim" x="282.5" y="134" text-anchor="middle">A  50%</text>
+<rect class="pn" x="436.0" y="112" width="150.5" height="34" rx="4"></rect>
+<text class="dim" x="511.25" y="134" text-anchor="middle">B  25%</text>
+<rect class="a" x="588.5" y="112" width="150.5" height="34" rx="4"></rect>
+<text class="ink bold" x="663.75" y="134" text-anchor="middle">C  25%</text>
+<text class="dim small" x="135.0" y="106" text-anchor="start">0</text>
+<text class="dim small" x="735.0" y="106" text-anchor="end">0.5</text>
+<polyline class="none sa" points="587.5,146.0 130.0,190.0" stroke-width="1" stroke-dasharray="3 3"></polyline>
+<polyline class="none sa" points="740.0,146.0 740.0,190.0" stroke-width="1" stroke-dasharray="3 3"></polyline>
+<text class="ink bold" x="10" y="212" text-anchor="start">Then: B</text>
+<rect class="pn" x="131.0" y="190" width="303.0" height="34" rx="4"></rect>
+<text class="dim" x="282.5" y="212" text-anchor="middle">A  50%</text>
+<rect class="a" x="436.0" y="190" width="150.5" height="34" rx="4"></rect>
+<text class="ink bold" x="511.25" y="212" text-anchor="middle">B  25%</text>
+<rect class="pn" x="588.5" y="190" width="150.5" height="34" rx="4"></rect>
+<text class="dim" x="663.75" y="212" text-anchor="middle">C  25%</text>
+<text class="dim small" x="135.0" y="184" text-anchor="start">0.375</text>
+<text class="dim small" x="735.0" y="184" text-anchor="end">0.5</text>
+<text class="ink" x="130" y="252" text-anchor="start">Any number from 0.4375 to 0.46875 means “ACB”. Its size, 1/32, costs 5 bits.</text></svg>

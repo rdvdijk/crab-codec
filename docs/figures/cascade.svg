@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200" role="img" aria-label="The average size of what is left after each step"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink" x="150" y="40" text-anchor="end">The samples</text>
+<rect class="a" x="162" y="16" width="500.0" height="38" rx="4"></rect>
+<text class="ink bold" x="672.0" y="40" text-anchor="start">1,498</text>
+<text class="ink" x="150" y="96" text-anchor="end">After the solvers</text>
+<rect class="c" x="162" y="72" width="23.7" height="38" rx="4"></rect>
+<text class="ink bold" x="195.7" y="96" text-anchor="start">71</text>
+<text class="ink" x="150" y="152" text-anchor="end">After the filters</text>
+<rect class="b" x="162" y="128" width="14.48" height="38" rx="4"></rect>
+<text class="ink bold" x="186.48" y="152" text-anchor="start">43</text>
+<text class="dim small" x="162" y="192" text-anchor="start">average distance from zero, in steps of a 16-bit sample</text></svg>

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 230" role="img" aria-label="The parts of a CRAB file from start to end"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pn" x="4" y="14" width="92" height="60" rx="6"></rect>
+<text class="ink bold" x="50.0" y="40.0" text-anchor="middle">Header</text>
+<text class="dim small" x="50.0" y="57.0" text-anchor="middle">24 bytes</text>
+<rect class="pc" x="99" y="14" width="118" height="60" rx="6"></rect>
+<text class="ink bold" x="158.0" y="40.0" text-anchor="middle">Metadata</text>
+<text class="dim small" x="158.0" y="57.0" text-anchor="middle">tags, pictures</text>
+<rect class="pa" x="220" y="14" width="118" height="60" rx="6"></rect>
+<text class="ink bold" x="279.0" y="48.5" text-anchor="middle">Frame 0</text>
+<rect class="pa" x="341" y="14" width="118" height="60" rx="6"></rect>
+<text class="ink bold" x="400.0" y="48.5" text-anchor="middle">Frame 1</text>
+<rect class="pa" x="462" y="14" width="70" height="60" rx="6"></rect>
+<text class="ink bold" x="497.0" y="48.5" text-anchor="middle">…</text>
+<rect class="pa" x="535" y="14" width="118" height="60" rx="6"></rect>
+<text class="ink bold" x="594.0" y="48.5" text-anchor="middle">Last frame</text>
+<rect class="pb" x="656" y="14" width="100" height="60" rx="6"></rect>
+<text class="ink bold" x="706.0" y="40.0" text-anchor="middle">Footer</text>
+<text class="dim small" x="706.0" y="57.0" text-anchor="middle">index, hash</text>
+<polyline class="none sa" points="220.0,76.0 10.0,118.0" stroke-width="1" stroke-dasharray="3 3"></polyline>
+<polyline class="none sa" points="338.0,76.0 560.0,118.0" stroke-width="1" stroke-dasharray="3 3"></polyline>
+<rect class="pa" x="10" y="122" width="78" height="60" rx="6"></rect>
+<text class="ink bold" x="49.0" y="148.0" text-anchor="middle">Marker</text>
+<text class="dim small" x="49.0" y="165.0" text-anchor="middle">4 bytes</text>
+<rect class="pa" x="90.4" y="122" width="78" height="60" rx="6"></rect>
+<text class="ink bold" x="129.4" y="148.0" text-anchor="middle">Number</text>
+<text class="dim small" x="129.4" y="165.0" text-anchor="middle">4 bytes</text>
+<rect class="pa" x="170.8" y="122" width="78" height="60" rx="6"></rect>
+<text class="ink bold" x="209.8" y="148.0" text-anchor="middle">Samples</text>
+<text class="dim small" x="209.8" y="165.0" text-anchor="middle">4 bytes</text>
+<rect class="pa" x="251.2" y="122" width="78" height="60" rx="6"></rect>
+<text class="ink bold" x="290.2" y="148.0" text-anchor="middle">Size</text>
+<text class="dim small" x="290.2" y="165.0" text-anchor="middle">4 bytes</text>
+<rect class="pa" x="331.6" y="122" width="102" height="60" rx="6"></rect>
+<text class="ink bold" x="382.6" y="148.0" text-anchor="middle">Checksums</text>
+<text class="dim small" x="382.6" y="165.0" text-anchor="middle">2 × 4 bytes</text>
+<rect class="pa" x="436.0" y="122" width="124" height="60" rx="6"></rect>
+<text class="ink bold" x="498.0" y="148.0" text-anchor="middle">Payload</text>
+<text class="dim small" x="498.0" y="165.0" text-anchor="middle">coded audio</text>
+<text class="ink bold" x="580" y="148" text-anchor="start">Inside each frame</text>
+<text class="dim small" x="580" y="167" text-anchor="start">24 bytes, then the audio</text>
+<text class="dim small" x="10" y="214" text-anchor="start">Not to scale: a payload of this recording takes about 170 kB.</text></svg>

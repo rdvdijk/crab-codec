@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" role="img" aria-label="How much older blocks count for a solver with a long memory and one with a short memory"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="a bold" x="10" y="27" text-anchor="start">16 + 8 coefficients, long memory</text>
+<rect class="a" x="705.0" y="45.0" width="19" height="80.0" rx="2"></rect>
+<rect class="a" x="681.5" y="50.0" width="19" height="75.0" rx="2"></rect>
+<rect class="a" x="658.0" y="54.69" width="19" height="70.31" rx="2"></rect>
+<rect class="a" x="634.5" y="59.08" width="19" height="65.92" rx="2"></rect>
+<rect class="a" x="611.0" y="63.2" width="19" height="61.8" rx="2"></rect>
+<rect class="a" x="587.5" y="67.06" width="19" height="57.94" rx="2"></rect>
+<rect class="a" x="564.0" y="70.69" width="19" height="54.31" rx="2"></rect>
+<rect class="a" x="540.5" y="74.08" width="19" height="50.92" rx="2"></rect>
+<rect class="a" x="517.0" y="77.26" width="19" height="47.74" rx="2"></rect>
+<rect class="a" x="493.5" y="80.25" width="19" height="44.75" rx="2"></rect>
+<rect class="a" x="470.0" y="83.04" width="19" height="41.96" rx="2"></rect>
+<rect class="a" x="446.5" y="85.67" width="19" height="39.33" rx="2"></rect>
+<rect class="a" x="423.0" y="88.12" width="19" height="36.88" rx="2"></rect>
+<rect class="a" x="399.5" y="90.43" width="19" height="34.57" rx="2"></rect>
+<rect class="a" x="376.0" y="92.59" width="19" height="32.41" rx="2"></rect>
+<rect class="a" x="352.5" y="94.62" width="19" height="30.38" rx="2"></rect>
+<rect class="a" x="329.0" y="96.51" width="19" height="28.49" rx="2"></rect>
+<rect class="a" x="305.5" y="98.29" width="19" height="26.71" rx="2"></rect>
+<rect class="a" x="282.0" y="99.96" width="19" height="25.04" rx="2"></rect>
+<rect class="a" x="258.5" y="101.53" width="19" height="23.47" rx="2"></rect>
+<rect class="a" x="235.0" y="103.0" width="19" height="22.0" rx="2"></rect>
+<rect class="a" x="211.5" y="104.37" width="19" height="20.63" rx="2"></rect>
+<rect class="a" x="188.0" y="105.66" width="19" height="19.34" rx="2"></rect>
+<rect class="a" x="164.5" y="106.87" width="19" height="18.13" rx="2"></rect>
+<rect class="a" x="141.0" y="108.0" width="19" height="17.0" rx="2"></rect>
+<rect class="a" x="117.5" y="109.06" width="19" height="15.94" rx="2"></rect>
+<rect class="a" x="94.0" y="110.06" width="19" height="14.94" rx="2"></rect>
+<rect class="a" x="70.5" y="110.99" width="19" height="14.01" rx="2"></rect>
+<rect class="a" x="47.0" y="111.87" width="19" height="13.13" rx="2"></rect>
+<rect class="a" x="23.5" y="112.69" width="19" height="12.31" rx="2"></rect>
+<polyline class="none sn" points="10.0,125.0 728.0,125.0" stroke-width="1"></polyline>
+<text class="c bold" x="10" y="152" text-anchor="start">8 + 4 coefficients, short memory</text>
+<rect class="c" x="705.0" y="170.0" width="19" height="80.0" rx="2"></rect>
+<rect class="c" x="681.5" y="210.0" width="19" height="40.0" rx="2"></rect>
+<rect class="c" x="658.0" y="230.0" width="19" height="20.0" rx="2"></rect>
+<rect class="c" x="634.5" y="240.0" width="19" height="10.0" rx="2"></rect>
+<rect class="c" x="611.0" y="245.0" width="19" height="5.0" rx="2"></rect>
+<rect class="c" x="587.5" y="247.5" width="19" height="2.5" rx="2"></rect>
+<rect class="c" x="564.0" y="248.75" width="19" height="1.25" rx="2"></rect>
+<rect class="c" x="540.5" y="249.38" width="19" height="0.62" rx="2"></rect>
+<rect class="c" x="517.0" y="249.69" width="19" height="0.31" rx="2"></rect>
+<rect class="c" x="493.5" y="249.84" width="19" height="0.16" rx="2"></rect>
+<rect class="c" x="470.0" y="249.92" width="19" height="0.08" rx="2"></rect>
+<rect class="c" x="446.5" y="249.96" width="19" height="0.04" rx="2"></rect>
+<rect class="c" x="423.0" y="249.98" width="19" height="0.02" rx="2"></rect>
+<rect class="c" x="399.5" y="249.99" width="19" height="0.01" rx="2"></rect>
+<rect class="c" x="376.0" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="352.5" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="329.0" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="305.5" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="282.0" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="258.5" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="235.0" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="211.5" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="188.0" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="164.5" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="141.0" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="117.5" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="94.0" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="70.5" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="47.0" y="250.0" width="19" height="0.0" rx="2"></rect>
+<rect class="c" x="23.5" y="250.0" width="19" height="0.0" rx="2"></rect>
+<polyline class="none sn" points="10.0,250.0 728.0,250.0" stroke-width="1"></polyline>
+<text class="dim small" x="728" y="270" text-anchor="end">latest block</text>
+<polyline class="none sn" points="640.0,266.0 36.0,266.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="30.0,266.0 37.2,262.5 37.2,269.5"></polygon>
+<text class="dim small" x="30" y="286" text-anchor="start">older blocks of 128 samples (2.9 ms at 44.1 kHz)</text></svg>

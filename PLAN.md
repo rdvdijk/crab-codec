@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and milestone 8 is in progress. Version 2 of the [format](SPEC.md) becomes final with the first release.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and milestone 8 is in progress. Version 3 of the [format](SPEC.md) becomes final with the first release.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -157,6 +157,8 @@ crab-codec/
 ├── tools/bench/         comparison with other codecs
 ├── tools/reference-decoder/  slow Python decoder that checks SPEC.md
 ├── tools/fuzz/          random input that tries to break the decoder and file readers
+├── tools/documentation/ draws the figures of docs/ and makes the web page
+├── docs/                explanation of how CRAB works, for readers new to compression
 ├── benchmarks/          recorded results and report.html, with graphs
 ├── testdata/            small audio set for automated tests
 └── corpus/              test audio, ignored by git

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 210" role="img" aria-label="Two lanes take turns to read words from one stream"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pa" x="10" y="24" width="128" height="42" rx="6"></rect>
+<text class="ink bold" x="74.0" y="49.5" text-anchor="middle">Lane 0, left</text>
+<rect class="pa" x="176" y="24" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="202.0" y="49.5" text-anchor="middle">L1</text>
+<rect class="pa" x="248" y="24" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="274.0" y="49.5" text-anchor="middle">L2</text>
+<polyline class="none sn" points="230.0,45.0 240.0,45.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="246.0,45.0 238.8,48.5 238.8,41.5"></polygon>
+<rect class="pa" x="320" y="24" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="346.0" y="49.5" text-anchor="middle">L3</text>
+<polyline class="none sn" points="302.0,45.0 312.0,45.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="318.0,45.0 310.8,48.5 310.8,41.5"></polygon>
+<rect class="pa" x="392" y="24" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="418.0" y="49.5" text-anchor="middle">L4</text>
+<polyline class="none sn" points="374.0,45.0 384.0,45.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="390.0,45.0 382.8,48.5 382.8,41.5"></polygon>
+<rect class="pa" x="464" y="24" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="490.0" y="49.5" text-anchor="middle">L5</text>
+<polyline class="none sn" points="446.0,45.0 456.0,45.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="462.0,45.0 454.8,48.5 454.8,41.5"></polygon>
+<rect class="pa" x="536" y="24" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="562.0" y="49.5" text-anchor="middle">L6</text>
+<polyline class="none sn" points="518.0,45.0 528.0,45.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="534.0,45.0 526.8,48.5 526.8,41.5"></polygon>
+<rect class="pa" x="608" y="24" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="634.0" y="49.5" text-anchor="middle">L7</text>
+<polyline class="none sn" points="590.0,45.0 600.0,45.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="606.0,45.0 598.8,48.5 598.8,41.5"></polygon>
+<rect class="pa" x="680" y="24" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="706.0" y="49.5" text-anchor="middle">L8</text>
+<polyline class="none sn" points="662.0,45.0 672.0,45.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="678.0,45.0 670.8,48.5 670.8,41.5"></polygon>
+<polyline class="none sn" points="138.0,45.0 166.0,45.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="172.0,45.0 164.8,48.5 164.8,41.5"></polygon>
+<rect class="pc" x="10" y="84" width="128" height="42" rx="6"></rect>
+<text class="ink bold" x="74.0" y="109.5" text-anchor="middle">Lane 1, right</text>
+<rect class="pc" x="176" y="84" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="202.0" y="109.5" text-anchor="middle">R1</text>
+<rect class="pc" x="248" y="84" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="274.0" y="109.5" text-anchor="middle">R2</text>
+<polyline class="none sn" points="230.0,105.0 240.0,105.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="246.0,105.0 238.8,108.5 238.8,101.5"></polygon>
+<rect class="pc" x="320" y="84" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="346.0" y="109.5" text-anchor="middle">R3</text>
+<polyline class="none sn" points="302.0,105.0 312.0,105.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="318.0,105.0 310.8,108.5 310.8,101.5"></polygon>
+<rect class="pc" x="392" y="84" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="418.0" y="109.5" text-anchor="middle">R4</text>
+<polyline class="none sn" points="374.0,105.0 384.0,105.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="390.0,105.0 382.8,108.5 382.8,101.5"></polygon>
+<rect class="pc" x="464" y="84" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="490.0" y="109.5" text-anchor="middle">R5</text>
+<polyline class="none sn" points="446.0,105.0 456.0,105.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="462.0,105.0 454.8,108.5 454.8,101.5"></polygon>
+<rect class="pc" x="536" y="84" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="562.0" y="109.5" text-anchor="middle">R6</text>
+<polyline class="none sn" points="518.0,105.0 528.0,105.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="534.0,105.0 526.8,108.5 526.8,101.5"></polygon>
+<rect class="pc" x="608" y="84" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="634.0" y="109.5" text-anchor="middle">R7</text>
+<polyline class="none sn" points="590.0,105.0 600.0,105.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="606.0,105.0 598.8,108.5 598.8,101.5"></polygon>
+<rect class="pc" x="680" y="84" width="52" height="42" rx="6"></rect>
+<text class="ink bold" x="706.0" y="109.5" text-anchor="middle">R8</text>
+<polyline class="none sn" points="662.0,105.0 672.0,105.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="678.0,105.0 670.8,108.5 670.8,101.5"></polygon>
+<polyline class="none sn" points="138.0,105.0 166.0,105.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="172.0,105.0 164.8,108.5 164.8,101.5"></polygon>
+<text class="ink bold" x="10" y="176" text-anchor="start">In the file</text>
+<rect class="pa" x="176" y="156" width="54" height="30" rx="4"></rect>
+<text class="dim small" x="203" y="176" text-anchor="middle">4 bytes</text>
+<rect class="pc" x="236" y="156" width="54" height="30" rx="4"></rect>
+<text class="dim small" x="263" y="176" text-anchor="middle">4 bytes</text>
+<rect class="pc" x="296" y="156" width="54" height="30" rx="4"></rect>
+<text class="dim small" x="323" y="176" text-anchor="middle">4 bytes</text>
+<rect class="pa" x="356" y="156" width="54" height="30" rx="4"></rect>
+<text class="dim small" x="383" y="176" text-anchor="middle">4 bytes</text>
+<rect class="pc" x="416" y="156" width="54" height="30" rx="4"></rect>
+<text class="dim small" x="443" y="176" text-anchor="middle">4 bytes</text>
+<rect class="pa" x="476" y="156" width="54" height="30" rx="4"></rect>
+<text class="dim small" x="503" y="176" text-anchor="middle">4 bytes</text>
+<rect class="pa" x="536" y="156" width="54" height="30" rx="4"></rect>
+<text class="dim small" x="563" y="176" text-anchor="middle">4 bytes</text>
+<rect class="pc" x="596" y="156" width="54" height="30" rx="4"></rect>
+<text class="dim small" x="623" y="176" text-anchor="middle">4 bytes</text>
+<text class="dim small" x="176" y="206" text-anchor="start">Each lane takes the next 4 bytes when it runs low.</text></svg>
