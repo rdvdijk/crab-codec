@@ -1,27 +1,17 @@
 //! Runs the `crab` command the way a user would.
 
+use crab_test_signals::files::{self, moved_to, temporary_folder};
+use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, SystemTime};
-use std::{env, fs};
-
-/// The folder with everything that the tests need, if they do not run where they were built. See
-/// `tools/windows/test.sh`.
-fn moved_to() -> Option<PathBuf> {
-    env::var_os("CRAB_TEST_FOLDER").map(PathBuf::from)
-}
 
 struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = moved_to()
-            .unwrap_or_else(|| env!("CARGO_TARGET_TMPDIR").into())
-            .join(name);
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
-        Self(path)
+        Self(temporary_folder(env!("CARGO_TARGET_TMPDIR"), name))
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -94,11 +84,7 @@ impl Folder {
 }
 
 fn testdata(name: &str) -> Vec<u8> {
-    let folder = moved_to().map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata"),
-        |folder| folder.join("testdata"),
-    );
-    fs::read(folder.join(name)).unwrap()
+    fs::read(files::testdata().join(name)).unwrap()
 }
 
 /// 16-bit stereo with a tag after the audio.

@@ -1,6 +1,6 @@
-//! Binary range coder.
+//! Range coder, and the trait that it shares with the coder in [`crate::ans`].
 //!
-//! [`RangeEncoder`] and [`RangeDecoder`] implement the same trait, so that the models are written only once.
+//! Encoders and decoders implement the same trait, so that the models are written only once.
 //! The encoder codes the value it is given. The decoder ignores that value and returns the one
 //! it reads.
 
@@ -128,6 +128,31 @@ impl Coder for RangeEncoder {
     }
 }
 
+/// Pairs 0 with -1, 1 with -2 and so on.
+#[inline(always)]
+pub fn to_number(value: i32) -> u32 {
+    (value << 1 ^ value >> 31) as u32
+}
+
+#[inline(always)]
+pub fn from_number(number: u32) -> i32 {
+    ((number >> 1) ^ (number & 1).wrapping_neg()) as i32
+}
+
+/// Codes what is left of a number that is too large for the symbols.
+#[inline(always)]
+pub fn code_extra(coder: &mut impl Coder, extra: u32) -> u32 {
+    let bits = coder.raw(32 - extra.leading_zeros(), 5);
+    coder.raw(extra, bits)
+}
+
+/// Moves an average in units of 1/65536 towards the latest magnitude.
+#[inline(always)]
+pub fn follow(average: &mut u64, magnitude: u32, shift: u32) {
+    let target = u64::from(magnitude) << 16;
+    *average = *average - (*average >> shift) + (target >> shift);
+}
+
 /// Where a symbol starts and ends.
 #[inline(always)]
 pub fn interval(symbol: usize, ends: &[u16; 16]) -> (u64, u64) {
@@ -219,14 +244,13 @@ impl Coder for RangeDecoder<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crab_test_signals::Noise;
 
     fn code(coder: &mut impl Coder, seed: u32) -> Vec<u32> {
-        let mut state = seed | 1;
+        let mut noise = Noise::new(seed);
         let mut coded = Vec::new();
         for _ in 0..5_000 {
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
+            let state = noise.next_u32();
             if state & 3 == 0 {
                 coded.push(coder.raw(state >> 2, state >> 27));
             } else if state & 3 == 1 {

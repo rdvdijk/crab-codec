@@ -6,8 +6,8 @@
 use crate::codecs::{Codec, Task, Tool};
 use crate::report::{self, Sizes};
 use crate::{
-    Clip, Result, WorkDir, find_recordings, in_parallel, measure_sizes, measure_speeds, prepare,
-    processor, project_root, speed_clips,
+    Clip, Result, WorkDir, find_recordings, in_parallel, measure_all_sizes, measure_speeds,
+    prepare, processor, project_root, speed_clips,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -43,21 +43,10 @@ pub fn record(codecs: &[&Codec], sets: &[String], fresh: bool) -> Result<()> {
     };
     let (single_memory, parallel_memory) = (memory(1)?, memory(threads)?);
 
-    let mut recordings = Vec::new();
-    for set in sets {
-        recordings.extend(find_recordings(set)?);
-    }
-    recordings.sort_by_key(|recording| std::cmp::Reverse(recording.bytes));
-    let mut sizes = in_parallel(&recordings, |i, recording| {
-        let key = |codec: &Codec| {
-            let file = [&recording.set, &recording.group, &recording.file].map(String::clone);
-            (codec.name.to_owned(), file)
-        };
-        measure_sizes(recording, codecs, &work.0, i, |codec| {
-            known.sizes.get(&key(codec)).copied()
-        })
+    let sizes = measure_all_sizes(sets, codecs, &work.0, |recording, codec| {
+        let file = [&recording.set, &recording.group, &recording.file].map(String::clone);
+        known.sizes.get(&(codec.name.to_owned(), file)).copied()
     })?;
-    sizes.sort_by(|a, b| (&a.set, &a.group, &a.file).cmp(&(&b.set, &b.group, &b.file)));
 
     let date = output("date", &["+%F %H:%M"])?;
     let mut run = String::from("key\tvalue\n");
@@ -211,11 +200,7 @@ fn long_clips(work: &Path) -> Result<Vec<Clip>> {
         let wav = prepare(recording, &path)?;
         crate::wav::write(&path, &wav.format, wav.start(LONG_CLIP_SECONDS))?;
         let wav = crate::wav::Wav::read(&path)?;
-        Ok(Clip {
-            seconds: wav.seconds(),
-            bits: wav.format.bits,
-            path,
-        })
+        Ok(Clip::new(path, &wav))
     })
 }
 

@@ -242,6 +242,7 @@ pub fn with_plain_version<T>(work: impl FnOnce() -> T) -> T {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crab_test_signals::Noise;
 
     struct Adapt<'a>(&'a mut [Weights], &'a [f32], f32);
 
@@ -276,14 +277,10 @@ mod tests {
 
     #[test]
     fn all_versions_sum_identically() {
-        let mut state = 1_u32;
-        let mut noise = || {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            state as i32
-        };
+        let mut noise = Noise::new(1);
         for _ in 0..2_000 {
-            let weights = [0; 48].map(|_| noise());
-            let samples = [0; 48].map(|_| noise() >> 8);
+            let weights = [0; 48].map(|_| noise.sample(32));
+            let samples = [0; 48].map(|_| noise.sample(24));
             let products = weights.iter().zip(&samples);
             let expected: i64 = products.map(|(&a, &b)| i64::from(a) * i64::from(b)).sum();
             let expected = (expected as i32, expected);
@@ -294,11 +291,8 @@ mod tests {
 
     #[test]
     fn all_versions_adapt_identically() {
-        let mut state = 1_u32;
-        let mut noise = || {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            (state as i32 >> 8) as f32
-        };
+        let mut random = Noise::new(1);
+        let mut noise = || random.sample(24) as f32;
         for round in 0..2_000 {
             let blocks = round % 9;
             let size = [1.0, 1e-9, 1e9][round % 3];

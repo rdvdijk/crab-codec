@@ -59,12 +59,12 @@ impl Filter {
         };
     }
 
-    /// Adds an input.
+    /// Adds an input, and returns what the prediction left over of it.
     ///
     /// The weights learn from the error before this one. Otherwise, the processor could not start
     /// on the long sums before the error is known, and would mostly wait.
     #[inline(always)]
-    pub fn update(&mut self, kernels: impl Kernels, input: f32) {
+    pub fn update(&mut self, kernels: impl Kernels, input: f32) -> f32 {
         let error = input - self.prediction;
         let step = self.step;
         let mut power = self.least_power + self.own.power;
@@ -75,6 +75,7 @@ impl Filter {
         self.step = self.rate * error / power as f32;
         self.own.adapt(kernels, step);
         self.own.push(input);
+        error
     }
 }
 

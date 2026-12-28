@@ -12,6 +12,9 @@ mod input;
 mod progress;
 mod tag;
 
+/// Bytes that are left free for later changes to the tags.
+const DEFAULT_PADDING: u32 = 4096;
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 /// Lossless audio compression that gives back exactly the same audio, and the same WAV file.
@@ -95,7 +98,7 @@ struct EncodeArgs {
     #[arg(long, value_name = "RATE,CHANNELS,BITS", value_parser = parse_raw_format)]
     raw_format: Option<AudioFormat>,
     /// Room for later changes to the tags, in bytes
-    #[arg(long, value_name = "BYTES", default_value_t = 4096)]
+    #[arg(long, value_name = "BYTES", default_value_t = DEFAULT_PADDING)]
     padding: u32,
 }
 

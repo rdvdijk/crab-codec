@@ -1,14 +1,12 @@
 //! Frames: stretches of audio that can be decoded without any other data.
 
+use crate::adaptive::{self, CodeWindows};
 use crate::ans::{AnsDecoder, AnsEncoder};
 use crate::coder::{Coder, RangeDecoder, RangeEncoder};
 use crate::fit;
-use crate::least_squares::{MAX_BLOCK, PADDING, PREDICTION_BITS};
 use crate::packed::{Packing, read_sample};
-use crate::predictor::Predictor;
-use crate::residual::ResidualModel;
 use crate::settings::{Adaptive, Filter, Settings, Solver};
-use crate::simd::{self, Kernels, Task};
+use crate::simd;
 use crate::sparse::UsedValues;
 use crate::stored::{self, Averages, CodePart};
 use std::ops::{Range, RangeInclusive};
@@ -24,11 +22,6 @@ const STORED: u8 = 3;
 const DENSE: u8 = 0;
 /// Renumbered with [`UsedValues`].
 const SPARSE: u8 = 1;
-
-/// Samples per channel that are unpacked at a time. The predictors need no more than
-/// [`PADDING`] earlier ones.
-const WINDOW: usize = 4096;
-const _: () = assert!(WINDOW.is_multiple_of(MAX_BLOCK));
 
 /// Encodes packed samples of at most 24 bits.
 pub fn encode_frame(data: &[u8], packing: Packing, settings: &Settings) -> Vec<u8> {
@@ -58,20 +51,28 @@ pub fn encode_frame(data: &[u8], packing: Packing, settings: &Settings) -> Vec<u
 }
 
 fn encode_compressed(data: &[u8], packing: Packing, settings: &Settings) -> Vec<u8> {
-    let used = packing.unpack(data).fold(0, |used, s| used | s);
+    let mut used = 0;
+    for sample in packing.unpack(data) {
+        used |= sample;
+        if used & 1 == 1 {
+            break;
+        }
+    }
     let unused_bits = used.trailing_zeros();
     let mut audio = Audio {
         data,
-        packing,
-        unused_bits,
-        used_values: vec![None; packing.channels],
+        changes: Changes {
+            packing,
+            unused_bits,
+            used_values: vec![None; packing.channels],
+        },
     };
     let dense = audio.encode(settings);
-    for (channel, used) in audio.used_values.iter_mut().enumerate() {
+    for (channel, used) in audio.changes.used_values.iter_mut().enumerate() {
         let samples = packing.channel(data, channel);
         *used = UsedValues::find(samples.map(|sample| sample >> unused_bits));
     }
-    if audio.used_values.iter().all(Option::is_none) {
+    if audio.changes.used_values.iter().all(Option::is_none) {
         return dense;
     }
     let sparse = audio.encode(settings);
@@ -82,13 +83,36 @@ fn encode_compressed(data: &[u8], packing: Packing, settings: &Settings) -> Vec<
     }
 }
 
-/// The samples of a frame, with the changes that are made to them before they are predicted.
-struct Audio<'a> {
-    data: &'a [u8],
+/// What was changed in the samples of a frame before they were predicted.
+struct Changes {
     packing: Packing,
     unused_bits: u32,
     /// For each channel.
     used_values: Vec<Option<UsedValues>>,
+}
+
+impl Changes {
+    /// Undoes the changes and packs the samples of a pair into `out`.
+    fn undo(&self, pair: Range<usize>, windows: &Windows, out: &mut [u8]) {
+        for (channel, window) in pair.zip(&windows.channels) {
+            let samples = window[windows.padding..].iter();
+            match &self.used_values[channel] {
+                Some(used) => {
+                    let samples = samples.map(|&sample| used.value(sample) << self.unused_bits);
+                    self.packing.set_channel(out, channel, samples);
+                }
+                None => {
+                    let samples = samples.map(|&sample| sample << self.unused_bits);
+                    self.packing.set_channel(out, channel, samples);
+                }
+            }
+        }
+    }
+}
+
+struct Audio<'a> {
+    data: &'a [u8],
+    changes: Changes,
 }
 
 impl Audio<'_> {
@@ -100,32 +124,32 @@ impl Audio<'_> {
     }
 
     fn samples(&self) -> usize {
-        self.data.len() / self.packing.moment_bytes()
+        self.data.len() / self.changes.packing.moment_bytes()
     }
 
-    /// Samples are in `-limit..limit`.
     fn limit(&self) -> i64 {
-        1 << (self.packing.bits - self.unused_bits - 1)
+        limit(self.changes.packing, self.changes.unused_bits)
     }
 
     fn kinds(&self) -> impl Iterator<Item = u8> {
         let kind = |used: &Option<_>| if used.is_some() { SPARSE } else { DENSE };
-        self.used_values.iter().map(kind)
+        self.changes.used_values.iter().map(kind)
     }
 
     fn encode_stored(&self) -> Vec<u8> {
-        let mut out = vec![STORED, self.unused_bits as u8];
+        let mut out = vec![STORED, self.changes.unused_bits as u8];
         out.extend(self.kinds());
 
         let (limit, samples) = (self.limit(), self.samples());
-        let mut coder = AnsEncoder::new(stored::TYPICAL_STEPS * self.packing.channels.min(2));
-        if self.used_values.iter().any(Option::is_some) {
-            for used in self.used_values.iter().flatten() {
+        let mut coder =
+            AnsEncoder::new(stored::TYPICAL_STEPS * self.changes.packing.channels.min(2));
+        if self.changes.used_values.iter().any(Option::is_some) {
+            for used in self.changes.used_values.iter().flatten() {
                 UsedValues::code(&mut coder, Some(used), limit, samples);
             }
             coder.finish_run(1, &mut out);
         }
-        for pair in pairs(self.packing.channels) {
+        for pair in pairs(self.changes.packing.channels) {
             let mut averages = vec![Averages::default(); pair.len()];
             let mut windows = Windows::new(pair.len(), stored::PADDING, stored::PART);
             for start in (0..samples).step_by(stored::PART) {
@@ -149,7 +173,7 @@ impl Audio<'_> {
     fn encode_adaptive(&self, settings: &Adaptive) -> Vec<u8> {
         let mut out = vec![
             ADAPTIVE,
-            self.unused_bits as u8,
+            self.changes.unused_bits as u8,
             settings.solvers.len() as u8,
         ];
         for solver in &settings.solvers {
@@ -165,21 +189,18 @@ impl Audio<'_> {
 
         let (limit, samples) = (self.limit(), self.samples());
         let mut coder = RangeEncoder::new(out);
-        for used in self.used_values.iter().flatten() {
+        for used in self.changes.used_values.iter().flatten() {
             UsedValues::code(&mut coder, Some(used), limit, samples);
         }
-        for pair in pairs(self.packing.channels) {
-            let mut states = states(settings, pair.len());
-            let mut windows = Windows::new(pair.len(), PADDING, WINDOW);
-            for start in (0..samples).step_by(WINDOW) {
+        for pair in pairs(self.changes.packing.channels) {
+            let mut states = adaptive::states(settings, pair.len());
+            let mut windows = Windows::new(pair.len(), adaptive::PADDING, adaptive::WINDOW);
+            for start in (0..samples).step_by(adaptive::WINDOW) {
                 windows.advance();
-                if start > 0 {
-                    states.iter_mut().for_each(|(p, _)| p.move_window());
-                }
                 self.unpack(pair.clone(), start, &mut windows);
                 simd::run(CodeWindows {
                     coder: &mut coder,
-                    windows: &mut windows,
+                    windows: &mut windows.channels,
                     states: &mut states,
                     limit,
                 });
@@ -190,11 +211,15 @@ impl Audio<'_> {
 
     /// Adds the samples from `start` to windows without new samples.
     fn unpack(&self, pair: Range<usize>, start: usize, windows: &mut Windows) {
-        let data = &self.data[start * self.packing.moment_bytes()..];
+        let data = &self.data[start * self.changes.packing.moment_bytes()..];
         for (channel, window) in pair.zip(&mut windows.channels) {
-            let samples = self.packing.channel(data, channel).take(windows.length);
-            let samples = samples.map(|sample| sample >> self.unused_bits);
-            match &self.used_values[channel] {
+            let samples = self
+                .changes
+                .packing
+                .channel(data, channel)
+                .take(windows.length);
+            let samples = samples.map(|sample| sample >> self.changes.unused_bits);
+            match &self.changes.used_values[channel] {
                 Some(used) => window.extend(samples.map(|sample| used.number(sample))),
                 None => window.extend(samples),
             }
@@ -244,14 +269,6 @@ impl Windows {
             window.resize(self.padding + samples, 0);
         }
     }
-}
-
-type State = (Predictor, ResidualModel);
-
-fn states(settings: &Adaptive, channels: usize) -> Vec<State> {
-    let predictor = |channel| Predictor::new(settings, channels == 2, channel == 1);
-    let state = |channel| (predictor(channel), ResidualModel::new());
-    (0..channels).map(state).collect()
 }
 
 /// The most bytes that [`encode_frame`] can produce.
@@ -309,37 +326,15 @@ pub fn sample_range(bits: u32) -> RangeInclusive<i32> {
     -limit..=limit - 1
 }
 
-/// What was changed in the samples of a frame before they were predicted.
-struct Changes {
-    packing: Packing,
-    unused_bits: u32,
-    /// For each channel.
-    used_values: Vec<Option<UsedValues>>,
-}
-
-impl Changes {
-    /// Undoes the changes and packs the samples of a pair into `out`.
-    fn undo(&self, pair: Range<usize>, windows: &Windows, out: &mut [u8]) {
-        for (channel, window) in pair.zip(&windows.channels) {
-            let samples = window[windows.padding..].iter();
-            match &self.used_values[channel] {
-                Some(used) => {
-                    let samples = samples.map(|&sample| used.value(sample) << self.unused_bits);
-                    self.packing.set_channel(out, channel, samples);
-                }
-                None => {
-                    let samples = samples.map(|&sample| sample << self.unused_bits);
-                    self.packing.set_channel(out, channel, samples);
-                }
-            }
-        }
-    }
+/// Samples without their unused bits are in `-limit..limit`.
+fn limit(packing: Packing, unused_bits: u32) -> i64 {
+    1 << (packing.bits - unused_bits - 1)
 }
 
 /// Reads the unused bits, and gives the limit of the samples without them.
 fn read_unused_bits(input: &mut Input, packing: Packing) -> Option<(u32, i64)> {
     let unused_bits = u32::from(input.byte()?);
-    (unused_bits < packing.bits).then(|| (unused_bits, 1 << (packing.bits - unused_bits - 1)))
+    (unused_bits < packing.bits).then(|| (unused_bits, limit(packing, unused_bits)))
 }
 
 fn read_kinds<'a>(input: &mut Input<'a>, packing: Packing) -> Option<&'a [u8]> {
@@ -445,16 +440,13 @@ fn decode_adaptive(
     };
     out.resize(samples * packing.moment_bytes(), 0);
     for pair in pairs(packing.channels) {
-        let mut states = states(&settings, pair.len());
-        let mut windows = Windows::new(pair.len(), PADDING, WINDOW);
-        for (i, part) in out.chunks_mut(WINDOW * packing.moment_bytes()).enumerate() {
-            if i > 0 {
-                states.iter_mut().for_each(|(p, _)| p.move_window());
-            }
+        let mut states = adaptive::states(&settings, pair.len());
+        let mut windows = Windows::new(pair.len(), adaptive::PADDING, adaptive::WINDOW);
+        for part in out.chunks_mut(adaptive::WINDOW * packing.moment_bytes()) {
             windows.advance_empty(part.len() / packing.moment_bytes());
             simd::run(CodeWindows {
                 coder: &mut coder,
-                windows: &mut windows,
+                windows: &mut windows.channels,
                 states: &mut states,
                 limit,
             });
@@ -464,65 +456,15 @@ fn decode_adaptive(
     Some(())
 }
 
-/// Codes the new samples in one window, or in two that are predicted from each other.
-///
-/// The encoder leaves the samples as they are and the decoder fills them in.
-struct CodeWindows<'a, C> {
-    coder: &'a mut C,
-    windows: &'a mut Windows,
-    states: &'a mut [State],
-    limit: i64,
-}
-
-impl<C: Coder> Task for CodeWindows<'_, C> {
-    type Output = ();
-
-    #[inline(always)]
-    fn run<K: Kernels>(self, kernels: K) {
-        let Self {
-            coder,
-            windows: Windows { channels, .. },
-            states,
-            limit,
-        } = self;
-        for at in PADDING..channels[0].len() {
-            for i in 0..states.len() {
-                let other_error = states.get(1 - i).map(|(other, _)| other.first_error());
-                let (predictor, residuals) = &mut states[i];
-                let [first, rest @ ..] = &mut channels[..] else {
-                    return;
-                };
-                let (own, other) = match rest.first_mut() {
-                    None => (first, None),
-                    Some(second) if i == 0 => (first, Some(&*second)),
-                    Some(second) => (second, Some(&*first)),
-                };
-                let other = other.map(Vec::as_slice);
-                let prediction = predictor.predict(own, other, other_error, at, limit);
-                // Rounded up, because the residual model expects as many errors of -1 as of 0.
-                let rounded = (prediction + (1 << PREDICTION_BITS) - 1) >> PREDICTION_BITS;
-                let prediction = rounded.clamp(-limit, limit - 1) as i32;
-                let residual = residuals.code(coder, own[at].wrapping_sub(prediction));
-                // Damaged input can give impossible samples, which must not overflow later sums.
-                let sample = i64::from(prediction.wrapping_add(residual));
-                own[at] = sample.clamp(-limit, limit - 1) as i32;
-                predictor.update(kernels, own, other, at);
-            }
-        }
-    }
-}
-
 struct Input<'a>(&'a [u8]);
 
 impl<'a> Input<'a> {
     fn take(&mut self, count: usize) -> Option<&'a [u8]> {
-        let (taken, rest) = self.0.split_at_checked(count)?;
-        self.0 = rest;
-        Some(taken)
+        self.0.split_off(..count)
     }
 
     fn byte(&mut self) -> Option<u8> {
-        Some(self.take(1)?[0])
+        self.0.split_off_first().copied()
     }
 
     fn u16(&mut self) -> Option<u16> {
@@ -534,6 +476,8 @@ impl<'a> Input<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use adaptive::WINDOW;
+    use crab_test_signals::Noise;
 
     fn encode(channels: &[&[i32]], bits: u32, settings: &Settings) -> Vec<u8> {
         let packing = Packing {
@@ -581,12 +525,8 @@ mod tests {
 
     #[test]
     fn every_kind_of_frame_comes_back() {
-        let mut state = 1_u32;
-        let mut noise = || {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            state as i32 >> 16
-        };
-        let loud: Vec<_> = (0..500).map(|_| noise()).collect();
+        let mut noise = Noise::new(1);
+        let loud: Vec<_> = (0..500).map(|_| noise.sample(16)).collect();
         let shifted: Vec<_> = loud.iter().map(|sample| sample >> 8 << 4).collect();
         let sparse: Vec<_> = loud.iter().map(|sample| (sample >> 10) * 3).collect();
         let frames = [
@@ -605,12 +545,8 @@ mod tests {
     /// Damaged frames usually fail their checksum, but the decoder must not depend on that.
     #[test]
     fn damaged_frames_never_panic() {
-        let mut state = 1_u32;
-        let mut noise = || {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            state as i32 >> 19
-        };
-        let dense: Vec<_> = (0..500).map(|_| noise()).collect();
+        let mut noise = Noise::new(1);
+        let dense: Vec<_> = (0..500).map(|_| noise.sample(13)).collect();
         let sparse: Vec<_> = dense.iter().map(|sample| (sample >> 6) * 3).collect();
         for (other, settings) in [
             (&dense, Settings::fast()),
@@ -642,16 +578,12 @@ mod tests {
     #[cfg(target_arch = "x86_64")]
     #[test]
     fn all_processors_give_the_same_frame() {
-        let mut state = 1_u32;
-        let mut noise = |bits: u32| {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            state as i32 >> (32 - bits)
-        };
+        let mut noise = Noise::new(1);
         for bits in [8, 16, 20, 24] {
             let left: Vec<_> = (0..20_000)
-                .map(|i| noise(1 + i / 2_000 % (bits - 1)))
+                .map(|i| noise.sample(1 + i / 2_000 % (bits - 1)))
                 .collect();
-            let right: Vec<_> = left.iter().map(|s| s / 2 + noise(4)).collect();
+            let right: Vec<_> = left.iter().map(|s| s / 2 + noise.sample(4)).collect();
             for settings in [Settings::fast(), Settings::normal(), Settings::max()] {
                 let encode = || encode(&[&left, &right], bits, &settings);
                 let frame = encode();

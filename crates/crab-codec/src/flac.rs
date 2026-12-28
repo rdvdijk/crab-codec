@@ -4,6 +4,7 @@ use crate::container::MetadataBlock;
 use crate::error::Error;
 use crate::format::AudioFormat;
 use crate::metadata::Tags;
+use crate::packed::Packing;
 use claxon::frame::FrameReader;
 use claxon::input::BufferedReader;
 use std::io::{self, BufReader, Read};
@@ -66,14 +67,21 @@ impl<R: Read> FlacReader<R> {
                 return Err(too_short());
             }
             let is_last = kind & 0x80 != 0;
-            match kind & 0x7F {
-                STREAM_INFO => stream_info = data.first_chunk::<34>().copied(),
-                TAGS => metadata.push((MetadataBlock::TAGS, data)),
-                PICTURE => metadata.push((MetadataBlock::PICTURE, data)),
-                CUE_SHEET => metadata.push((MetadataBlock::CUE_SHEET, data)),
-                APPLICATION => skipped_blocks += 1,
-                _ => {}
-            }
+            let kind = match kind & 0x7F {
+                STREAM_INFO => {
+                    stream_info = data.first_chunk::<34>().copied();
+                    None
+                }
+                TAGS => Some(MetadataBlock::TAGS),
+                PICTURE => Some(MetadataBlock::PICTURE),
+                CUE_SHEET => Some(MetadataBlock::CUE_SHEET),
+                APPLICATION => {
+                    skipped_blocks += 1;
+                    None
+                }
+                _ => None,
+            };
+            metadata.extend(kind.map(|kind| MetadataBlock { kind, data }));
             if is_last {
                 break;
             }
@@ -87,10 +95,6 @@ impl<R: Read> FlacReader<R> {
             (fields >> 36 & 31) as u8 + 1,
         );
         format.check()?;
-        let metadata: Vec<_> = metadata
-            .into_iter()
-            .map(|(kind, data)| MetadataBlock { kind, data })
-            .collect();
         format.channel_mask = channel_mask(&metadata)
             .unwrap_or_else(|| CHANNEL_MASKS[usize::from(format.channels) - 1]);
 
@@ -164,11 +168,8 @@ impl<R: Read> FlacReader<R> {
         self.read_samples += u64::from(block.duration());
         self.buffer = block.into_buffer();
 
-        let sample_bytes = usize::from(self.format.bits.div_ceil(8));
-        let mut bytes = Vec::with_capacity(samples.len() * sample_bytes);
-        for sample in &samples {
-            bytes.extend(&sample.to_le_bytes()[..sample_bytes]);
-        }
+        let mut bytes = Vec::new();
+        Packing::new(&self.format).pack(&samples, &mut bytes);
         self.hasher.consume(bytes);
         Ok(Some(samples))
     }

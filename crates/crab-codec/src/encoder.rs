@@ -61,7 +61,7 @@ impl<W: Write> Encoder<W> {
     ) -> Result<Self, Error> {
         format.check()?;
         if !options.settings.is_valid() {
-            return Err(Error::InvalidInput("the filter settings are invalid"));
+            return Err(Error::InvalidInput("the settings are invalid"));
         }
         let frame_length = options
             .frame_length

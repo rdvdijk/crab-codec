@@ -2,14 +2,14 @@
 
 mod common;
 
-use common::{Random, decode, encode, for_each, moved_to, testdata};
+use common::{Random, decode, encode, for_each};
 use crab_codec::{
     AudioFormat, Decoder, Encoder, EncoderOptions, Error, FlacReader, MetadataBlock, Picture,
     Settings, Tags, WavOutput, WavReader, salvage_wav, update_metadata, write_wav,
 };
+use crab_test_signals::files::{temporary_folder, testdata};
 use std::fs;
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
-use std::path::PathBuf;
 
 fn fast(metadata: Vec<MetadataBlock>) -> EncoderOptions {
     let mut options = EncoderOptions::default();
@@ -469,15 +469,6 @@ fn damaged_flac_files_are_refused() {
     }
 }
 
-fn temporary_folder(name: &str) -> PathBuf {
-    let folder = moved_to()
-        .unwrap_or_else(|| env!("CARGO_TARGET_TMPDIR").into())
-        .join(name);
-    let _ = fs::remove_dir_all(&folder);
-    fs::create_dir_all(&folder).unwrap();
-    folder
-}
-
 #[test]
 fn metadata_can_be_changed_in_place() {
     let samples = Random::new(5).audio(16, 2, 20_000);
@@ -487,7 +478,7 @@ fn metadata_can_be_changed_in_place() {
     };
     let options = fast(vec![unknown.clone(), MetadataBlock::padding(100)]);
     let file = encode(AudioFormat::new(44_100, 2, 16), options, &samples);
-    let path = temporary_folder("update").join("audio.crab");
+    let path = temporary_folder(env!("CARGO_TARGET_TMPDIR"), "update").join("audio.crab");
     fs::write(&path, &file).unwrap();
     // 7 bytes of data, the header of the padding and its contents.
     let room = 7 + 13 + 100;
@@ -532,7 +523,7 @@ fn damaged_metadata_is_not_replaced() {
     let options = fast(vec![MetadataBlock::padding(50)]);
     let mut file = encode(AudioFormat::new(44_100, 2, 16), options, &[1; 100]);
     file[24 + 13 + 5] ^= 1;
-    let path = temporary_folder("damaged").join("audio.crab");
+    let path = temporary_folder(env!("CARGO_TARGET_TMPDIR"), "damaged").join("audio.crab");
     fs::write(&path, &file).unwrap();
     let result = update_metadata(&path, &[], 0);
     assert!(matches!(result, Err(Error::DamagedMetadata)));

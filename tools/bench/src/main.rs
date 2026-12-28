@@ -1,5 +1,4 @@
 mod codecs;
-mod crab;
 mod record;
 mod report;
 mod scaling;
@@ -145,16 +144,7 @@ fn run(options: &Options) -> Result<()> {
     let names: Vec<_> = codecs.iter().map(|codec| codec.name).collect();
     let work = WorkDir::new()?;
 
-    let mut recordings = Vec::new();
-    for set in &options.sets {
-        recordings.extend(find_recordings(set)?);
-    }
-    // Starting with the largest files keeps all cores busy until the end.
-    recordings.sort_by_key(|recording| std::cmp::Reverse(recording.bytes));
-    let mut sizes = in_parallel(&recordings, |i, recording| {
-        measure_sizes(recording, &codecs, &work.0, i, |_| None)
-    })?;
-    sizes.sort_by(|a, b| (&a.set, &a.group, &a.file).cmp(&(&b.set, &b.group, &b.file)));
+    let sizes = measure_all_sizes(&options.sets, &codecs, &work.0, |_, _| None)?;
 
     let mut text = String::from("# Benchmark results\n\n");
     text.push_str(
@@ -303,6 +293,26 @@ fn prepare(recording: &Recording, output: &Path) -> Result<Wav> {
     Ok(Wav::read(output)?)
 }
 
+/// In the order of their names. `known` has sizes that do not have to be measured again.
+fn measure_all_sizes(
+    sets: &[String],
+    codecs: &[&Codec],
+    work: &Path,
+    known: impl Fn(&Recording, &Codec) -> Option<u64> + Sync,
+) -> Result<Vec<Sizes>> {
+    let mut recordings = Vec::new();
+    for set in sets {
+        recordings.extend(find_recordings(set)?);
+    }
+    // Starting with the largest files keeps all cores busy until the end.
+    recordings.sort_by_key(|recording| std::cmp::Reverse(recording.bytes));
+    let mut sizes = in_parallel(&recordings, |i, recording| {
+        measure_sizes(recording, codecs, work, i, |codec| known(recording, codec))
+    })?;
+    sizes.sort_by(|a, b| (&a.set, &a.group, &a.file).cmp(&(&b.set, &b.group, &b.file)));
+    Ok(sizes)
+}
+
 fn measure_sizes(
     recording: &Recording,
     codecs: &[&Codec],
@@ -363,16 +373,22 @@ struct Clip {
     bits: u16,
 }
 
+impl Clip {
+    fn new(path: PathBuf, wav: &Wav) -> Self {
+        Self {
+            path,
+            seconds: wav.seconds(),
+            bits: wav.format.bits,
+        }
+    }
+}
+
 fn speed_clips(work: &Path) -> Result<Vec<Clip>> {
     let recordings = find_recordings("quick")?;
     in_parallel(&recordings, |i, recording| {
         let path = work.join(format!("speed-{i}.wav"));
         let wav = prepare(recording, &path)?;
-        Ok(Clip {
-            seconds: wav.seconds(),
-            bits: wav.format.bits,
-            path,
-        })
+        Ok(Clip::new(path, &wav))
     })
 }
 

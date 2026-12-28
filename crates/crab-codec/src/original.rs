@@ -2,7 +2,7 @@
 
 use crate::coder::{Coder, RangeDecoder, RangeEncoder};
 use crate::container::MetadataBlock;
-use crate::residual::Probability;
+use crate::probability::Probability;
 
 const WAV: u8 = 1;
 const PLAIN: u8 = 0;
@@ -94,9 +94,7 @@ fn code_bytes(coder: &mut impl Coder, bytes: impl Iterator<Item = u8>, mut coded
         let models = &mut models[usize::from(previous)];
         let mut node = 1;
         for shift in (0..8).rev() {
-            let model = &mut models[node];
-            let bit = coder.bit(byte >> shift & 1 == 1, model.value() as u16);
-            model.update(bit);
+            let bit = models[node].code(coder, byte >> shift & 1 == 1);
             node = node * 2 + usize::from(bit);
         }
         previous = (node - 256) as u8;

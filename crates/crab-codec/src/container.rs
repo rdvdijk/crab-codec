@@ -12,6 +12,7 @@ use crate::checksum::RangeChecksums;
 use crate::error::Error;
 use crate::format::AudioFormat;
 use crate::frame::max_frame_bytes;
+use crate::metadata::length;
 use std::io::{self, Read, Seek, SeekFrom};
 
 const MAGIC: [u8; 4] = *b"CRAB";
@@ -137,10 +138,8 @@ impl MetadataBlock {
 
     /// The data follows this header.
     fn header(kind: u8, data: &[u8]) -> Result<[u8; Self::HEADER_BYTES], Error> {
-        let length = u32::try_from(data.len())
-            .map_err(|_| Error::InvalidInput("a metadata block is too large"))?;
         let mut out = vec![kind];
-        out.extend(length.to_le_bytes());
+        out.extend(length(data.len())?.to_le_bytes());
         out.extend(crc32fast::hash(data).to_le_bytes());
         Ok(with_checksum(out))
     }
@@ -375,6 +374,10 @@ impl<R: Read> Source<R> {
             let checksum = fields.u32();
             self.consume(MetadataBlock::HEADER_BYTES);
             if kind == MetadataBlock::END {
+                // Pictures can be much larger than anything that follows.
+                self.buffer.drain(..self.start);
+                self.start = 0;
+                self.buffer.shrink_to(1 << 16);
                 return Ok(intact);
             }
             let data = self.peek(length)?;

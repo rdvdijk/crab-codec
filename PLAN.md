@@ -741,3 +741,14 @@ Tested on the Windows 11 of the development machine, with programs built in WSL 
 - **Fixed:** when the output cannot be written, the message now names the output file too.
 - **Speed:** with 20 threads, `fast` takes about 10% longer than on Linux and `normal` about 30%. This was measured once, and the cause is not known.
 - **Not tested:** the MSVC version, which most Rust developers on Windows use, and how the progress line looks in a Windows terminal.
+
+### Clean-up of the code, 2026-12-28
+
+A review of all code removed about 160 lines without changing any encoded byte. Compared with the program from before, on 30 seconds of audio and one thread, `fast` encodes 6 to 13% faster and decodes 5 to 9% faster. `normal` and `max` are about as fast as before. The report has not been measured again.
+
+Still to decide before version 1.0, because they change the library's public functions or how the command works:
+
+- `Decoder::recover` cannot use a thread pool, so checking or salvaging a file with a damaged header uses one thread.
+- `Settings` and the types in it cannot get new fields or kinds later without breaking programs that use them.
+- `crab tag` can leave a temporary file behind if Ctrl+C stops it while it writes a file again.
+- `crab decode --salvage` decodes a damaged file up to three times.

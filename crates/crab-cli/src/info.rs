@@ -1,6 +1,6 @@
 //! The command `info`.
 
-use crate::convert::{CRAB, open};
+use crate::convert::{CRAB, audio_bytes, open};
 use crate::files::{self, InputFile, Job};
 use crate::input::to_raw;
 use crate::progress::{clock, size};
@@ -45,7 +45,7 @@ fn describe(job: &Job, with_md5: bool, pool: Option<ThreadPool>) -> Result<Strin
     let samples = decoder.total_samples()?;
     let hash = decoder.audio_hash()?;
     let file_bytes = input.file.metadata()?.len();
-    let audio_bytes = samples * u64::from(format.channels) * u64::from(format.bits.div_ceil(8));
+    let audio_bytes = audio_bytes(&mut decoder)?;
 
     let mut out = String::new();
     let mut line = |name: &str, value: String| {
@@ -83,7 +83,7 @@ fn describe(job: &Job, with_md5: bool, pool: Option<ThreadPool>) -> Result<Strin
         let mut md5 = md5::Context::new();
         decoder.seek(0)?;
         while let Some(block) = decoder.read()? {
-            md5.consume(to_raw(&block.samples, bits));
+            md5.consume(to_raw(&block.samples, format));
         }
         line("MD5", hex(&md5.finalize().0));
     }

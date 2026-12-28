@@ -5,11 +5,12 @@
 
 mod common;
 
-use common::{Random, decode, encode, read_flac, testdata};
+use common::{Random, decode, encode, read_flac};
 use crab_codec::{
     Adaptive, AudioFormat, Decoder, EncoderOptions, Filter, MetadataBlock, Settings, Solver,
     WavOutput, WavReader, write_wav,
 };
+use crab_test_signals::files::testdata;
 use std::io::Cursor;
 use std::{env, fs};
 

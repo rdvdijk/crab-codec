@@ -1,5 +1,7 @@
 //! Cue sheets, which describe the tracks of a CD that is stored as one file.
 
+use crate::metadata::take_array as take;
+
 /// Samples per channel in a CD frame, the unit of time in a cue sheet.
 const CD_FRAME: u64 = 588;
 
@@ -58,12 +60,6 @@ pub fn cue_sheet_text(mut data: &[u8], file_name: &str) -> Option<String> {
     }
     lines.push(String::new());
     Some(lines.join("\n"))
-}
-
-fn take<'a, const N: usize>(data: &mut &'a [u8]) -> Option<&'a [u8; N]> {
-    let (taken, rest) = data.split_first_chunk()?;
-    *data = rest;
-    Some(taken)
 }
 
 /// The part before the zeros at the end, without characters that would break the lines.

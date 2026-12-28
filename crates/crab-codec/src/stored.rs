@@ -3,7 +3,7 @@
 //! The encoder does the hard work, so decoding is much faster than with predictors that keep
 //! learning. The price is the space for the coefficients.
 
-use crate::coder::Coder;
+use crate::coder::{Coder, code_extra, follow, from_number, to_number};
 use crate::simd::{Kernels, Task};
 use crate::tables::{ENDS, OTHER_SIZES, OWN_SIZES};
 
@@ -19,8 +19,7 @@ pub const TYPICAL_STEPS: usize = 2 * PART + 2048;
 /// Samples that must come before the first one of a part.
 pub const PADDING: usize = OWN;
 
-pub const MAX_SHIFT: u32 = 15;
-const SHIFT_BITS: u32 = 4;
+pub const SHIFT_BITS: u32 = 4;
 const COUNT_BITS: u32 = 6;
 
 /// How one channel is predicted in one block.
@@ -76,13 +75,12 @@ impl Averages {
     #[inline(always)]
     fn code(&mut self, coder: &mut impl Coder, value: i32) -> i32 {
         let value = code_number(coder, value, self.fast, self.slow);
-        let magnitude = u64::from((value ^ value >> 31) as u32) << 16;
+        let magnitude = to_number(value) >> 1;
         self.coded = self.coded.saturating_add(1);
         // A plain average at first, so that the start of a frame adapts quickly.
         let fastest_useful = self.coded.ilog2();
         for (average, shift) in [(&mut self.fast, 3), (&mut self.slow, 6)] {
-            let shift = fastest_useful.min(shift);
-            *average = *average - (*average >> shift) + (magnitude >> shift);
+            follow(average, magnitude, fastest_useful.min(shift));
         }
         value
     }
@@ -100,19 +98,15 @@ fn code_number(coder: &mut impl Coder, value: i32, fast: u64, slow: u64) -> i32 
     let trend = usize::from(4 * fast >= 3 * slow) + usize::from(2 * fast >= 3 * slow);
     let ends = &ENDS.0[(level as usize * 3 + trend).min(ENDS.0.len() - 1)];
 
-    // Pairs 0 with -1, 1 with -2 and so on.
-    let number = (value << 1 ^ value >> 31) as u32;
+    let number = to_number(value);
     let quotient = number >> split;
     let symbol = coder.symbol(quotient.min(LAST) as usize, ends) as u32;
     let quotient = if symbol < LAST {
         symbol
     } else {
-        let extra = quotient.wrapping_sub(LAST);
-        let bits = coder.raw(32 - extra.leading_zeros(), 5);
-        LAST.wrapping_add(coder.raw(extra, bits))
+        LAST.wrapping_add(code_extra(coder, quotient.wrapping_sub(LAST)))
     };
-    let number = quotient << split | coder.raw(number, split);
-    ((number >> 1) ^ (number & 1).wrapping_neg()) as i32
+    from_number(quotient << split | coder.raw(number, split))
 }
 
 /// Codes how a part is divided into blocks. `known` has their lengths, and is empty for a decoder.
@@ -229,6 +223,18 @@ impl<C: Coder> Task for CodePart<'_, C> {
 
     #[inline(always)]
     fn run<K: Kernels>(self, kernels: K) -> Option<C> {
+        // Predictions of up to 16 bits have room for a shift of 15 bits.
+        if self.limit > 1 << 15 {
+            self.code::<true>(kernels)
+        } else {
+            self.code::<false>(kernels)
+        }
+    }
+}
+
+impl<C: Coder> CodePart<'_, C> {
+    #[inline(always)]
+    fn code<const WIDE: bool>(self, kernels: impl Kernels) -> Option<C> {
         let (limit, mut coder) = (self.limit, self.coder);
         let mut at = PADDING;
         coder.set_lane(0);
@@ -241,48 +247,18 @@ impl<C: Coder> Task for CodePart<'_, C> {
                 Weights::code(&mut coder, known.map(|known| &known[channel]), has_other)
             };
             let range = at..at + length;
-            // Predictions of up to 16 bits have room for a shift of 15 bits.
-            let wide = limit > 1 << 15;
-            match (&mut *self.windows, &mut *self.averages) {
+            coder = match (&mut *self.windows, &mut *self.averages) {
                 ([own], [averages]) => {
                     let weights = weights(0)?;
-                    if wide {
-                        coder = code_alone::<true, _>(
-                            kernels, coder, own, averages, &weights, limit, range,
-                        );
-                    } else {
-                        coder = code_alone::<false, _>(
-                            kernels, coder, own, averages, &weights, limit, range,
-                        );
-                    }
+                    code_alone::<WIDE, _>(kernels, coder, own, averages, &weights, limit, range)
                 }
                 ([first, second], [a, b]) => {
                     let weights = [weights(0)?, weights(1)?];
-                    let windows = [first, second];
-                    if wide {
-                        coder = code_pair::<true, _>(
-                            kernels,
-                            coder,
-                            windows,
-                            [a, b],
-                            &weights,
-                            limit,
-                            range,
-                        );
-                    } else {
-                        coder = code_pair::<false, _>(
-                            kernels,
-                            coder,
-                            windows,
-                            [a, b],
-                            &weights,
-                            limit,
-                            range,
-                        );
-                    }
+                    let (windows, averages) = ([first, second], [a, b]);
+                    code_pair::<WIDE, _>(kernels, coder, windows, averages, &weights, limit, range)
                 }
                 _ => unreachable!("one or two channels are coded together"),
-            }
+            };
             at += length;
         }
         Some(coder)

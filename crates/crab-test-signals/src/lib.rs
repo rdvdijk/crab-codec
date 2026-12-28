@@ -2,6 +2,8 @@
 //!
 //! Only integer arithmetic is used, so every platform gets the same samples.
 
+pub mod files;
+
 /// Interleaved PCM audio.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Signal {
@@ -247,15 +249,15 @@ fn sine(frames: usize, peak: i32) -> Vec<i32> {
 }
 
 /// Xorshift generator: small, and identical on every platform.
-struct Noise(u32);
+pub struct Noise(u32);
 
 impl Noise {
-    fn new(seed: u32) -> Self {
+    pub fn new(seed: u32) -> Self {
         // Xorshift stays at zero forever if it starts there.
         Self(seed.wrapping_mul(0x9E37_79B9) | 1)
     }
 
-    fn next_u32(&mut self) -> u32 {
+    pub fn next_u32(&mut self) -> u32 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 17;
         self.0 ^= self.0 << 5;
@@ -263,7 +265,7 @@ impl Noise {
     }
 
     /// A uniformly distributed sample that uses the full range of `bits`.
-    fn sample(&mut self, bits: u32) -> i32 {
+    pub fn sample(&mut self, bits: u32) -> i32 {
         self.next_u32() as i32 >> (32 - bits)
     }
 }

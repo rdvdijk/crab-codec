@@ -28,9 +28,7 @@ impl Packing {
     }
 
     pub fn pack(self, samples: &[i32], out: &mut Vec<u8>) {
-        for sample in samples {
-            out.extend(&sample.to_le_bytes()[..self.sample_bytes()]);
-        }
+        write_samples(samples.iter().copied(), self.sample_bytes(), out);
     }
 
     /// The samples of all channels, still interleaved.
@@ -46,13 +44,47 @@ impl Packing {
 
     /// Replaces the first samples of a channel.
     pub fn set_channel(self, data: &mut [u8], channel: usize, samples: impl Iterator<Item = i32>) {
-        let start = channel * self.sample_bytes();
-        for (moment, sample) in data.chunks_exact_mut(self.moment_bytes()).zip(samples) {
-            let bytes = &mut moment[start..start + self.sample_bytes()];
-            for (byte, value) in bytes.iter_mut().zip(sample.to_le_bytes()) {
-                *byte = value;
+        fn set<'a, const N: usize>(
+            moments: impl Iterator<Item = &'a mut [u8]>,
+            start: usize,
+            samples: impl Iterator<Item = i32>,
+        ) {
+            for (moment, sample) in moments.zip(samples) {
+                moment[start..start + N].copy_from_slice(&sample.to_le_bytes()[..N]);
             }
         }
+        let start = channel * self.sample_bytes();
+        let moments = data.chunks_exact_mut(self.moment_bytes());
+        match self.sample_bytes() {
+            1 => set::<1>(moments, start, samples),
+            2 => set::<2>(moments, start, samples),
+            _ => set::<3>(moments, start, samples),
+        }
+    }
+}
+
+/// Adds the lowest bytes of each sample to `out`, at most 4.
+///
+/// The number of bytes is fixed inside the loop, because it is slow to copy an unknown number.
+pub fn write_samples(
+    samples: impl ExactSizeIterator<Item = i32>,
+    sample_bytes: usize,
+    out: &mut Vec<u8>,
+) {
+    fn write<const N: usize>(samples: impl Iterator<Item = i32>, out: &mut [u8]) {
+        for (bytes, sample) in out.as_chunks_mut::<N>().0.iter_mut().zip(samples) {
+            bytes.copy_from_slice(&sample.to_le_bytes()[..N]);
+        }
+    }
+    let start = out.len();
+    out.resize(start + samples.len() * sample_bytes, 0);
+    let out = &mut out[start..];
+    match sample_bytes {
+        1 => write::<1>(samples, out),
+        2 => write::<2>(samples, out),
+        3 => write::<3>(samples, out),
+        4 => write::<4>(samples, out),
+        _ => unreachable!("samples have 1 to 4 bytes"),
     }
 }
 

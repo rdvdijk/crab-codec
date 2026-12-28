@@ -4,7 +4,7 @@
 //! Numbering only the used values makes the prediction errors smaller.
 
 use crate::coder::Coder;
-use crate::residual::Probability;
+use crate::probability::Probability;
 
 /// The number of previous values whose use predicts the use of the next one.
 const HISTORY_BITS: u32 = 12;
@@ -89,9 +89,7 @@ impl UsedValues {
         let mut values = Vec::new();
         for value in first as i32..=last as i32 {
             let used = remaining.next_if_eq(&&value).is_some();
-            let model = &mut models[history];
-            let used = coder.bit(used, model.value() as u16);
-            model.update(used);
+            let used = models[history].code(coder, used);
             history = (history << 1 | usize::from(used)) & (models.len() - 1);
             if used {
                 values.push(value);

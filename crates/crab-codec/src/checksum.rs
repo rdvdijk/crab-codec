@@ -108,16 +108,14 @@ const fn multiply(a: u32, mut b: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crab_test_signals::Noise;
 
     #[test]
     fn ranges_have_the_same_checksum_as_separate_data() {
         let mut stream = vec![0; 100_000];
         blake3::Hasher::new().finalize_xof().fill(&mut stream);
-        let mut state = 1_u32;
-        let mut below = |limit: usize| {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            (state >> 8) as usize % limit
-        };
+        let mut noise = Noise::new(1);
+        let mut below = |limit: usize| noise.next_u32() as usize % limit;
         for _ in 0..200 {
             let mut checksums = RangeChecksums::default();
             let mut offset = 0;

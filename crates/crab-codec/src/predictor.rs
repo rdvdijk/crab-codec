@@ -97,9 +97,7 @@ impl Cascade {
         self.update_mix(actual - self.combined);
         let mut input = actual;
         for filter in &mut self.filters {
-            let error = input - filter.prediction();
-            filter.update(kernels, input);
-            input = error;
+            input = filter.update(kernels, input);
         }
     }
 

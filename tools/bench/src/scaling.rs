@@ -1,9 +1,8 @@
 //! Measures how the speed of the default preset grows with the number of threads.
 
 use crate::Result;
-use crate::crab::read_samples;
-use crate::wav::Wav;
-use crab_codec::{AudioFormat, Decoder, Encoder, EncoderOptions, ThreadPool};
+use crab_codec::{AudioFormat, Decoder, Encoder, EncoderOptions, ThreadPool, WavReader};
+use std::fs::File;
 use std::hint::black_box;
 use std::num::NonZero;
 use std::path::Path;
@@ -19,9 +18,15 @@ const INDEPENDENT_TIME: Duration = Duration::from_secs(3);
 /// Compares a pool of threads with as many unrelated runs on one thread each. That is the best
 /// that a pool can do, on a processor whose cores differ and slow down when more of them work.
 pub fn measure(path: &Path) -> Result<()> {
-    let wav = Wav::read(path)?;
-    let (format, mut samples) = read_samples(&wav)?;
+    let mut reader = WavReader::new(File::open(path)?)?;
+    let format = reader.format();
     let per_second = format.sample_rate as usize * usize::from(format.channels);
+    let mut samples = Vec::new();
+    while samples.len() < SECONDS * per_second
+        && let Some(more) = reader.read()?
+    {
+        samples.extend(more);
+    }
     samples.truncate(SECONDS * per_second);
     let audio = samples.len() as f64 / per_second as f64;
     let clip = &samples[..samples.len().min(INDEPENDENT_SECONDS * per_second)];

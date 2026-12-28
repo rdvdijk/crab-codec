@@ -6,6 +6,7 @@ use crate::error::Error;
 use crate::format::AudioFormat;
 use crate::metadata::Tags;
 use crate::original::OriginalWav;
+use crate::packed::{Packing, write_samples};
 use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
 
 const RIFF: [u8; 4] = *b"RIFF";
@@ -17,14 +18,13 @@ const EXTENSIBLE: u16 = 0xFFFE;
 const FORMAT_GUID_END: [u8; 14] = *b"\0\0\0\0\x10\0\x80\0\0\xAA\0\x38\x9B\x71";
 /// The largest amount of data outside the audio, because it is kept in memory.
 const MAX_OTHER_BYTES: u64 = 1 << 28;
-const CHUNK: usize = 1 << 20;
+const CHUNK: usize = 1 << 17;
 
 /// Reads a WAV file, including RF64 files.
 ///
 /// The input is read in large pieces, so it does not need a buffer.
 pub struct WavReader<R> {
     input: R,
-    format: AudioFormat,
     layout: Layout,
     original: OriginalWav,
     /// Bytes of audio that were not read yet.
@@ -73,7 +73,6 @@ impl<R: Read + Seek> WavReader<R> {
 
         Ok(Self {
             input,
-            format: layout.format,
             remaining: layout.audio_bytes,
             original: OriginalWav {
                 sample_bytes: layout.sample_bytes,
@@ -86,7 +85,7 @@ impl<R: Read + Seek> WavReader<R> {
     }
 
     pub fn format(&self) -> AudioFormat {
-        self.format
+        self.layout.format
     }
 
     /// The number of samples per channel.
@@ -114,7 +113,7 @@ impl<R: Read + Seek> WavReader<R> {
     pub fn read(&mut self) -> Result<Option<Vec<i32>>, Error> {
         let bytes = read_audio(&mut self.input, &mut self.remaining, &self.layout)?;
         let size = self.layout.sample_bytes;
-        let shift = 32 - u32::from(self.format.bits);
+        let shift = 32 - u32::from(self.layout.format.bits);
         Ok(bytes.map(|bytes| {
             let samples = bytes.chunks_exact(size).map(|bytes| {
                 let mut sample = [0; 4];
@@ -332,23 +331,12 @@ pub fn write_wav<R: Read + Seek>(
     if original.is_none() && !decoder.metadata_is_intact() {
         return Err(Error::DamagedMetadata);
     }
-    decoder.seek(0)?;
     let Some(original) = original else {
-        let bytes = usize::from(format.bits.div_ceil(8));
-        let audio_bytes = u64::from(format.channels) * bytes as u64;
-        let audio_bytes = decoder
-            .total_samples()?
-            .checked_mul(audio_bytes)
-            .ok_or(Error::Incomplete)?;
-        output.write_all(&new_header(&format, audio_bytes))?;
-        while let Some(block) = decoder.read()? {
-            output.write_all(&to_bytes(&block.samples, format.bits, bytes))?;
-        }
-        output.write_all(&[0][..(audio_bytes % 2) as usize])?;
-        output.flush()?;
+        write_new(decoder, output, Err)?;
         return Ok(WavOutput::New);
     };
 
+    decoder.seek(0)?;
     let mut hasher = blake3::Hasher::new();
     let mut write = |bytes: &[u8]| {
         hasher.update(bytes);
@@ -375,16 +363,31 @@ pub fn write_wav<R: Read + Seek>(
 /// `report` gets every problem that is found. This fails only if reading or writing does.
 pub fn salvage_wav<R: Read + Seek>(
     decoder: &mut Decoder<R>,
-    mut output: impl Write,
+    output: impl Write,
     mut report: impl FnMut(Error),
 ) -> Result<(), Error> {
+    write_new(decoder, output, |error| {
+        if matches!(error, Error::Io(_)) {
+            return Err(error);
+        }
+        report(error);
+        Ok(())
+    })
+}
+
+/// Decodes to a new WAV file. If `on_error` accepts a problem, the missing audio becomes silence.
+fn write_new<R: Read + Seek>(
+    decoder: &mut Decoder<R>,
+    mut output: impl Write,
+    mut on_error: impl FnMut(Error) -> Result<(), Error>,
+) -> Result<(), Error> {
     let format = decoder.format();
-    let channels = u64::from(format.channels);
-    let sample_bytes = usize::from(format.bits.div_ceil(8));
+    let packing = Packing::new(&format);
+    let (sample_bytes, moment_bytes) = (packing.sample_bytes(), packing.moment_bytes() as u64);
     decoder.seek(0)?;
     let audio_bytes = decoder
         .total_samples()?
-        .checked_mul(channels * sample_bytes as u64)
+        .checked_mul(moment_bytes)
         .ok_or(Error::Incomplete)?;
     output.write_all(&new_header(&format, audio_bytes))?;
     loop {
@@ -393,14 +396,15 @@ pub fn salvage_wav<R: Read + Seek>(
                 output.write_all(&to_bytes(&block.samples, format.bits, sample_bytes))?;
             }
             Ok(None) => break,
-            Err(Error::Io(error)) => return Err(error.into()),
             Err(error) => {
-                if let Error::DamagedAudio { start, end } = error {
-                    let silence = to_bytes(&vec![0; 1 << 16], format.bits, sample_bytes);
-                    let bytes = (end - start) * channels * sample_bytes as u64;
-                    io::copy(&mut Repeated(&silence).take(bytes), &mut output)?;
-                }
-                report(error);
+                let missing = match error {
+                    Error::DamagedAudio { start, end } => end - start,
+                    _ => 0,
+                };
+                on_error(error)?;
+                let silence = to_bytes(&[0; 1 << 12], format.bits, sample_bytes);
+                let mut silence = Repeated(&silence).take(missing * moment_bytes);
+                io::copy(&mut silence, &mut output)?;
             }
         }
     }
@@ -422,10 +426,9 @@ impl Read for Repeated<'_> {
 
 fn to_bytes(samples: &[i32], bits: u8, sample_bytes: usize) -> Vec<u8> {
     let shift = 8 * sample_bytes as u32 - u32::from(bits);
-    let mut out = Vec::with_capacity(samples.len() * sample_bytes);
-    for sample in samples {
-        out.extend(&(sample << shift).to_le_bytes()[..sample_bytes]);
-    }
+    let mut out = Vec::new();
+    let samples = samples.iter().map(|sample| sample << shift);
+    write_samples(samples, sample_bytes, &mut out);
     if sample_bytes == 1 {
         for byte in &mut out {
             *byte ^= 0x80;
@@ -465,10 +468,12 @@ fn new_header(format: &AudioFormat, audio_bytes: u64) -> Vec<u8> {
     // `WAVE`, the headers of the chunks `fmt ` and `data`, and the padding of the audio.
     let size = 4 + 8 + fields.len() as u64 + 8 + audio_bytes + audio_bytes % 2;
     let mut out = Vec::new();
+    let mut data_size = u32::MAX;
     if let Ok(size) = u32::try_from(size) {
         out.extend(RIFF);
         out.extend(size.to_le_bytes());
         out.extend(b"WAVE");
+        data_size = audio_bytes as u32;
     } else {
         const SIZES: u32 = 28;
         out.extend(RIFF_64[0]);
@@ -484,10 +489,6 @@ fn new_header(format: &AudioFormat, audio_bytes: u64) -> Vec<u8> {
     out.extend((fields.len() as u32).to_le_bytes());
     out.extend(fields);
     out.extend(b"data");
-    let data_size = match u32::try_from(size) {
-        Ok(_) => audio_bytes as u32,
-        Err(_) => u32::MAX,
-    };
     out.extend(data_size.to_le_bytes());
     out
 }

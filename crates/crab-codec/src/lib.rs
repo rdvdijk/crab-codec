@@ -3,7 +3,8 @@
 //! [`Encoder`] writes a `.crab` file and [`Decoder`] reads one, both as a stream. Samples are
 //! interleaved: one for each channel, then the next one for each channel, and so on.
 //!
-//! Files use version 1 of the format, which is final. `SPEC.md` in the repository describes it.
+//! Files use version 3 of the format, which can still change before version 1.0 of this library.
+//! `SPEC.md` in the repository describes it.
 //!
 //! ```
 //! use crab_codec::{AudioFormat, Decoder, Encoder};
@@ -58,6 +59,7 @@
 //! Everything that influences decoding uses only operations with exactly defined results, so that
 //! every platform reconstructs exactly the same samples.
 
+mod adaptive;
 mod ans;
 mod buffers;
 mod checksum;
@@ -81,6 +83,7 @@ mod original;
 mod packed;
 mod pool;
 mod predictor;
+mod probability;
 mod residual;
 mod settings;
 mod simd;

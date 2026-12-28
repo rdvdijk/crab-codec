@@ -1,7 +1,7 @@
 //! The commands `encode`, `decode` and `test`.
 
 use crate::files::{self, InputFile, Job, OutputFile, is_pipe};
-use crate::input::{AudioReader, to_raw};
+use crate::input::{AudioReader, moment_bytes, sample_bytes, to_raw};
 use crate::progress::{self, FileProgress, size};
 use crate::{DecodeArgs, EncodeArgs, Result, TestArgs};
 use crab_codec::{
@@ -78,7 +78,7 @@ fn encode_file(
     }
     output.finish((!is_pipe(&job.input)).then_some(&input.file))?;
 
-    let audio_bytes = values * u64::from(format.bits.div_ceil(8));
+    let audio_bytes = values * sample_bytes(format);
     progress.reporter().note(&format!(
         "{} -> {}: {}, {:.1}% of the audio",
         job.input.display(),
@@ -126,9 +126,9 @@ fn decode_file(
         // The same problems again.
         salvage_wav(&mut decoder, &mut counting, |_| ())?;
     } else if args.raw {
-        let bits = decoder.format().bits;
+        let format = decoder.format();
         while let Some(block) = decoder.read()? {
-            counting.write_all(&to_raw(&block.samples, bits))?;
+            counting.write_all(&to_raw(&block.samples, format))?;
         }
     } else {
         let result = write_wav(&mut decoder, &mut counting);
@@ -255,7 +255,7 @@ fn check<R: Read + Seek>(
         write_wav(decoder, sink)?;
         return Ok(());
     }
-    let sample_bytes = u64::from(decoder.format().bits.div_ceil(8));
+    let sample_bytes = sample_bytes(decoder.format());
     let mut bytes = 0;
     while let Some(block) = decoder.read()? {
         bytes += block.samples.len() as u64 * sample_bytes;
@@ -264,9 +264,8 @@ fn check<R: Read + Seek>(
     Ok(())
 }
 
-fn audio_bytes<R: Read + Seek>(decoder: &mut Decoder<R>) -> std::result::Result<u64, Error> {
-    let format = decoder.format();
-    let moment_bytes = u64::from(format.bits.div_ceil(8)) * u64::from(format.channels);
+pub fn audio_bytes<R: Read + Seek>(decoder: &mut Decoder<R>) -> std::result::Result<u64, Error> {
+    let moment_bytes = moment_bytes(decoder.format());
     Ok(decoder.total_samples()?.saturating_mul(moment_bytes))
 }
 

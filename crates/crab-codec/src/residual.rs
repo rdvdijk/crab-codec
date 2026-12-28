@@ -5,7 +5,7 @@
 //! low bits are practically random.
 
 use crate::choice::{self, Learner, SYMBOLS};
-use crate::coder::Coder;
+use crate::coder::{Coder, code_extra, follow, from_number, to_number};
 
 const LEVELS: usize = 24;
 const CONTEXTS: usize = LEVELS * 8;
@@ -55,14 +55,13 @@ impl ResidualModel {
             level(slow, 4, 2, LEVELS as u32) * 8 + level(fastest, 1, 3, 8),
         ];
 
-        // Pairs 0 with -1, 1 with -2 and so on, so that the sign is usually an even chance. It is
-        // the lowest bit, which is coded with learned probabilities if the audio is very quiet.
-        let number = (value << 1 ^ value >> 31) as u32;
+        // The sign is the lowest bit, which is usually an even chance. If the audio is very quiet, it
+        // is coded with learned probabilities.
+        let number = to_number(value);
         let quotient = self.code_quotient(coder, number >> split, contexts);
         let number = quotient << split | coder.raw(number, split);
-        let magnitude = number >> 1;
-        self.update_averages(magnitude);
-        (magnitude ^ (number & 1).wrapping_neg()) as i32
+        self.update_averages(number >> 1);
+        from_number(number)
     }
 
     #[inline(always)]
@@ -82,9 +81,7 @@ impl ResidualModel {
         if more < LAST {
             return LAST + more;
         }
-        let extra = value.wrapping_sub(2 * LAST);
-        let bits = coder.raw(32 - extra.leading_zeros(), 5);
-        (2 * LAST).wrapping_add(coder.raw(extra, bits))
+        (2 * LAST).wrapping_add(code_extra(coder, value.wrapping_sub(2 * LAST)))
     }
 
     #[inline(always)]
@@ -93,9 +90,7 @@ impl ResidualModel {
         // A plain average at first, so that the start of a frame adapts quickly.
         let fastest_useful = self.coded.ilog2();
         for (average, shift) in self.averages.iter_mut().zip(AVERAGE_SHIFTS) {
-            let shift = shift.min(fastest_useful);
-            let target = u64::from(magnitude) << 16;
-            *average = *average - (*average >> shift) + (target >> shift);
+            follow(average, magnitude, shift.min(fastest_useful));
         }
     }
 }
@@ -106,43 +101,6 @@ fn log2_quarters(average: u64) -> u32 {
     let scaled = average + (1 << 14);
     let log2 = scaled.ilog2();
     (4 * log2 + (scaled >> (log2 - 2) & 3) as u32).saturating_sub(4 * 16)
-}
-
-/// The probability of a 1, learned quickly at first and more slowly later.
-///
-/// The highest 22 bits hold the probability and the lowest 10 count the updates.
-#[derive(Clone, Copy)]
-pub struct Probability(u32);
-
-impl Probability {
-    pub const EVEN: Self = Self(1 << 31);
-    const COUNT_MASK: u32 = (1 << 10) - 1;
-    const MAX_COUNT: usize = 250;
-
-    /// In units of 1/65536, and never close enough to certainty to make a surprise expensive.
-    pub fn value(self) -> u32 {
-        const MARGIN: u32 = 24;
-        (self.0 >> 16).clamp(MARGIN, 65_536 - MARGIN)
-    }
-
-    #[inline(always)]
-    pub fn update(&mut self, bit: bool) {
-        const RATES: [u32; Probability::MAX_COUNT + 1] = {
-            let mut rates = [0; Probability::MAX_COUNT + 1];
-            let mut count = 0;
-            while count < rates.len() {
-                rates[count] = 65_536 * 10 / (count as u32 * 10 + 16);
-                count += 1;
-            }
-            rates
-        };
-        let count = self.0 & Self::COUNT_MASK;
-        let current = i64::from(self.0 >> 10);
-        let target = if bit { (1 << 22) - 1 } else { 0 };
-        let step = ((target - current) * i64::from(RATES[count as usize])) >> 16;
-        let next = (current + step) as u32;
-        self.0 = next << 10 | (count + 1).min(Self::MAX_COUNT as u32);
-    }
 }
 
 #[cfg(test)]

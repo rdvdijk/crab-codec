@@ -89,7 +89,13 @@ impl AnsEncoder {
                 out.extend((*state as u32).to_be_bytes());
                 *state >>= 32;
             }
-            *state = ((*state / size) << step.bits) + *state % size + u64::from(step.value);
+            // Half of the steps are raw values, and divisions are slow.
+            let (quotient, rest) = if size == 1 {
+                (*state, 0)
+            } else {
+                (*state / size, *state % size)
+            };
+            *state = (quotient << step.bits) + rest + u64::from(step.value);
         }
         for state in states[..lanes].iter().rev() {
             out.extend((*state as u32).to_be_bytes());
@@ -255,14 +261,14 @@ impl Coder for AnsDecoder<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crab_test_signals::Noise;
 
     fn code(coder: &mut impl Coder, seed: u32, lanes: usize) -> Vec<u32> {
-        let mut state = seed | 1;
+        let mut noise = Noise::new(seed);
         let mut coded = Vec::new();
         let ends: [u16; 16] = std::array::from_fn(|i| if i < 15 { i as u16 + 1 } else { 1 << 15 });
         for i in 0..5_000 {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            let value = state >> 7;
+            let value = noise.next_u32() >> 7;
             coder.set_lane(i % lanes);
             coded.push(match value % 4 {
                 0 => u32::from(coder.bit(value & 64 > 0, 1)),
@@ -272,29 +278,6 @@ mod tests {
             });
         }
         coded
-    }
-
-    /// The decoder has to make the same choices as the encoder, without knowing the values.
-    struct Blind<'a>(AnsDecoder<'a>);
-
-    impl Coder for Blind<'_> {
-        const DECODES: bool = true;
-
-        fn set_lane(&mut self, lane: usize) {
-            self.0.set_lane(lane);
-        }
-
-        fn bit(&mut self, _: bool, one: u16) -> bool {
-            self.0.bit(false, one)
-        }
-
-        fn raw(&mut self, _: u32, count: u32) -> u32 {
-            self.0.raw(0, count)
-        }
-
-        fn symbol(&mut self, _: usize, ends: &[u16; 16]) -> usize {
-            self.0.symbol(0, ends)
-        }
     }
 
     #[test]
@@ -310,9 +293,9 @@ mod tests {
         let mut input = &bytes[..];
         for (seed, expected) in expected.iter().enumerate() {
             let lanes = 1 + seed % 2;
-            let mut decoder = Blind(AnsDecoder::new(input, lanes));
+            let mut decoder = AnsDecoder::new(input, lanes);
             assert_eq!(code(&mut decoder, seed as u32, lanes), *expected);
-            input = decoder.0.finish_run().unwrap();
+            input = decoder.finish_run().unwrap();
         }
         assert!(input.is_empty());
     }
@@ -324,9 +307,9 @@ mod tests {
         code(&mut encoder, 1, 2);
         encoder.finish_run(2, &mut bytes);
         for length in [0, 3, 8, 16, bytes.len() - 4, bytes.len() - 1] {
-            let mut decoder = Blind(AnsDecoder::new(&bytes[..length], 2));
+            let mut decoder = AnsDecoder::new(&bytes[..length], 2);
             code(&mut decoder, 1, 2);
-            assert!(decoder.0.finish_run().is_none());
+            assert!(decoder.finish_run().is_none());
         }
     }
 }

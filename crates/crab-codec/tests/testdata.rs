@@ -4,8 +4,9 @@
 
 mod common;
 
-use common::{decode, encode, for_each, read_flac, testdata};
+use common::{decode, encode, for_each, read_flac};
 use crab_codec::{EncoderOptions, Settings};
+use crab_test_signals::files::testdata;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;

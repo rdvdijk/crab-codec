@@ -32,8 +32,10 @@ pub struct LeastSquares {
     earlier: usize,
 }
 
-/// How well a solver predicted lately.
+/// When a solver learns, and how well it predicted lately.
 struct Record {
+    /// The coefficients are solved again after this many samples.
+    block: usize,
     prediction: i64,
     /// Average of the squared errors.
     square: f64,
@@ -61,14 +63,15 @@ impl LeastSquares {
                 }),
             }
         }
-        let record = || Record {
+        let record = |solver: &settings::Solver| Record {
+            block: solver.block.into(),
             prediction: 0,
             square: 65_536.0,
         };
         let solvers = solvers.iter();
         Self {
             solvers: solvers
-                .map(|&solver| (Solver::new(solver), record()))
+                .map(|&solver| (Solver::new(solver), record(&solver)))
                 .collect(),
             schedules,
             products: Box::new(Products::new()),
@@ -77,8 +80,8 @@ impl LeastSquares {
         }
     }
 
-    /// Must be called when the last [`PADDING`] samples were moved to the start of the slices, to
-    /// make room for new ones. The slices must have held whole blocks of [`MAX_BLOCK`].
+    /// Must be called after each window. For the next one, the slices start with the last [`PADDING`]
+    /// samples of this one, which must have held whole blocks of [`MAX_BLOCK`].
     pub fn move_window(&mut self) {
         self.earlier += self.schedules[0].block_start - PADDING;
         for schedule in &mut self.schedules {
@@ -142,18 +145,9 @@ impl LeastSquares {
             self.products
                 .add_up(own, other, time, self.ahead, schedule.own);
             let stereo = other.is_some();
-            for (solver, _) in &mut self.solvers {
-                match solver {
-                    Solver::Small(s) if s.block == schedule.block => {
-                        s.learn(&self.products, stereo);
-                    }
-                    Solver::Medium(s) if s.block == schedule.block => {
-                        s.learn(&self.products, stereo);
-                    }
-                    Solver::Large(s) if s.block == schedule.block => {
-                        s.learn(&self.products, stereo);
-                    }
-                    _ => {}
+            for (solver, record) in &mut self.solvers {
+                if record.block == schedule.block {
+                    solver.learn(&self.products, stereo);
                 }
             }
         }
@@ -176,6 +170,15 @@ impl Solver {
             _ => unreachable!("the settings were checked"),
         }
     }
+
+    #[inline(always)]
+    fn learn(&mut self, products: &Products, stereo: bool) {
+        match self {
+            Self::Small(system) => system.learn(products, stereo),
+            Self::Medium(system) => system.learn(products, stereo),
+            Self::Large(system) => system.learn(products, stereo),
+        }
+    }
 }
 
 /// Predicts from `OWN` samples of the predicted channel and `OTHER` samples of the other one.
@@ -194,8 +197,6 @@ struct System<
     other: [[i64; OTHER]; OTHER],
     for_own: [i32; OWN],
     for_other: [i32; OTHER],
-    /// The coefficients are solved again after this many samples.
-    block: usize,
     /// Older blocks lose this part of their weight with every new block, as a power of two.
     memory: u32,
 }
@@ -221,7 +222,6 @@ impl<
             other: [[0; OTHER]; OTHER],
             for_own: [0; OWN],
             for_other: [0; OTHER],
-            block: usize::from(settings.block),
             memory: u32::from(settings.memory),
         }
     }
@@ -486,17 +486,11 @@ impl<const PARTS: usize, const ROWS: usize> Equations<PARTS, ROWS> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crab_test_signals::Noise;
 
     fn noise(seed: u32, bits: u32, length: usize) -> Vec<i32> {
-        let mut state = seed;
-        (0..length)
-            .map(|_| {
-                state ^= state << 13;
-                state ^= state >> 17;
-                state ^= state << 5;
-                state as i32 >> (32 - bits)
-            })
-            .collect()
+        let mut noise = Noise::new(seed);
+        (0..length).map(|_| noise.sample(bits)).collect()
     }
 
     #[test]
@@ -548,8 +542,8 @@ mod tests {
     fn learns_a_linear_relation_between_channels() {
         const BITS: u32 = 20;
         // The regularization makes the coefficients slightly too small, so the error grows with
-        // the amplitude.
-        const TOLERANCE: i64 = 2 + (1 << (BITS - 1 - 16));
+        // the amplitude. The largest one was 20 for 60 different seeds.
+        const TOLERANCE: i64 = 4 + (1 << (BITS - 1 - 15));
         let other = noise(3, BITS, 5_000);
         let mut models: Vec<_> = SIZES.iter().map(|&size| vec![solver(size)]).collect();
         models.push(SIZES.map(solver).to_vec());

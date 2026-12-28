@@ -1,16 +1,13 @@
 //! The command `tag`.
 
-use crate::Result;
 use crate::files::{OutputFile, is_pipe};
 use crate::info::{print, printable};
+use crate::{DEFAULT_PADDING, Result};
 use clap::Args;
 use crab_codec::{Decoder, MetadataBlock, Picture, Tags, cue_sheet_text, update_metadata};
 use std::fs::{self, File};
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-
-/// The room that is left if the file has to be written again.
-const PADDING: usize = 4096;
 
 /// Without options, this shows the tags. Changes happen in the order of the options below.
 #[derive(Args)]
@@ -139,7 +136,7 @@ fn handle(
         drop(decoder);
         change_tags(&mut blocks, args, imported)?;
         change_pictures(&mut blocks, args, cover);
-        update_metadata(path, &blocks, PADDING)?;
+        update_metadata(path, &blocks, DEFAULT_PADDING as usize)?;
     }
 
     let find = |kind| {
@@ -244,10 +241,6 @@ fn export(target: &Path, bytes: &[u8], force: bool) -> Result<()> {
             print(format!("{}\n", printable(line)).as_bytes())?;
         }
         return Ok(());
-    }
-    if target.exists() && !force {
-        let shown = target.display();
-        return Err(format!("{shown} already exists. Use --force to replace it").into());
     }
     let mut output = OutputFile::create(target, force)?;
     output.write_all(bytes)?;

@@ -31,8 +31,7 @@ impl Tags {
     /// Reads the data of a [`MetadataBlock::TAGS`] block, or returns `None` if it is invalid.
     pub fn parse(data: &[u8]) -> Option<Self> {
         let mut data = data;
-        let mut text = || take(&mut data, u32::from_le_bytes).map(<[u8]>::to_vec);
-        let vendor = text()?;
+        let vendor = take(&mut data, u32::from_le_bytes)?.to_vec();
         let count;
         (count, data) = data.split_first_chunk()?;
         let mut text = || take(&mut data, u32::from_le_bytes).map(<[u8]>::to_vec);
@@ -248,9 +247,13 @@ fn jpeg(data: &[u8]) -> Option<Image> {
 }
 
 fn number(data: &mut &[u8]) -> Option<u32> {
-    let (number, rest) = data.split_first_chunk()?;
+    take_array(data).map(|bytes| u32::from_be_bytes(*bytes))
+}
+
+pub fn take_array<'a, const N: usize>(data: &mut &'a [u8]) -> Option<&'a [u8; N]> {
+    let (taken, rest) = data.split_first_chunk()?;
     *data = rest;
-    Some(u32::from_be_bytes(*number))
+    Some(taken)
 }
 
 /// Takes bytes that follow their own length.
@@ -267,7 +270,8 @@ fn put(out: &mut Vec<u8>, bytes: &[u8], to_bytes: fn(u32) -> [u8; 4]) -> Result<
     Ok(())
 }
 
-fn length(length: usize) -> Result<u32, Error> {
+/// The length of a metadata block or a part of it.
+pub fn length(length: usize) -> Result<u32, Error> {
     u32::try_from(length).map_err(|_| Error::InvalidInput("a metadata block is too large"))
 }
 

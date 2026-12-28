@@ -13,8 +13,8 @@
 use crate::lanes::{F64s, Lanes};
 use crate::simd::{self, Kernels, Task};
 use crate::stored::{
-    Block, OTHER, OWN, PADDING, PART, Prediction, SMALLEST_BLOCK, input, max_coefficients,
-    usual_size,
+    Block, OTHER, OWN, PADDING, PART, Prediction, SHIFT_BITS, SMALLEST_BLOCK, input,
+    max_coefficients, usual_size,
 };
 
 /// How far back the sums of products look, including the current sample.
@@ -22,7 +22,7 @@ const BACK: usize = OWN + 1;
 /// Coefficients are only used in groups of this size.
 const GROUP: usize = 4;
 const MAX_SHIFT: u32 = 14;
-const _: () = assert!(MAX_SHIFT <= crate::stored::MAX_SHIFT && PADDING >= OWN);
+const _: () = assert!(MAX_SHIFT < 1 << SHIFT_BITS);
 
 /// `windows` has one or two channels. Each has [`PADDING`] samples from before the part.
 pub fn find_blocks(windows: &[Vec<i32>]) -> Vec<Block> {
@@ -311,6 +311,7 @@ fn log2(x: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crab_test_signals::Noise;
 
     #[test]
     fn log2_is_accurate() {
@@ -323,13 +324,13 @@ mod tests {
     /// Sums that are derived from others are the same as adding up all products.
     #[test]
     fn sums_are_right() {
-        let mut state = 1_u32;
-        let mut noise = || {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            f64::from(state as i32 >> 16)
-        };
+        let mut noise = Noise::new(1);
         let channels: Vec<Vec<f64>> = (0..2)
-            .map(|_| (0..PADDING + 300).map(|_| noise()).collect())
+            .map(|_| {
+                (0..PADDING + 300)
+                    .map(|_| f64::from(noise.sample(16)))
+                    .collect()
+            })
             .collect();
         let Sums(sums) = simd::run(AddUp(&channels));
         let side = 2 * BACK;
@@ -344,16 +345,12 @@ mod tests {
 
     #[test]
     fn finds_how_the_audio_was_made() {
-        let mut state = 1_u32;
-        let mut noise = || {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            state as i32 >> 26
-        };
+        let mut noise = Noise::new(1);
         let mut first = vec![0; PADDING];
         let mut second = vec![0; PADDING];
         for t in PADDING..PADDING + 5_000 {
-            first.push((first[t - 1] * 3 - first[t - 2] * 2) / 2 / 2 + noise());
-            second.push(first[t] / 2 + noise());
+            first.push((first[t - 1] * 3 - first[t - 2] * 2) / 2 / 2 + noise.sample(6));
+            second.push(first[t] / 2 + noise.sample(6));
         }
         let blocks = find_blocks(&[first, second]);
         assert_eq!(

@@ -22,7 +22,7 @@ impl<'a> AudioReader<'a> {
     pub fn open(input: &'a mut InputFile, raw_format: Option<AudioFormat>) -> Result<Self> {
         if let Some(format) = raw_format {
             let length = input.file.metadata()?.len();
-            let moment_bytes = u64::from(format.bits.div_ceil(8)) * u64::from(format.channels);
+            let moment_bytes = moment_bytes(format);
             if moment_bytes == 0 || !length.is_multiple_of(moment_bytes) {
                 return Err("the size does not fit the number of channels and bits".into());
             }
@@ -83,9 +83,9 @@ impl<'a> AudioReader<'a> {
 
 impl RawReader<'_> {
     fn read(&mut self) -> std::result::Result<Option<Vec<i32>>, Error> {
-        let sample_bytes = usize::from(self.format.bits.div_ceil(8));
+        let sample_bytes = sample_bytes(self.format) as usize;
         let mut bytes = Vec::new();
-        let limit = (sample_bytes << 18) as u64;
+        let limit = (sample_bytes << 15) as u64;
         self.file.take(limit).read_to_end(&mut bytes)?;
         let samples = bytes.chunks_exact(sample_bytes).map(|bytes| {
             let mut sample = [0; 4];
@@ -96,9 +96,18 @@ impl RawReader<'_> {
     }
 }
 
+pub fn sample_bytes(format: AudioFormat) -> u64 {
+    format.bits.div_ceil(8).into()
+}
+
+/// The size of one sample of every channel.
+pub fn moment_bytes(format: AudioFormat) -> u64 {
+    sample_bytes(format) * u64::from(format.channels)
+}
+
 /// Samples in the form of raw audio, which FLAC calculates its MD5 hash over.
-pub fn to_raw(samples: &[i32], bits: u8) -> Vec<u8> {
-    let sample_bytes = usize::from(bits.div_ceil(8));
+pub fn to_raw(samples: &[i32], format: AudioFormat) -> Vec<u8> {
+    let sample_bytes = sample_bytes(format) as usize;
     let mut out = Vec::with_capacity(samples.len() * sample_bytes);
     for sample in samples {
         out.extend(&sample.to_le_bytes()[..sample_bytes]);

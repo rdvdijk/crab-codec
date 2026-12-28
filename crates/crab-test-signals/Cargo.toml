@@ -1,6 +1,6 @@
 [package]
 name = "crab-test-signals"
-description = "Generated edge-case audio for testing the CRAB codec"
+description = "Generated edge-case audio and shared helpers for testing the CRAB codec"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
