@@ -341,6 +341,16 @@ fn audio_that_differs_from_the_hash_is_reported() {
 }
 
 #[test]
+fn a_damaged_header_is_recovered_on_several_threads() {
+    let example = Example::new();
+    let mut file = example.file.clone();
+    file[10] ^= 1;
+    let pool = ThreadPool::new(NonZero::new(3).unwrap());
+    let mut recovered = Decoder::recover_with_pool(Cursor::new(&file), pool).unwrap();
+    assert!(Decoded::read(&mut recovered).samples() == example.samples);
+}
+
+#[test]
 fn recovery_needs_an_intact_footer() {
     let example = Example::new();
     let intact = Decoder::recover(Cursor::new(&example.file)).unwrap();

@@ -193,7 +193,7 @@ fn open_or_recover(
     mut file: &File,
     pool: Option<ThreadPool>,
 ) -> std::result::Result<(Decoder<&File>, Option<Error>), Error> {
-    let error = match open(file, pool) {
+    let error = match open(file, pool.clone()) {
         Ok(decoder) => return Ok((decoder, None)),
         Err(error) => error,
     };
@@ -201,7 +201,11 @@ fn open_or_recover(
         return Err(error);
     }
     file.rewind()?;
-    match Decoder::recover(file) {
+    let recovered = match pool {
+        Some(pool) => Decoder::recover_with_pool(file, pool),
+        None => Decoder::recover(file),
+    };
+    match recovered {
         Ok(decoder) => Ok((decoder, Some(Error::DamagedHeader))),
         Err(_) => Err(error),
     }

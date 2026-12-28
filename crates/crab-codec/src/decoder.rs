@@ -262,9 +262,18 @@ impl<R: Read> Decoder<R> {
 impl<R: Read + Seek> Decoder<R> {
     /// Opens a file whose header is damaged, with the copy of the header at the end of the file.
     pub fn recover(input: R) -> Result<Self, Error> {
+        Self::open_damaged(input, None)
+    }
+
+    /// Like [`Decoder::recover`], but decodes on the threads of a pool.
+    pub fn recover_with_pool(input: R, pool: ThreadPool) -> Result<Self, Error> {
+        Self::open_damaged(input, Some(pool))
+    }
+
+    fn open_damaged(input: R, pool: Option<ThreadPool>) -> Result<Self, Error> {
         let mut source = Source::new(input);
         let header = source.read_backup_header()?;
-        Self::after_header(source, header, None)
+        Self::after_header(source, header, pool)
     }
 
     /// The number of samples per channel.
