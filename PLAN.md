@@ -281,6 +281,31 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
 
+Milestones 9 and 10 come before version 1.0, because they can change the format.
+
+### 9. Better compression for `max`
+
+`max` saves only about 0.35% compared with `normal`, for 1.7 times the work, and makes some recordings larger. OptimFROG's preset 10 is at least 0.6% smaller, so there is room.
+
+- [ ] Find out where the remaining gain is: prediction, mixing or entropy coding
+- [ ] Test ideas on excerpts of the tuning set: a last correction step, better mixing, other filters, and better probabilities
+- [ ] Choose a design with its cost in speed, and keep decoding on one core at 10× real time or faster
+- [ ] Build it, with the specification, Python decoder, reference files and tests
+- [ ] Measure everything again, with the held-out set once at the end
+
+**Done when** `max` is clearly smaller than now and not larger than `normal` on any tuning recording, or when the tests show that this costs too much.
+
+### 10. A much faster `fast`
+
+`fast` is only about 1.3 times as fast as `normal`. FLAC decodes about 7 times as fast on one core.
+
+- [ ] Find out which parts take the time, and how simple a preset can be while it still makes smaller files than `flac -8 -e -p`
+- [ ] Choose a design from measurements of size and speed
+- [ ] Build it, with the specification, Python decoder, reference files and tests
+- [ ] Measure everything again, with the held-out set once at the end
+
+**Done when** `fast` is much faster than `normal` on one core in both directions and still beats `flac -8 -e -p` in total size.
+
 ## After version 1
 
 - [ ] 32-bit integer and 32-bit float audio
@@ -329,6 +354,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 | 2026-12-28 | Higher learning rates and frames of 2 seconds instead of 4. Files stay as small, and memory use drops by 30 to 40% |
 | 2026-12-28 | The format is not frozen any more, because there has been no release. It may change to gain speed, and is frozen again before version 1.0 |
 | 2026-12-28 | Format version 2 replaces version 1, without support for the old files. It is about twice as fast, with files that are 0.1% larger |
+| 2026-12-28 | Improve the compression of `max` first, then make `fast` much faster, both before version 1.0 |
 
 ## Results
 
