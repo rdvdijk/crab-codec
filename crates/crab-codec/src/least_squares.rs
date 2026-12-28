@@ -11,7 +11,8 @@ pub const OTHER: usize = 8;
 pub const PADDING: usize = OWN + 1;
 
 const INPUTS: usize = OWN + OTHER;
-const BLOCK: usize = 64;
+/// The coefficients are solved again after this many samples.
+pub const BLOCK: usize = 64;
 /// Older blocks lose 1/8 of their weight with every new block.
 const FORGET_SHIFT: u32 = 3;
 const COEFFICIENT_BITS: u32 = 24;
@@ -28,6 +29,8 @@ pub struct LeastSquares {
     /// 1 if the current sample of the other channel is already known.
     ahead: usize,
     block_start: usize,
+    /// Samples before the current window.
+    earlier: usize,
 }
 
 impl LeastSquares {
@@ -39,7 +42,15 @@ impl LeastSquares {
             coefficients: [0; INPUTS],
             ahead: usize::from(other_is_ahead),
             block_start: PADDING,
+            earlier: 0,
         }
+    }
+
+    /// Must be called when the last [`PADDING`] samples were moved to the start of the slices, to
+    /// make room for new ones. The slices must have held whole blocks.
+    pub fn move_window(&mut self) {
+        self.earlier += self.block_start - PADDING;
+        self.block_start = PADDING;
     }
 
     /// Predicts `own[at]` from the samples before it.
@@ -58,7 +69,7 @@ impl LeastSquares {
     #[inline(always)]
     pub fn update(&mut self, own: &[i32], other: Option<&[i32]>, at: usize) {
         let end = at + 1;
-        let position = end - PADDING;
+        let position = self.earlier + end - PADDING;
         // Short blocks at first, so that prediction starts early in the frame.
         if position.is_multiple_of(BLOCK) || matches!(position, 16 | 32) {
             self.add_block(own, other, self.block_start, end);

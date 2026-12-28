@@ -38,34 +38,18 @@ impl AudioFormat {
     }
 }
 
-/// Hashes audio as interleaved little-endian signed integers of whole bytes.
+/// Hashes audio in the form that [`Packing`](crate::packed::Packing) describes.
 ///
 /// FLAC calculates its MD5 over the same bytes.
-pub struct AudioHasher {
-    hasher: blake3::Hasher,
-    sample_bytes: usize,
-    bytes: Vec<u8>,
-}
+#[derive(Default)]
+pub struct AudioHasher(blake3::Hasher);
 
 impl AudioHasher {
-    pub fn new(format: &AudioFormat) -> Self {
-        Self {
-            hasher: blake3::Hasher::new(),
-            sample_bytes: usize::from(format.bits.div_ceil(8)),
-            bytes: Vec::new(),
-        }
-    }
-
-    pub fn update(&mut self, samples: &[i32]) {
-        self.bytes.clear();
-        for sample in samples {
-            self.bytes
-                .extend(&sample.to_le_bytes()[..self.sample_bytes]);
-        }
-        self.hasher.update(&self.bytes);
+    pub fn update(&mut self, packed: &[u8]) {
+        self.0.update(packed);
     }
 
     pub fn finish(&self) -> [u8; 32] {
-        self.hasher.finalize().into()
+        self.0.finalize().into()
     }
 }

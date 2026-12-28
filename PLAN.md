@@ -79,7 +79,7 @@ The filter settings are stored in each frame, so the decoder does not need to kn
 
 ## Parallelism and speed
 
-- **Between frames:** the calling thread reads and writes files and calculates the hash. A pool of threads encodes or decodes the frames, and the results are put back in order. At most one and a half frames per thread are in progress, and their buffers are used again, so memory use depends on the thread count and not on the file length.
+- **Between frames:** the calling thread reads and writes files and calculates the hash. A pool of threads encodes or decodes the frames, and the results are put back in order. At most one and a half frames per thread are in progress, and their buffers are used again. Frames stay packed (2 bytes for a 16-bit sample) and only 4,096 samples at a time are unpacked, so memory use depends on the thread count and not on the file length.
 - **Dynamic scheduling:** workers take the next frame when they are free. This matters on CPUs with mixed fast and slow cores, such as the i7-12700H in the development machine.
 - **Decoding:** the frame index lets workers start anywhere in the file. For piped input, a reader finds the frames in sequence and still passes them to the workers.
 - **Many files:** all files share one pool, so short files keep every core busy too.
@@ -508,3 +508,17 @@ Highest memory use and time for 3 minutes of audio with the default preset. With
 - **Speed is the same** within the differences between runs, with 1, 8 and 20 threads.
 - **Only the reading of extreme silent files became slower:** a 3 kB file that holds 4 minutes of 8-channel silence at 768 kHz takes about 9.6 instead of 7.5 seconds to check, because one thread now puts the channels together. It takes 0.7 GB, as before.
 - **The report was measured again.** With 20 threads and the default preset, it shows 62 MiB for encoding (was 150) and 58 MiB for decoding (was 69). A first run was thrown away, because the laptop was still warm from the tests and slowed down the codecs that are measured first. Let the computer cool down before recording a run.
+
+### Packed frames, 2026-12-28
+
+Frames now stay in memory with 2 or 3 bytes for each sample instead of 4. The predictors look back only 17 samples, so only a window of 4,096 samples is unpacked at a time. Medians of six runs that alternate between the versions, for 3 minutes of audio with the default preset:
+
+| Audio | Threads | Encoding before | Now | Decoding before | Now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 44.1 kHz, 16-bit | 20 | 61 MiB | 40 MiB | 58 MiB | 38 MiB |
+| 96 kHz, 24-bit | 20 | 118 MiB | 101 MiB | 128 MiB | 106 MiB |
+| 44.1 kHz, 16-bit | 1 | 9 MiB | 7 MiB | 9 MiB | 7 MiB |
+
+- **Files are identical** for excerpts of 21 tuning recordings with all three presets.
+- **Speed is the same** within a few percent. The audio hash covers the packed form, so it no longer needs a conversion of its own.
+- **Variable frame lengths were tried and do not help.** Longer frames compress better for every recording, so the best mix nearly always uses the longest frame that is allowed. Compared with 4 seconds, files are 0.30% larger with 1 second, 0.10% larger with 2 seconds, and 0.05% smaller with 8 seconds.

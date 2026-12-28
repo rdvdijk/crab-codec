@@ -66,7 +66,7 @@ impl Drop for Threads {
     }
 }
 
-/// The most samples of all channels together that jobs may hold at the same time. They take 512 MiB.
+/// The most samples of all channels together that jobs may hold at the same time. They take 384 MiB.
 /// Ordinary audio stays far below this, but a tiny file can claim many frames of the largest size.
 const MAX_WAITING_SAMPLES: usize = 1 << 27;
 

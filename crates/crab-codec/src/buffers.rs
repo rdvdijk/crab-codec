@@ -1,34 +1,29 @@
 use std::sync::{Arc, Mutex};
 
-/// The most samples in buffers that wait to be used again. They take 128 MiB.
-const MAX_FREE_SAMPLES: usize = 1 << 25;
+/// The most memory in buffers that wait to be used again.
+const MAX_FREE_BYTES: usize = 1 << 27;
 
-/// Sample buffers that are used again for later frames.
+/// Buffers for packed samples that are used again for later frames.
 ///
 /// Frames are filled on one thread and released on another. Memory allocators often keep such
 /// memory instead of using it again, which can double the memory that the program takes.
 #[derive(Clone, Default)]
-pub struct Buffers(Arc<Mutex<Vec<Vec<i32>>>>);
+pub struct Buffers(Arc<Mutex<Vec<Vec<u8>>>>);
 
 impl Buffers {
-    /// An empty buffer with room for this many samples.
-    pub fn take(&self, samples: usize) -> Vec<i32> {
+    /// An empty buffer with room for this many bytes.
+    pub fn take(&self, bytes: usize) -> Vec<u8> {
         let free = self.0.lock().unwrap().pop();
         // In a file made for this purpose, small frames could otherwise occupy many large buffers.
-        let fits =
-            |buffer: &Vec<i32>| (samples..=samples + samples / 4).contains(&buffer.capacity());
+        let fits = |buffer: &Vec<u8>| (bytes..=bytes + bytes / 4).contains(&buffer.capacity());
         free.filter(fits)
-            .unwrap_or_else(|| Vec::with_capacity(samples))
+            .unwrap_or_else(|| Vec::with_capacity(bytes))
     }
 
-    pub fn give_back(&self, buffers: impl IntoIterator<Item = Vec<i32>>) {
+    pub fn give_back(&self, mut buffer: Vec<u8>) {
         let mut free = self.0.lock().unwrap();
-        let mut total: usize = free.iter().map(Vec::capacity).sum();
-        for mut buffer in buffers {
-            total += buffer.capacity();
-            if total > MAX_FREE_SAMPLES {
-                break;
-            }
+        let total: usize = free.iter().map(Vec::capacity).sum();
+        if total + buffer.capacity() <= MAX_FREE_BYTES {
             buffer.clear();
             free.push(buffer);
         }
@@ -42,10 +37,10 @@ mod tests {
     #[test]
     fn only_buffers_of_a_suitable_size_are_used_again() {
         let buffers = Buffers::default();
-        let give = |samples| {
-            let buffer = Vec::with_capacity(samples);
+        let give = |bytes| {
+            let buffer = Vec::with_capacity(bytes);
             let address = buffer.as_ptr();
-            buffers.give_back([buffer]);
+            buffers.give_back(buffer);
             address
         };
         let address = give(1000);
@@ -61,7 +56,9 @@ mod tests {
     #[test]
     fn few_large_buffers_are_kept() {
         let buffers = Buffers::default();
-        buffers.give_back((0..5).map(|_| Vec::with_capacity(MAX_FREE_SAMPLES / 3)));
+        for _ in 0..5 {
+            buffers.give_back(Vec::with_capacity(MAX_FREE_BYTES / 3));
+        }
         assert_eq!(buffers.0.lock().unwrap().len(), 3);
     }
 }

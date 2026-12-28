@@ -3,7 +3,7 @@ use crate::container::{FileHeader, Footer, FrameHeader, Index, Item, MetadataBlo
 use crate::error::Error;
 use crate::format::{AudioFormat, AudioHasher};
 use crate::frame::decode_frame;
-use crate::least_squares::PADDING;
+use crate::packed::Packing;
 use crate::pool::{OrderedResults, ThreadPool};
 use std::io::{self, Read, Seek};
 
@@ -42,7 +42,7 @@ pub struct Decoder<R> {
     /// `None` if some audio was skipped, because the hash covers all of it.
     hasher: Option<AudioHasher>,
     /// A block that follows damage, which was reported first.
-    after_damage: Option<Block>,
+    after_damage: Option<DecodedFrame>,
     /// Whether `parts` contains the last part of the file.
     input_ended: bool,
     finished: bool,
@@ -59,8 +59,8 @@ enum Part {
 struct DecodedFrame {
     /// The position in the file of the first sample, counted per channel.
     position: u64,
-    /// In the form that [`decode_frame`] gives.
-    channels: Vec<Vec<i32>>,
+    /// Packed samples.
+    data: Vec<u8>,
 }
 
 impl<R: Read> Decoder<R> {
@@ -104,7 +104,7 @@ impl<R: Read> Decoder<R> {
             buffers: Buffers::default(),
             parts_end: 0,
             repeated: None,
-            hasher: Some(AudioHasher::new(&header.format)),
+            hasher: Some(AudioHasher::default()),
             after_damage: None,
             input_ended: false,
             finished: false,
@@ -139,23 +139,22 @@ impl<R: Read> Decoder<R> {
     /// After [`Error::DamagedAudio`], the next call continues with the audio after the damage. If
     /// all audio was read from the start, the last call compares it with the hash in the file.
     pub fn read(&mut self) -> Result<Option<Block>, Error> {
-        if let Some(block) = self.after_damage.take() {
-            return Ok(Some(self.accept(block)));
+        if let Some(frame) = self.after_damage.take() {
+            return Ok(Some(self.accept(frame)));
         }
         while !self.finished {
             self.read_ahead();
             match self.parts.next() {
                 Some(Part::Frame(frame)) => {
-                    let block = frame.map(|frame| self.interleave(frame));
-                    let Some(block) = block.and_then(|block| self.unread_part(block)) else {
+                    let Some(frame) = frame.and_then(|frame| self.unread_part(frame)) else {
                         continue;
                     };
-                    if block.position > self.position {
-                        let damage = self.skip_to(block.position);
-                        self.after_damage = Some(block);
+                    if frame.position > self.position {
+                        let damage = self.skip_to(frame.position);
+                        self.after_damage = Some(frame);
                         return Err(damage);
                     }
-                    return Ok(Some(self.accept(block)));
+                    return Ok(Some(self.accept(frame)));
                 }
                 Some(Part::Footer(footer)) => {
                     self.finished = true;
@@ -200,19 +199,15 @@ impl<R: Read> Decoder<R> {
                     }
                     if end > self.position {
                         self.parts_end = self.parts_end.max(end);
-                        let format = self.header.format;
+                        let packing = Packing::new(&self.header.format);
                         let samples = header.samples as usize;
                         let buffers = self.buffers.clone();
-                        let total = samples * usize::from(format.channels);
-                        self.parts.add(total, move || {
-                            let mut channels: Vec<_> = (0..format.channels)
-                                .map(|_| buffers.take(PADDING + samples))
-                                .collect();
-                            let bits = format.bits.into();
-                            let valid = decode_frame(&payload, &mut channels, samples, bits);
+                        self.parts.add(samples * packing.channels, move || {
+                            let mut data = buffers.take(samples * packing.moment_bytes());
+                            let valid = decode_frame(&payload, &mut data, packing, samples);
                             Part::Frame(valid.map(|()| DecodedFrame {
                                 position: first,
-                                channels,
+                                data,
                             }))
                         });
                     }
@@ -227,47 +222,30 @@ impl<R: Read> Decoder<R> {
         }
     }
 
-    fn interleave(&self, frame: DecodedFrame) -> Block {
-        // Small enough for the processor's cache, which makes this much faster for many channels.
-        const PIECE: usize = 1024;
-        let count = frame.channels.len();
-        let mut samples = vec![0; count * (frame.channels[0].len() - PADDING)];
-        for (at, piece) in samples.chunks_mut(count * PIECE).enumerate() {
-            for (i, channel) in frame.channels.iter().enumerate() {
-                let outputs = piece[i..].iter_mut().step_by(count);
-                for (output, sample) in outputs.zip(&channel[PADDING + at * PIECE..]) {
-                    *output = *sample;
-                }
-            }
-        }
-        self.buffers.give_back(frame.channels);
-        Block {
-            position: frame.position,
-            samples,
-        }
-    }
-
-    /// The part of a block from the current position, if there is any.
-    fn unread_part(&self, mut block: Block) -> Option<Block> {
-        let read = self.position.saturating_sub(block.position);
-        let values = usize::try_from(read)
+    /// The part of a frame from the current position, if there is any.
+    fn unread_part(&self, mut frame: DecodedFrame) -> Option<DecodedFrame> {
+        let read = self.position.saturating_sub(frame.position);
+        let bytes = usize::try_from(read)
             .ok()?
-            .checked_mul(self.header.format.channels.into())?;
-        if values >= block.samples.len() {
+            .checked_mul(Packing::new(&self.header.format).moment_bytes())?;
+        if bytes >= frame.data.len() {
             return None;
         }
-        block.samples.drain(..values);
-        block.position += read;
-        Some(block)
+        frame.data.drain(..bytes);
+        frame.position += read;
+        Some(frame)
     }
 
-    fn accept(&mut self, block: Block) -> Block {
+    fn accept(&mut self, frame: DecodedFrame) -> Block {
+        let DecodedFrame { position, data } = frame;
         if let Some(hasher) = &mut self.hasher {
-            hasher.update(&block.samples);
+            hasher.update(&data);
         }
-        let samples = block.samples.len() / usize::from(self.header.format.channels);
-        self.position = block.position + samples as u64;
-        block
+        let packing = Packing::new(&self.header.format);
+        self.position = position + (data.len() / packing.moment_bytes()) as u64;
+        let samples = packing.unpack(&data).collect();
+        self.buffers.give_back(data);
+        Block { position, samples }
     }
 
     fn skip_to(&mut self, position: u64) -> Error {
@@ -317,7 +295,7 @@ impl<R: Read + Seek> Decoder<R> {
         let offset = index.offset(position);
         self.source.seek(offset)?;
         self.position = position;
-        self.hasher = (position == 0).then(|| AudioHasher::new(&self.header.format));
+        self.hasher = (position == 0).then(AudioHasher::default);
         self.parts.clear();
         self.parts_end = position;
         self.repeated = None;

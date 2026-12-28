@@ -22,6 +22,11 @@ impl Predictor {
         }
     }
 
+    /// See [`LeastSquares::move_window`].
+    pub fn move_window(&mut self) {
+        self.first.move_window();
+    }
+
     /// Predicts `own[at]`, in units of 1/256 of a sample step.
     #[inline(always)]
     pub fn predict(&mut self, own: &[i32], other: Option<&[i32]>, at: usize, limit: i64) -> i64 {
@@ -117,32 +122,59 @@ fn saturate(value: i32) -> i16 {
     value.clamp(i16::MIN.into(), i16::MAX.into()) as i16
 }
 
-/// Runs only the first stage and returns the scale at which the cascade works best.
-pub struct ChooseScale<'a> {
-    pub own: &'a [i32],
-    pub other: Option<&'a [i32]>,
-    pub other_is_ahead: bool,
-    pub limit: i64,
+/// Finds the scale at which the cascade works best, by running only the first stage.
+pub struct ScaleChooser {
+    first: LeastSquares,
+    total_error: u64,
+    samples: u64,
 }
 
-impl Task for ChooseScale<'_> {
-    type Output = u32;
+impl ScaleChooser {
+    pub fn new(other_is_ahead: bool) -> Self {
+        Self {
+            first: LeastSquares::new(other_is_ahead),
+            total_error: 0,
+            samples: 0,
+        }
+    }
 
-    #[inline(always)]
-    fn run<K: Kernels>(self, _: K) -> u32 {
+    /// See [`LeastSquares::move_window`].
+    pub fn move_window(&mut self) {
+        self.first.move_window();
+    }
+
+    pub fn scale(&self) -> u8 {
         // The filters keep 16 bits. The rest is headroom, because loud passages that exceed the
         // range cost more than the rounding of quiet ones.
         const TARGET_BITS: u32 = 7;
+        let mean = self.total_error / self.samples.max(1);
+        (64 - mean.leading_zeros()).saturating_sub(TARGET_BITS + 1) as u8
+    }
+}
+
+/// Shows samples to a [`ScaleChooser`].
+pub struct MeasureErrors<'a> {
+    pub chooser: &'a mut ScaleChooser,
+    pub own: &'a [i32],
+    pub other: Option<&'a [i32]>,
+    pub limit: i64,
+}
+
+impl Task for MeasureErrors<'_> {
+    type Output = ();
+
+    #[inline(always)]
+    fn run<K: Kernels>(self, _: K) {
         let Self { own, other, .. } = self;
         let limit = self.limit << PREDICTION_BITS;
-        let mut first = LeastSquares::new(self.other_is_ahead);
+        let first = &mut self.chooser.first;
         let mut total = 0;
         for at in PADDING..own.len() {
             let prediction = first.predict(own, other, at).clamp(-limit, limit);
             total += ((i64::from(own[at]) << PREDICTION_BITS) - prediction).unsigned_abs();
             first.update(own, other, at);
         }
-        let mean = total / (own.len() - PADDING).max(1) as u64;
-        (64 - mean.leading_zeros()).saturating_sub(TARGET_BITS + 1)
+        self.chooser.total_error += total;
+        self.chooser.samples += (own.len() - PADDING) as u64;
     }
 }

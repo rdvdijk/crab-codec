@@ -74,6 +74,7 @@ mod least_squares;
 mod lms;
 mod metadata;
 mod original;
+mod packed;
 mod pool;
 mod predictor;
 mod residual;

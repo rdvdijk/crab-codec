@@ -19,26 +19,29 @@ pub struct UsedValues {
 
 impl UsedValues {
     /// Finds the used values, if skipping the others is likely to be worthwhile.
-    pub fn find(samples: &[i32]) -> Option<Self> {
-        let (min, max) = (*samples.iter().min()?, *samples.iter().max()?);
-        let range = (max - min) as usize + 1;
+    pub fn find(samples: impl Iterator<Item = i32> + Clone) -> Option<Self> {
+        let (mut min, mut max, mut count) = (i32::MAX, i32::MIN, 0);
+        for sample in samples.clone() {
+            (min, max) = (min.min(sample), max.max(sample));
+            count += 1;
+        }
         // In a wider range, values are also skipped by chance.
-        if range > samples.len() {
+        if count == 0 || (max - min) as usize >= count {
             return None;
         }
-        let mut used = vec![false; range];
+        let mut used = vec![false; (max - min) as usize + 1];
         let mut total = 0;
-        for &sample in samples {
+        for sample in samples {
             used[(sample - min) as usize] = true;
             total += u64::from(sample.unsigned_abs());
         }
         // Loud values are rare, so only the usual ones say something about the source.
-        let usual = (total / samples.len() as u64) as i32;
+        let usual = (total / count as u64) as i32;
         let from = (-usual).clamp(min, max) - min;
         let to = usual.clamp(min, max) - min;
         let center = &used[from as usize..=to as usize];
-        let count = center.iter().filter(|&&used| used).count();
-        if count * 20 >= center.len() * 19 {
+        let used_count = center.iter().filter(|&&used| used).count();
+        if used_count * 20 >= center.len() * 19 {
             return None;
         }
         let values = (min..=max).zip(used).filter(|&(_, used)| used);
@@ -113,7 +116,7 @@ mod tests {
     fn regular_gaps_are_cheap_to_describe() {
         for (numerator, denominator) in [(3, 1), (3, 2), (137, 100)] {
             let samples = amplified(numerator, denominator);
-            let used = UsedValues::find(&samples).unwrap();
+            let used = UsedValues::find(samples.iter().copied()).unwrap();
             let mut encoder = RangeEncoder::new(Vec::new());
             UsedValues::code(&mut encoder, Some(&used), 1 << 15, samples.len());
             let bytes = encoder.finish();
@@ -135,7 +138,7 @@ mod tests {
 
     #[test]
     fn dense_values_are_left_alone() {
-        assert_eq!(UsedValues::find(&amplified(1, 1)), None);
-        assert_eq!(UsedValues::find(&amplified(2, 3)), None);
+        assert_eq!(UsedValues::find(amplified(1, 1).into_iter()), None);
+        assert_eq!(UsedValues::find(amplified(2, 3).into_iter()), None);
     }
 }
