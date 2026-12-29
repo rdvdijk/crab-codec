@@ -80,10 +80,30 @@ fn cases() -> Vec<Case> {
     let full_scale = (0..1_200).map(|_| full_scale.below(1 << 16) as i32 - (1 << 15));
     let gaps = recording("violin-live-16bit.flac", 3_000);
     let gaps = gaps.iter().enumerate().map(|(i, &sample)| match i % 2 {
-        0 => (sample / 8) * 3,
+        0 => (sample / 16) * 3,
         _ => sample,
     });
     let gaps: Vec<_> = gaps.collect();
+    // Louder in three ways, with peaks that are cut off and a few samples that were changed.
+    let amplified = recording("speech-24bit-mono.flac", 5_000);
+    let amplified = amplified.iter().enumerate().flat_map(|(i, &sample)| {
+        let sample = if i % 1_000 < 3 {
+            6_000_000
+        } else {
+            sample / 40
+        };
+        let full_scale = 8_388_608.0;
+        let changed = f64::from(u8::from(i % 501 == 0)) * 3.0;
+        let (single, double) = (sample as f32, f64::from(sample));
+        let towards_zero = (single / full_scale * 3.162_277_7 * (full_scale - 1.0)).trunc();
+        [
+            f64::from(towards_zero),
+            (double * 12.3).round(),
+            (double * 5.623_413_251_903_491).floor() + changed,
+        ]
+        .map(|sample| sample.clamp(-8_388_608.0, 8_388_607.0) as i32)
+    });
+    let amplified: Vec<_> = amplified.collect();
     let constant = [5, -8_388_608, 0].repeat(300);
     let mut pulses = Random::new(18);
     let pulses = (0..6_000).map(|_| match pulses.below(24) {
@@ -101,6 +121,14 @@ fn cases() -> Vec<Case> {
         case("clicks-fast", (48_000, 2, 24), fast(), 2_000, clicks),
         case("gaps-in-one-channel", cd, normal(), 3_000, gaps.clone()),
         case("gaps-fast", cd, fast(), 3_000, gaps),
+        case(
+            "amplified",
+            (48_000, 3, 24),
+            normal(),
+            5_000,
+            amplified.clone(),
+        ),
+        case("amplified-fast", (48_000, 3, 24), fast(), 5_000, amplified),
         case(
             "violin-normal",
             cd,

@@ -296,7 +296,7 @@ impl Task for Solve<'_> {
 
 /// Accurate to about 6 digits. The one of the standard library depends on the system.
 #[inline(always)]
-fn log2(x: f64) -> f64 {
+pub fn log2(x: f64) -> f64 {
     const FRACTION_BITS: u32 = 52;
     let bits = x.to_bits();
     let exponent = (bits >> FRACTION_BITS) as i32 - 1023;

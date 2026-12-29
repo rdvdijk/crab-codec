@@ -104,17 +104,18 @@ There is a price. At the start of a frame, the codec knows nothing about the aud
 - Frames don't depend on each other in any way. Both encoding and decoding use all cores of the computer.
 - All frames have the same length, except the last one.
 
-Before the real work starts, the encoder looks for three simple cases:
+Before the real work starts, the encoder looks for four special cases:
 
 - **Constant frame:** every channel has one single value for the whole frame, such as digital silence. Only that value is stored.
 - **Unused bits:** some recordings claim 24 bits, but the lowest 8 are always zero. CRAB removes bits that are zero in the whole frame, and the decoder puts them back.
-- **Unused values:** if a recording was made louder afterwards, some values never occur. CRAB can store a list of the values that do occur and number those from low to high. The numbers are smaller, and closer together. It does this only if the frame gets smaller.
+- **Unused values:** in some recordings, certain values never occur. CRAB can store a list of the values that do occur and number those from low to high. The numbers are smaller, and closer together. It does this only if the frame gets smaller.
+- **Amplification:** a list is too long for 24-bit audio. But if a recording was made louder afterwards, the values follow a simple rule: with a factor of 3.16, they are about 3.16 apart. CRAB finds the factor and stores the samples from before, which are smaller. The decoder makes them louder again, in exactly the way the original program did. Where the result still differs, such as at peaks that were cut off, CRAB stores a correction.
 
 If nothing helps, as with pure noise, the samples are stored as they are. This is a **verbatim** frame. It makes sure that a frame never gets much larger than the original audio.
 
 > **Similar:** all of these codecs cut the audio into pieces. FLAC also has constant and verbatim frames, and removes unused bits. Sac also renumbers unused values.
 >
-> **Different:** the length. FLAC usually takes about 0.1 seconds and WavPack about 0.5. Monkey's Audio goes up to about 27 seconds. FLAC has nothing for unused values.
+> **Different:** the length. FLAC usually takes about 0.1 seconds and WavPack about 0.5. Monkey's Audio goes up to about 27 seconds. FLAC has nothing for unused values or amplification. In [our test](../benchmarks/concerts/report.html) with an amplified concert, none of the other codecs came close to the size that CRAB reaches by undoing it.
 
 ## Prediction
 
@@ -533,7 +534,7 @@ The **General** sections stay the same when CRAB changes. This table shows what 
 | Chapter | Source files in `crates/crab-codec/src` | In [SPEC.md](../SPEC.md) |
 | --- | --- | --- |
 | Digital audio | `format.rs`, `wav.rs`, `flac.rs`, `original.rs` | 2 and 9 |
-| Frames | `encoder.rs` (length), `frame.rs`, `sparse.rs` (unused values) | 3 and 5 |
+| Frames | `encoder.rs` (length), `frame.rs`, `sparse.rs` (unused values), `amplified.rs` and `gain.rs` (amplification) | 3 and 5 |
 | Prediction, pairs of channels | `least_squares.rs`, `stored.rs` | 6 and 7 |
 | Adaptive prediction | `adaptive.rs`, `least_squares.rs`, `filter.rs`, `predictor.rs` | 6 |
 | Stored coefficients | `stored.rs`, `fit.rs` | 7 |

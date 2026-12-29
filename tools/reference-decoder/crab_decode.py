@@ -11,6 +11,7 @@ samples in the form that the hash covers: interleaved, signed, little-endian.
 """
 
 import math
+import struct
 import sys
 import zlib
 from array import array
@@ -88,7 +89,7 @@ class Reader:
 class FileHeader:
     def __init__(self, data):
         require(data[:4] == b"CRAB", "not a CRAB file")
-        require(data[4] == 3, "unknown format version")
+        require(data[4] == 4, "unknown format version")
         fields = Reader(data).checked(24)
         fields.take(5)
         require(fields.number(1) == 0, "unknown sample type")
@@ -187,21 +188,24 @@ def decode_payload(payload, header, samples):
     require(unused < header.bits, "too many unused bits")
     limit = 1 << (header.bits - unused - 1)
     if kind == 3:
-        used, result = decode_stored(reader, header.channels, limit, samples)
+        result = decode_stored(reader, header.channels, limit, samples)
     else:
-        used, result = decode_adaptive(reader, header.channels, limit, samples)
-    for i, values in enumerate(used):
-        if values is not None:
-            negative = sum(value < 0 for value in values)
-            last = len(values) - 1
-            result[i] = [values[clamp(x + negative, 0, last)] for x in result[i]]
+        result = decode_adaptive(reader, header.channels, limit, samples)
     return [[sample << unused for sample in channel] for channel in result]
 
 
-def read_flags(reader, channels):
-    flags = [reader.number(1) for _ in range(channels)]
-    require(all(flag <= 1 for flag in flags), "unknown kind of channel")
-    return flags
+def read_kinds(reader, channels):
+    kinds = [reader.number(1) for _ in range(channels)]
+    require(all(kind <= 2 for kind in kinds), "unknown kind of channel")
+    return kinds
+
+
+def read_change(coder, kind, limit, samples):
+    if kind == 0:
+        return Unchanged()
+    if kind == 1:
+        return UsedValues(coder, limit, samples)
+    return Amplification(coder, limit)
 
 
 def decode_adaptive(reader, channel_count, limit, samples):
@@ -222,15 +226,14 @@ def decode_adaptive(reader, channel_count, limit, samples):
         require(taps >= 16 and taps % 16 == other_taps % 16 == 0, "invalid number of taps")
         filters.append((taps, other_taps, rate))
     require(sum(taps + other for taps, other, _ in filters) <= 4096, "too many taps")
-    flags = read_flags(reader, channel_count)
+    kinds = read_kinds(reader, channel_count)
 
     coder = RangeDecoder(reader.data[reader.at :])
-    used = [read_used_values(coder, limit, samples) if flag else None for flag in flags]
+    changes = [read_change(coder, kind, limit, samples) for kind in kinds]
     result = []
     for i in range(0, channel_count, 2):
-        channels = min(channel_count - i, 2)
-        result += decode_group(coder, channels, solvers, filters, limit, samples)
-    return used, result
+        result += decode_group(coder, changes[i : i + 2], solvers, filters, limit, samples)
+    return result
 
 
 # Section 4
@@ -335,34 +338,95 @@ class Model:
 # Section 5
 
 
-def read_used_values(coder, limit, samples):
-    first = coder.raw(24) - limit
-    last = coder.raw(24) - limit
-    require(first <= last < limit and last - first < samples, "invalid range of used values")
-    models = [Model() for _ in range(4096)]
-    history = 0
-    values = []
-    for value in range(first, last + 1):
-        used = models[history].read(coder)
-        history = (history * 2 + used) % 4096
-        if used:
-            values.append(value)
-    require(values, "no value is used")
-    return values
+class Unchanged:
+    def undo(self, coder, numbers):
+        return numbers
+
+
+class UsedValues:
+    def __init__(self, coder, limit, samples):
+        first = coder.raw(24) - limit
+        last = coder.raw(24) - limit
+        require(first <= last < limit and last - first < samples, "invalid range of used values")
+        models = [Model() for _ in range(4096)]
+        history = 0
+        self.values = []
+        for value in range(first, last + 1):
+            used = models[history].read(coder)
+            history = (history * 2 + used) % 4096
+            if used:
+                self.values.append(value)
+        require(self.values, "no value is used")
+        self.negative = sum(value < 0 for value in self.values)
+
+    def undo(self, coder, numbers):
+        last = len(self.values) - 1
+        return [self.values[clamp(x + self.negative, 0, last)] for x in numbers]
+
+
+class Amplification:
+    def __init__(self, coder, limit):
+        method = coder.raw(4)
+        require(method < 12, "unknown method of amplification")
+        self.single = method % 2 == 1
+        self.rounding = method // 4
+        bits = coder.raw(16) << 48
+        bits |= coder.raw(24) << 24
+        bits |= coder.raw(24)
+        self.factor = struct.unpack("<d", bits.to_bytes(8, "little"))[0]
+        require(1 < self.factor <= 1024, "invalid gain")
+        self.limit = limit
+        self.scale = (limit - method // 2 % 2) / limit
+        self.any = Model()
+        self.needed = [[Model() for _ in range(16)] for _ in range(13)]
+        self.negative = Model()
+        self.longer = [Model() for _ in range(24)]
+
+    def undo(self, coder, numbers):
+        any_corrections = self.any.read(coder)
+        samples = []
+        for number in numbers:
+            value, fraction = self.amplify(number)
+            if any_corrections:
+                value += self.read_correction(coder, number, fraction)
+            samples.append(clamp(value, -self.limit, self.limit - 1))
+        return samples
+
+    def amplify(self, number):
+        if self.single:
+            exact = f32(f32(number * f32(self.factor)) * f32(self.scale))
+        else:
+            exact = number * self.factor * self.scale
+        size = (abs(exact), abs(exact) + 0.5, exact)[self.rounding]
+        value = math.floor(size)
+        fraction = min(math.trunc((size - value) * 16), 15)
+        return -value if self.rounding != 2 and exact < 0 else value, fraction
+
+    def read_correction(self, coder, number, fraction):
+        if not self.needed[abs(number).bit_length() // 2][fraction].read(coder):
+            return 0
+        negative = self.negative.read(coder)
+        bits = 0
+        while bits < 24 and self.longer[bits].read(coder):
+            bits += 1
+        size = 1 << bits | coder.raw(bits)
+        return -size if negative else size
 
 
 # Section 6
 
 
-def decode_group(coder, count, solvers, filters, limit, samples):
+def decode_group(coder, changes, solvers, filters, limit, samples):
     """Decodes one or two channels that belong together."""
+    count = len(changes)
+    result = [[] for _ in range(count)]
     # Zeros in front stand for the samples before the start.
     channels = [[0] * 32 for _ in range(count)]
     states = [
         (FirstStage(solvers, count == 2, limit), Cascade(filters, count == 2), Residuals())
         for _ in range(count)
     ]
-    for _ in range(samples):
+    for t in range(samples):
         for i, (first_stage, cascade, residuals) in enumerate(states):
             own = channels[i]
             # The first channel is one sample ahead when the second one is decoded.
@@ -376,7 +440,11 @@ def decode_group(coder, count, solvers, filters, limit, samples):
             own.append(sample)
             cascade.update(sample * 256 - first)
             first_stage.update(sample)
-    return [channel[32:] for channel in channels]
+        if (t + 1) % 4096 == 0 or t + 1 == samples:
+            for change, channel, samples_of_channel in zip(changes, channels, result):
+                new = channel[32 + len(samples_of_channel) :]
+                samples_of_channel += change.undo(coder, new)
+    return result
 
 
 class FirstStage:
@@ -736,13 +804,13 @@ class AnsDecoder:
 
 
 def decode_stored(reader, channel_count, limit, samples):
-    flags = read_flags(reader, channel_count)
-    used = [None] * channel_count
-    if any(flags):
+    kinds = read_kinds(reader, channel_count)
+    changes = [Unchanged()] * channel_count
+    if any(kinds):
         coder = AnsDecoder(reader, 1)
-        used = [read_used_values(coder, limit, samples) if flag else None for flag in flags]
+        changes = [read_change(coder, kind, limit, samples) for kind in kinds]
         coder.finish()
-    result = []
+    result = [[] for _ in range(channel_count)]
     for i in range(0, channel_count, 2):
         count = min(channel_count - i, 2)
         channels = [[0] * 32 for _ in range(count)]
@@ -752,10 +820,12 @@ def decode_stored(reader, channel_count, limit, samples):
             length = min(samples - start, 16_384)
             for block in read_blocks(coder, 16_384, length):
                 decode_block(coder, channels, averages, limit, block)
+            for lane, channel in enumerate(channels):
+                coder.lane = lane
+                result[i + lane] += changes[i + lane].undo(coder, channel[32 + start :])
             coder.finish()
-        result += [channel[32:] for channel in channels]
     require(reader.at == len(reader.data), "there is data after the last run")
-    return used, result
+    return result
 
 
 def read_blocks(coder, size, left):

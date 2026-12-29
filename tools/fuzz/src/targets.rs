@@ -62,7 +62,7 @@ fn with_checksum(mut bytes: Vec<u8>) -> Vec<u8> {
 }
 
 fn file_header(bits: u8, channels: u8, frame_length: u32) -> Vec<u8> {
-    let mut header = Vec::from(*b"CRAB\x03\0");
+    let mut header = Vec::from(*b"CRAB\x04\0");
     header.extend([bits, channels]);
     for field in [48_000, 0, frame_length] {
         header.extend(field.to_le_bytes());
@@ -474,6 +474,7 @@ fn round_trip(input: &[u8]) {
         return;
     };
     let format = AudioFormat::new(44_100, 1 + channels % 8, 8 + bits % 17);
+    let factor = 1.0 + f64::from(parts / 5) / 8.0;
     let (parts, _) = options.as_chunks::<5>().0.split_at(usize::from(parts % 5));
     let filter = |&[taps, other_taps, rate_low, rate_high, _]: &[u8; 5]| {
         Filter::new(
@@ -495,11 +496,13 @@ fn round_trip(input: &[u8]) {
         ))
     };
     let shift = 32 - u32::from(format.bits);
+    let limit = 1_i32 << (format.bits - 1);
     let mut samples: Vec<_> = data
         .as_chunks()
         .0
         .iter()
         .map(|&[low, high]| (i32::from(i16::from_le_bytes([low, high])) << 16) >> shift)
+        .map(|sample| ((f64::from(sample) * factor) as i32).clamp(-limit, limit - 1))
         .collect();
     samples.truncate(samples.len() / usize::from(format.channels) * usize::from(format.channels));
 
@@ -529,9 +532,20 @@ fn round_trip_seeds() -> Vec<Vec<u8>> {
     let audio: Vec<u8> = (0..300)
         .flat_map(|i: i32| ((i * i % 9_001 - 4_500) as i16).to_le_bytes())
         .collect();
+    let long_audio: Vec<u8> = (0..4_000)
+        .flat_map(|i: i32| ((i * i % 9_001 - 4_500) as i16).to_le_bytes())
+        .collect();
     let mut seeds = Vec::new();
-    for (bits, channels) in [(8, 1), (0, 0), (16, 1), (12, 4)] {
-        let mut seed = vec![bits, channels, 7, 3];
+    for (bits, channels, length, parts, audio) in [
+        (8, 1, 7, 3, &audio),
+        (0, 0, 7, 3, &audio),
+        (16, 1, 7, 3, &audio),
+        (12, 4, 7, 3, &audio),
+        // Amplified, and with frames that are long enough to notice.
+        (16, 0, 250, 5 * 17 + 1, &long_audio),
+        (16, 0, 250, 5 * 17, &long_audio),
+    ] {
+        let mut seed = vec![bits, channels, length, parts];
         for (taps, other_taps, rate, memory) in [
             (15, 1, 500_u16, 5),
             (1, 0, 1_000, 2),
@@ -542,7 +556,7 @@ fn round_trip_seeds() -> Vec<Vec<u8>> {
             seed.extend(rate.to_le_bytes());
             seed.push(memory);
         }
-        seed.extend(&audio);
+        seed.extend(audio);
         seeds.push(seed);
     }
     seeds

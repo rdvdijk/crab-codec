@@ -18,17 +18,25 @@ pub struct UsedValues {
 }
 
 impl UsedValues {
-    /// Finds the used values, if skipping the others is likely to be worthwhile.
-    pub fn find(samples: impl Iterator<Item = i32> + Clone) -> Option<Self> {
+    /// Whether the samples are close enough together. In a wider range, values are also skipped by
+    /// chance.
+    pub fn are_possible(samples: impl Iterator<Item = i32>) -> bool {
+        Self::range(samples).is_some()
+    }
+
+    /// The lowest and highest sample, and the number of samples.
+    fn range(samples: impl Iterator<Item = i32>) -> Option<(i32, i32, usize)> {
         let (mut min, mut max, mut count) = (i32::MAX, i32::MIN, 0);
-        for sample in samples.clone() {
+        for sample in samples {
             (min, max) = (min.min(sample), max.max(sample));
             count += 1;
         }
-        // In a wider range, values are also skipped by chance.
-        if count == 0 || (max - min) as usize >= count {
-            return None;
-        }
+        (count > 0 && ((max - min) as usize) < count).then_some((min, max, count))
+    }
+
+    /// Finds the used values, if skipping the others is likely to be worthwhile.
+    pub fn find(samples: impl Iterator<Item = i32> + Clone) -> Option<Self> {
+        let (min, max, count) = Self::range(samples.clone())?;
         let mut used = vec![false; (max - min) as usize + 1];
         let mut total = 0;
         for sample in samples {

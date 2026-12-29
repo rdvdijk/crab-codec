@@ -69,7 +69,8 @@ class WatchedResiduals(crab.Residuals):
 
 
 def follow_group(steps):
-    def decode_group(coder, count, solvers, filters, limit, samples):
+    def decode_group(coder, changes, solvers, filters, limit, samples):
+        count = len(changes)
         channels = [[0] * 32 for _ in range(count)]
         states = [
             (crab.FirstStage(solvers, True, limit), crab.Cascade(filters, True), WatchedResiduals())

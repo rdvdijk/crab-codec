@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and milestone 8 is in progress. Version 3 of the [format](SPEC.md) becomes final with the first release.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and milestone 8 is in progress. Version 4 of the [format](SPEC.md) becomes final with the first release.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -256,6 +256,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] Freeze format version 1: set the version number to 1 and write the reference files again
 - [x] Replace it with the faster version 2, as there has been no release
 - [x] Replace that with version 3, for better compression
+- [x] Replace that with version 4, which can undo an amplification
 - [ ] Freeze the format with the first release
 
 **Done when** the reference files decode correctly and you have approved the specification.
@@ -376,6 +377,7 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-28 | `replace_metadata` and `copy_with_metadata` let a program choose where a file with new tags is written, so that Ctrl+C during `crab tag` leaves nothing behind |
 | 2026-12-28 | `crab decode --salvage` finds the problems while it writes what is left, so it decodes a damaged file at most twice instead of three times |
 | 2026-12-29 | Damage in the last 8 bytes of a file is reported too, as the specification asks. No audio is lost then, and `--salvage` still restores the original WAV file |
+| 2026-12-29 | Format version 4: a channel that was amplified after it had its final number of bits is stored as it was before. The file says how the program calculated, and has corrections for samples that still differ. See [Results](#amplified-audio-2026-12-29) |
 
 ## Results
 
@@ -754,3 +756,25 @@ Tested on the Windows 11 of the development machine, with programs built in WSL 
 A review of all code removed about 160 lines without changing any encoded byte. Compared with the program from before, on 30 seconds of audio and one thread, `fast` encodes 6 to 13% faster and decodes 5 to 9% faster. `normal` and `max` are about as fast as before. The report has not been measured again.
 
 The four open points of this review were decided and carried out on the same day. See the decision log.
+
+### Amplified audio, 2026-12-29
+
+A test with 89 recordings of six concerts, in `benchmarks/concerts/report.html`, showed that one concert had been made 10 dB louder after it had its final 24 bits. Only 1 in 3.16 sample values occurs in it. CRAB now finds such a factor in each channel of each frame, and stores the smaller samples from before.
+
+Size compared with `flac -8 -e -p`:
+
+| Preset | 2023 concert | All six concerts |
+| --- | ---: | ---: |
+| `fast` | -2.3% → -14.6% | -2.7% → -6.7% |
+| `normal` | -7.0% → -19.3% | -6.4% → -10.3% |
+| `max` | -7.3% → -19.6% | -7.0% → -10.9% |
+
+In the open corpus, the three tracks of one album became 34 to 44% smaller with `fast`.
+
+- **Finding the factor:** the spacing of the sample values gives a peak in the spectrum of a histogram of the quiet samples. The whole search takes about 4 ms for each channel of a frame if there is a peak, and much less if there is none.
+- **How the program calculated** decides the lowest bit. The format knows 12 ways: with 32 or 64 bits, with 2^23 or 2^23 - 1 as full scale, and three kinds of rounding. The concert used 32 bits, 2^23 - 1 and rounding towards zero.
+- **Corrections** make every case lossless, so a factor that is slightly wrong only costs a few bytes.
+- **Speed:** encoding amplified audio with `fast` on one thread takes about twice as long as before. For other audio, the difference is too small to measure.
+- **Limits:** a frame needs at least 600 quiet samples to find a factor. Audio that was mixed, faded or dithered after the amplification has no gaps, so there is nothing to find.
+- **Fixed on the way:** a frame that started with silence was taken for amplified audio, and became 4% larger. Silence no longer counts. The reference files for renumbered channels turned out not to use that feature, and now they do.
+- **Checked:** all tests on Linux and Windows, the test with files over 4 GB, and the Python decoder on all 29 reference files. All tests also passed as ARM64 code, and after the fix for silence the unit and reference tests were repeated there. Fuzzing found no problems.

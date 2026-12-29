@@ -3,7 +3,7 @@
 //! [`Encoder`] writes a `.crab` file and [`Decoder`] reads one, both as a stream. Samples are
 //! interleaved: one for each channel, then the next one for each channel, and so on.
 //!
-//! Files use version 3 of the format, which can still change before version 1.0 of this library.
+//! Files use version 4 of the format, which can still change before version 1.0 of this library.
 //! `SPEC.md` in the repository describes it.
 //!
 //! ```
@@ -60,6 +60,7 @@
 //! every platform reconstructs exactly the same samples.
 
 mod adaptive;
+mod amplified;
 mod ans;
 mod buffers;
 mod checksum;
@@ -76,6 +77,7 @@ mod fit;
 mod flac;
 mod format;
 mod frame;
+mod gain;
 mod lanes;
 mod least_squares;
 mod metadata;
