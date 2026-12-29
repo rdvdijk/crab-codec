@@ -234,9 +234,16 @@ impl Footer {
             out.extend(bytes.to_le_bytes());
         }
         out.extend(crc32fast::hash(&out).to_le_bytes());
-        out.extend((self.total_bytes() as u32).to_le_bytes());
-        out.extend(FOOTER_END);
+        out.extend(Self::tail(self.total_bytes()));
         out
+    }
+
+    /// The last bytes of a footer of this size, which its checksum does not cover.
+    fn tail(size: usize) -> [u8; 8] {
+        let mut tail = [0; 8];
+        tail[..4].copy_from_slice(&(size as u32).to_le_bytes());
+        tail[4..].copy_from_slice(&FOOTER_END);
+        tail
     }
 
     fn total_bytes(&self) -> usize {
@@ -280,7 +287,11 @@ impl Footer {
 
 pub enum Item {
     Frame(FrameHeader, Vec<u8>),
-    Footer(Footer),
+    Footer {
+        footer: Footer,
+        /// Whether the bytes after the checksum are right.
+        tail_is_intact: bool,
+    },
     EndOfFile,
 }
 
@@ -413,8 +424,12 @@ impl<R: Read> Source<R> {
                 let (bytes, checksums) = self.peek_with_checksums(size)?;
                 let footer = Footer::parse(bytes, file, |bytes| checksums.of(bytes, offset, 0));
                 if let Some(footer) = footer {
+                    let tail_is_intact = bytes[size - 8..] == Footer::tail(size);
                     self.consume(size);
-                    return Ok(Item::Footer(footer));
+                    return Ok(Item::Footer {
+                        footer,
+                        tail_is_intact,
+                    });
                 }
             }
             if !self.find_marker()? {
@@ -495,7 +510,7 @@ impl<R: Read + Seek> Source<R> {
                         index.end = self.offset;
                     }
                 }
-                Item::Footer(footer) => {
+                Item::Footer { footer, .. } => {
                     index.samples = index.samples.max(footer.samples);
                     index.hash = Some(footer.hash);
                     return Ok(index);

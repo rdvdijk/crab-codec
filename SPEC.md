@@ -129,6 +129,7 @@ A decoder must report damage. It should still decode the frames that are intact:
 - **Frame that starts before the end of the previous one:** ignore the part that was already decoded.
 - **Metadata block with a wrong data checksum:** skip only that block. If its header is wrong, search for the first frame.
 - **Footer missing:** the file is incomplete. Its frames can still be found by reading from the start.
+- **Size of the footer or `BARC` wrong or missing,** while the checksum of the footer is right: no audio is lost, but the end of the file is damaged.
 - **File header damaged:** use the copy in the footer.
 - **Hash that does not match** although no frame was reported: the audio is not what was encoded.
 

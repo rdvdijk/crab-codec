@@ -43,6 +43,8 @@ pub struct Decoder<R> {
     hasher: Option<AudioHasher>,
     /// A block that follows damage, which was reported first.
     after_damage: Option<DecodedFrame>,
+    /// Whether [`Error::DamagedEnd`] must still be reported.
+    end_is_damaged: bool,
     /// Whether `parts` contains the last part of the file.
     input_ended: bool,
     finished: bool,
@@ -51,7 +53,10 @@ pub struct Decoder<R> {
 enum Part {
     /// `None` if the frame is invalid.
     Frame(Option<DecodedFrame>),
-    Footer(Footer),
+    Footer {
+        footer: Footer,
+        tail_is_intact: bool,
+    },
     EndOfFile,
     ReadError(io::Error),
 }
@@ -106,6 +111,7 @@ impl<R: Read> Decoder<R> {
             repeated: None,
             hasher: Some(AudioHasher::default()),
             after_damage: None,
+            end_is_damaged: false,
             input_ended: false,
             finished: false,
         })
@@ -156,8 +162,12 @@ impl<R: Read> Decoder<R> {
                     }
                     return Ok(Some(self.accept(frame)));
                 }
-                Some(Part::Footer(footer)) => {
+                Some(Part::Footer {
+                    footer,
+                    tail_is_intact,
+                }) => {
                     self.finished = true;
+                    self.end_is_damaged = !tail_is_intact;
                     if footer.samples > self.position {
                         return Err(self.skip_to(footer.samples));
                     }
@@ -176,6 +186,9 @@ impl<R: Read> Decoder<R> {
                     return Err(error.into());
                 }
             }
+        }
+        if std::mem::take(&mut self.end_is_damaged) {
+            return Err(Error::DamagedEnd);
         }
         Ok(None)
     }
@@ -213,7 +226,13 @@ impl<R: Read> Decoder<R> {
                     }
                     continue;
                 }
-                Ok(Item::Footer(footer)) => Part::Footer(footer),
+                Ok(Item::Footer {
+                    footer,
+                    tail_is_intact,
+                }) => Part::Footer {
+                    footer,
+                    tail_is_intact,
+                },
                 Ok(Item::EndOfFile) => Part::EndOfFile,
                 Err(error) => Part::ReadError(error),
             };
@@ -309,6 +328,7 @@ impl<R: Read + Seek> Decoder<R> {
         self.parts_end = position;
         self.repeated = None;
         self.after_damage = None;
+        self.end_is_damaged = false;
         self.input_ended = false;
         self.finished = false;
         Ok(())

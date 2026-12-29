@@ -160,7 +160,18 @@ fn salvage(
     let written = Cell::new(0);
     let mut output = OutputFile::create(&job.output, args.output.force)?;
     let counting = Counting(&mut output, &written, done);
-    let problems = damaged.problems(|decoder, report| salvage_wav(decoder, counting, report))?;
+    let problems = if matches!(damaged.first, Some(Error::DamagedEnd)) {
+        // Everything else is intact, so this can still restore the original file.
+        damaged.problems(|decoder, report| match write_wav(decoder, counting) {
+            Err(error @ Error::DamagedEnd) => {
+                report(error);
+                Ok(())
+            }
+            result => result.map(|_| ()),
+        })?
+    } else {
+        damaged.problems(|decoder, report| salvage_wav(decoder, counting, report))?
+    };
     output.finish((!is_pipe(&job.input)).then_some(input))?;
     Err(format!(
         "damaged, but the intact audio is now in {}: {}",

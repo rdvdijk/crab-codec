@@ -263,6 +263,22 @@ fn damage_is_found_and_the_rest_can_be_saved() {
     folder.fail(&["decode", "header.crab", "--salvage"]);
     assert!(folder.read("header.wav")[44..] == original[44..original.len() - 26]);
 
+    for (name, more) in [("end", &[][..]), ("new", &["--discard-wav-data"])] {
+        let file = format!("{name}.crab");
+        let encode = [&["encode", "song.wav", "-o", &file], more].concat();
+        folder.succeed(&encode);
+        let whole = format!("{name}-whole.wav");
+        folder.succeed(&["decode", &file, "-o", &whole]);
+        let mut damaged_end = folder.read(&file);
+        *damaged_end.last_mut().unwrap() ^= 1;
+        folder.write(&file, &damaged_end);
+        for command in [&["test", &file][..], &["decode", &file, "--salvage"]] {
+            let errors = folder.fail(command);
+            assert!(errors.contains("the last bytes of the file"), "{errors}");
+        }
+        assert!(folder.read(&format!("{name}.wav")) == folder.read(&whole));
+    }
+
     folder.succeed(&["decode", "song.crab", "--salvage", "-o", "whole.wav"]);
     assert!(folder.read("whole.wav") == original);
 }

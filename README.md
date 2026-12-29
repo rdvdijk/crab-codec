@@ -53,7 +53,7 @@ crab tag song.crab --export-tags - | metaflac --import-tags-from=- song.flac
 
 ### Damaged files
 
-`crab test` says which samples are damaged. `crab decode --salvage` writes what is left, with silence in place of the damage.
+`crab test` says which samples are damaged. `crab decode --salvage` writes what is left, with silence in place of the damage. If only the last 8 bytes are damaged, no audio is lost and the original WAV file is still restored.
 
 ## Use in a program
 

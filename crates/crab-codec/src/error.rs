@@ -30,6 +30,9 @@ pub enum Error {
     },
     /// The file ends too early, so an unknown amount of audio may be missing.
     Incomplete,
+    /// The last 8 bytes of the file are damaged or missing. They only help to find the index, so no
+    /// audio is lost.
+    DamagedEnd,
     /// All audio was decoded, but it differs from what was encoded.
     HashMismatch,
 }
@@ -54,6 +57,7 @@ impl fmt::Display for Error {
                 write!(f, "samples {start} to {} are damaged or missing", end - 1)
             }
             Self::Incomplete => f.write_str("the file is incomplete"),
+            Self::DamagedEnd => f.write_str("the last bytes of the file are damaged or missing"),
             Self::HashMismatch => {
                 f.write_str("the decoded audio does not match the hash stored in the file")
             }

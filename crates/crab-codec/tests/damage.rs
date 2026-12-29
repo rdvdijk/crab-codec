@@ -66,6 +66,7 @@ impl Example {
                     gap.fill(true);
                 }
                 Error::Incomplete => incomplete = true,
+                Error::DamagedEnd => {}
                 _ => panic!("{error}"),
             }
         }
@@ -110,6 +111,10 @@ fn one_changed_byte_loses_at_most_one_frame() {
                 assert!(example.samples[500 * CHANNELS..].starts_with(&block.samples));
             } else {
                 assert!(example.lost_samples(&file) <= FRAME_LENGTH, "byte {at}");
+                let mut decoder = Decoder::new(&file[..]).unwrap();
+                let metadata_is_intact = decoder.metadata_is_intact();
+                let errors = Decoded::read(&mut decoder).errors;
+                assert!(!metadata_is_intact || !errors.is_empty(), "byte {at}");
             }
         }
     });
@@ -134,12 +139,40 @@ fn a_file_that_ends_early_keeps_its_complete_frames() {
     for_each(&example.positions(), |&length| {
         let decoded = example.check(&example.file[..length]);
         let is_reported = decoded.is_none_or(|decoded| {
-            // The last 8 bytes only help to find the footer from the end of the file.
-            let only_lacks_tail = length + 8 >= example.file.len() && decoded.errors.is_empty();
-            only_lacks_tail || matches!(decoded.errors.last(), Some(Error::Incomplete))
+            if length + 8 >= example.file.len() {
+                matches!(decoded.errors[..], [Error::DamagedEnd])
+            } else {
+                matches!(decoded.errors.last(), Some(Error::Incomplete))
+            }
         });
         assert!(is_reported, "length {length}");
     });
+}
+
+#[test]
+fn a_damaged_end_is_reported_after_other_problems() {
+    let example = Example::new();
+    let last_frame = b"\xCB\xA7\x5DF\x09\0\0\0";
+    let at = example.file.windows(8).position(|w| w == last_frame);
+    let mut file = example.file.clone();
+    file[at.unwrap() + 30] ^= 1;
+    *file.last_mut().unwrap() ^= 1;
+    let mut decoder = Decoder::new(Cursor::new(&file)).unwrap();
+    for _ in 0..2 {
+        let decoded = Decoded::read(&mut decoder);
+        assert!(matches!(
+            decoded.errors[..],
+            [
+                Error::DamagedAudio {
+                    start: 900,
+                    end: 950
+                },
+                Error::DamagedEnd
+            ]
+        ));
+        assert!(decoder.read().unwrap().is_none());
+        decoder.seek(0).unwrap();
+    }
 }
 
 #[test]

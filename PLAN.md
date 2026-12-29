@@ -375,6 +375,7 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-28 | `Decoder::recover_with_pool` opens files with a damaged header with all threads, and `crab` uses it |
 | 2026-12-28 | `replace_metadata` and `copy_with_metadata` let a program choose where a file with new tags is written, so that Ctrl+C during `crab tag` leaves nothing behind |
 | 2026-12-28 | `crab decode --salvage` finds the problems while it writes what is left, so it decodes a damaged file at most twice instead of three times |
+| 2026-12-29 | Damage in the last 8 bytes of a file is reported too, as the specification asks. No audio is lost then, and `--salvage` still restores the original WAV file |
 
 ## Results
 

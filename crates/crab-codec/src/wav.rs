@@ -317,10 +317,10 @@ pub enum WavOutput {
 
 /// Decodes a whole file to WAV, and restores the original WAV file if it was stored.
 ///
-/// The output is only valid if this succeeds.
+/// The output is only valid if this succeeds, or fails with [`Error::DamagedEnd`].
 pub fn write_wav<R: Read + Seek>(
     decoder: &mut Decoder<R>,
-    mut output: impl Write,
+    output: impl Write,
 ) -> Result<WavOutput, Error> {
     let format = decoder.format();
     let original = decoder
@@ -331,10 +331,34 @@ pub fn write_wav<R: Read + Seek>(
     if original.is_none() && !decoder.metadata_is_intact() {
         return Err(Error::DamagedMetadata);
     }
-    let Some(original) = original else {
-        write_new(decoder, output, Err)?;
-        return Ok(WavOutput::New);
+    let mut end_is_damaged = false;
+    let mut on_error = |error| {
+        end_is_damaged = matches!(error, Error::DamagedEnd);
+        if end_is_damaged { Ok(()) } else { Err(error) }
     };
+    let written = match original {
+        Some(original) => {
+            write_original(decoder, output, &original, &mut on_error)?;
+            WavOutput::Original
+        }
+        None => {
+            write_new(decoder, output, &mut on_error)?;
+            WavOutput::New
+        }
+    };
+    if end_is_damaged {
+        return Err(Error::DamagedEnd);
+    }
+    Ok(written)
+}
+
+fn write_original<R: Read + Seek>(
+    decoder: &mut Decoder<R>,
+    mut output: impl Write,
+    original: &OriginalWav,
+    mut on_error: impl FnMut(Error) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let bits = decoder.format().bits;
 
     decoder.seek(0)?;
     let mut hasher = blake3::Hasher::new();
@@ -343,19 +367,19 @@ pub fn write_wav<R: Read + Seek>(
         output.write_all(bytes)
     };
     write(&original.before_audio)?;
-    while let Some(block) = decoder.read()? {
-        write(&to_bytes(
-            &block.samples,
-            format.bits,
-            original.sample_bytes,
-        ))?;
+    loop {
+        match decoder.read() {
+            Ok(Some(block)) => write(&to_bytes(&block.samples, bits, original.sample_bytes))?,
+            Ok(None) => break,
+            Err(error) => on_error(error)?,
+        }
     }
     write(&original.after_audio)?;
     output.flush()?;
     if hasher.finalize() != original.hash {
         return Err(Error::OriginalMismatch);
     }
-    Ok(WavOutput::Original)
+    Ok(())
 }
 
 /// Decodes what is left of a damaged file to a new WAV file, with silence for the missing parts.
