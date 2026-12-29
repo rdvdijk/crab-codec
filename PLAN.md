@@ -291,6 +291,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [ ] Try the command on macOS. The code was reviewed for it, but never compiled or run there
 - [x] README and API documentation
 - [x] Lower the memory use without changing the files. See [Results](#memory-use-2026-12-28)
+- [ ] Measure `benchmarks/report.html` again. It still describes format version 3, so it leaves out the smaller sizes of amplified audio
 - [ ] Version 1.0. The version is now `1.0.0-rc.1`, until macOS is tested or released as untested
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
