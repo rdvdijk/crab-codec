@@ -3,8 +3,10 @@
 //! The sample values of such audio lie on a grid. Its spacing is the factor, and shows as a peak in
 //! the spectrum of the histogram of the values.
 
-/// Fewer samples say too little about the grid.
+/// With fewer samples, a larger histogram is better, up to [`LARGEST`].
 const ENOUGH: usize = 600;
+/// Fewer samples say too little about the grid.
+const LEAST: usize = 100;
 const SMALLEST: usize = 1 << 9;
 const LARGEST: usize = 1 << 16;
 /// Peaks at lower positions are the shape of the histogram itself.
@@ -28,32 +30,102 @@ pub fn find_peak(samples: impl Iterator<Item = i32> + Clone) -> Option<Peak> {
     Some(Peak { frequency, range })
 }
 
-/// The factors that a peak can stand for.
-///
-/// Samples that were rounded down are half a step below the grid on average, and others are not.
-pub fn possible_factors(samples: &[i32], peak: &Peak) -> Vec<f64> {
-    let mut factors = Vec::new();
+/// Where the positive samples are on average: at `start` plus any multiple of `step`.
+#[derive(Clone, Copy)]
+pub struct Grid {
+    pub step: f64,
+    pub start: f64,
+}
+
+/// Measures the grid with about this step that starts at `start`.
+pub fn fixed_grid(samples: &[i32], peak: &Peak, step: f64, start: f64) -> Grid {
+    widen(samples, peak.range, Grid { step, start }, Grid::fit_step)
+}
+
+/// Measures the grid with about this step, wherever it starts.
+pub fn free_grid(samples: &[i32], peak: &Peak, step: f64) -> Grid {
+    const STARTS: u32 = 16;
+    let near: Vec<_> = up_to(samples, peak.range).take(MEASURED).collect();
+    let distance = |grid: &Grid| near.iter().map(|&s| grid.distance(s)).sum::<f64>();
+    let start = |i| step * f64::from(i) / f64::from(STARTS);
+    let grid = (0..STARTS)
+        .map(|i| Grid {
+            step,
+            start: start(i),
+        })
+        .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+        .expect("there are several");
+    widen(samples, peak.range, grid, Grid::fit)
+}
+
+fn up_to(samples: &[i32], range: usize) -> impl Iterator<Item = i32> + Clone {
+    let samples = samples.iter().copied();
+    samples.filter(move |&sample| sample > 0 && sample as usize <= range)
+}
+
+/// Measures a grid with louder and louder samples. These give a more exact result, but need a good
+/// one to start with.
+fn widen(samples: &[i32], mut range: usize, mut grid: Grid, fit: fn(Grid, &[i32]) -> Grid) -> Grid {
     let largest = samples.iter().copied().max().unwrap_or(0) as usize;
-    for frequency in [peak.frequency, 1.0 - peak.frequency] {
-        for offset in [0.5, 0.0] {
-            let mut factor = 1.0 / frequency;
-            let mut range = peak.range;
-            // A larger range gives a more exact factor, but needs a good one to start with.
-            loop {
-                let near = samples
-                    .iter()
-                    .copied()
-                    .filter(|&s| s > 0 && s as usize <= range);
-                factor = refine(near.take(MEASURED), factor, offset);
-                if range >= largest {
-                    break;
-                }
-                range *= 4;
-            }
-            factors.push(factor);
+    loop {
+        let near: Vec<_> = up_to(samples, range).take(MEASURED).collect();
+        grid = fit(grid, &near);
+        if range >= largest {
+            return grid;
         }
+        range *= 4;
     }
-    factors
+}
+
+impl Peak {
+    /// The spacing of the two grids that give this peak: one of more than 2, and one of less.
+    pub fn steps(&self) -> [f64; 2] {
+        [1.0 / self.frequency, 1.0 / (1.0 - self.frequency)]
+    }
+}
+
+impl Grid {
+    fn number(self, sample: f64) -> f64 {
+        let number = (sample - self.start) / self.step;
+        (number + if number < 0.0 { -0.5 } else { 0.5 }) as i32 as f64
+    }
+
+    /// Squared, and only useful for comparing.
+    fn distance(self, sample: i32) -> f64 {
+        let sample = f64::from(sample);
+        let error = sample - self.start - self.step * self.number(sample);
+        error * error
+    }
+
+    /// The step that fits the positive samples best, if this one is almost right.
+    pub fn fit_step(self, samples: &[i32]) -> Self {
+        let (mut products, mut squares) = (0.0, 0.0);
+        for &sample in samples.iter().filter(|&&sample| sample > 0) {
+            let number = self.number(sample.into());
+            products += (f64::from(sample) - self.start) * number;
+            squares += number * number;
+        }
+        let step = products / squares;
+        Self { step, ..self }
+    }
+
+    /// The step and start that fit the positive samples best, if these are almost right.
+    pub fn fit(self, samples: &[i32]) -> Self {
+        let (mut count, mut sum, mut numbers) = (0.0, 0.0, 0.0);
+        let (mut products, mut squares) = (0.0, 0.0);
+        for &sample in samples.iter().filter(|&&sample| sample > 0) {
+            let number = self.number(sample.into());
+            let sample = f64::from(sample);
+            count += 1.0;
+            sum += sample;
+            numbers += number;
+            products += sample * number;
+            squares += number * number;
+        }
+        let step = (count * products - sum * numbers) / (count * squares - numbers * numbers);
+        let start = (sum - step * numbers) / count;
+        Self { step, start }
+    }
 }
 
 /// The smallest power of two with enough samples below it.
@@ -69,7 +141,7 @@ fn histogram_size(samples: impl Iterator<Item = i32>) -> Option<usize> {
         if size > LARGEST {
             break;
         }
-        if below >= ENOUGH && size >= SMALLEST {
+        if size >= SMALLEST && (below >= ENOUGH || below >= LEAST && size == LARGEST) {
             return Some(size);
         }
     }
@@ -117,20 +189,6 @@ fn peak_frequency(samples: impl Iterator<Item = i32>, size: usize) -> Option<f64
         0.0
     };
     Some((at as f64 + shift) / size as f64)
-}
-
-/// The factor that fits best, if `factor` is almost right. Uses only the positive samples, which
-/// are `offset` below the grid on average.
-pub fn refine(samples: impl Iterator<Item = i32>, factor: f64, offset: f64) -> f64 {
-    let (mut products, mut squares) = (0.0, 0.0);
-    let inverse = 1.0 / factor;
-    for sample in samples.filter(|&sample| sample > 0) {
-        let sample = f64::from(sample) + offset;
-        let number = f64::from((sample * inverse + 0.5) as i32);
-        products += sample * number;
-        squares += number * number;
-    }
-    products / squares
 }
 
 #[derive(Clone, Copy)]

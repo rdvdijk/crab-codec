@@ -7,7 +7,7 @@
 
 use crate::coder::Coder;
 use crate::fit::log2;
-use crate::gain;
+use crate::gain::{self, Grid, Peak};
 use crate::probability::Probability;
 
 /// How much a channel was amplified, and how the results were rounded.
@@ -15,6 +15,8 @@ use crate::probability::Probability;
 pub struct Gain {
     pub method: Method,
     pub factor: f64,
+    /// Added before rounding, because audio is often not exactly around 0.
+    pub offset: f32,
 }
 
 /// Programs calculate in different ways, which can change the lowest bit of a sample.
@@ -35,11 +37,13 @@ pub enum Rounding {
 }
 
 impl Rounding {
-    /// How far positive samples are below the exact result on average.
-    fn offset(self) -> f64 {
+    const ALL: [Self; 3] = [Self::TowardsZero, Self::Nearest, Self::Down];
+
+    /// What this adds to positive samples on average.
+    fn bias(self) -> f64 {
         match self {
             Self::Nearest => 0.0,
-            Self::TowardsZero | Self::Down => 0.5,
+            Self::TowardsZero | Self::Down => -0.5,
         }
     }
 }
@@ -69,7 +73,36 @@ impl Method {
 }
 
 impl Gain {
-    pub const MAX_FACTOR: f64 = 1024.0;
+    /// The gain that gives a grid, which starts where `method` puts it.
+    fn on(grid: &Grid, method: Method, limit: i64) -> Self {
+        let gain = Self {
+            method,
+            factor: grid.step,
+            offset: 0.0,
+        };
+        let scale = gain.amplifier(limit).scale;
+        Self {
+            factor: grid.step / scale,
+            ..gain
+        }
+    }
+
+    fn with_offset(grid: &Grid, single: bool, rounding: Rounding) -> Self {
+        let offset = grid.start - rounding.bias();
+        let steps = offset / grid.step;
+        let steps = (steps + if steps < 0.0 { -0.5 } else { 0.5 }) as i32;
+        Self {
+            method: Method {
+                single,
+                reduced: false,
+                rounding,
+            },
+            factor: grid.step,
+            offset: (offset - f64::from(steps) * grid.step) as f32,
+        }
+    }
+
+    pub const MAX_FACTOR: f64 = 65_536.0;
 
     /// Codes the gain. The decoder passes `None`, and gets `None` back if the input is invalid.
     pub fn code(coder: &mut impl Coder, known: Option<&Self>) -> Option<Self> {
@@ -79,15 +112,20 @@ impl Gain {
         let middle = coder.raw((bits >> 24) as u32, 24);
         let low = coder.raw(bits as u32, 24);
         let bits = u64::from(high) << 48 | u64::from(middle) << 24 | u64::from(low);
+        let offset = known.map_or(0, |known| known.offset.to_bits());
+        let offset = coder.raw(offset >> 16, 16) << 16 | coder.raw(offset, 16);
         let gain = Self {
             method: Method::from_number(method)?,
             factor: f64::from_bits(bits),
+            offset: f32::from_bits(offset),
         };
         gain.is_valid().then_some(gain)
     }
 
     fn is_valid(&self) -> bool {
-        self.factor > 1.0 && self.factor <= Self::MAX_FACTOR
+        self.factor > 1.0
+            && self.factor <= Self::MAX_FACTOR
+            && f64::from(self.offset).abs() <= self.factor
     }
 
     pub fn amplifier(&self, limit: i64) -> Amplifier {
@@ -124,6 +162,7 @@ impl Amplifier {
         } else {
             f64::from(number) * self.gain.factor * self.scale
         };
+        let exact = exact + f64::from(self.gain.offset);
         let rounding = self.gain.method.rounding;
         let size = match rounding {
             Rounding::TowardsZero => exact.abs(),
@@ -145,8 +184,9 @@ impl Amplifier {
     /// The number that most likely became this sample.
     #[inline(always)]
     pub fn number(&self, sample: i32) -> i32 {
-        let guess = f64::from(sample) / (self.gain.factor * self.scale);
-        let guess = (guess + f64::from(sample.signum()) * 0.5) as i32;
+        let guess = f64::from(sample) - f64::from(self.gain.offset);
+        let guess = guess / (self.gain.factor * self.scale);
+        let guess = (guess + if guess < 0.0 { -0.5 } else { 0.5 }) as i32;
         let distance = |number| (self.amplify(number).value - i64::from(sample)).unsigned_abs();
         let mut best = (distance(guess), guess);
         for number in [guess - 1, guess + 1] {
@@ -217,7 +257,19 @@ impl Corrections {
 /// Finds out whether a channel was amplified, if undoing that is likely to be worthwhile.
 ///
 /// The samples are in `-limit..limit`.
-pub fn find(samples: impl Iterator<Item = i32> + Clone, limit: i64) -> Option<Gain> {
+///
+/// There can be two answers, which only a comparison of the compressed sizes can tell apart.
+pub fn find(samples: impl Iterator<Item = i32> + Clone, limit: i64) -> [Option<Gain>; 2] {
+    let Some(peak) = gain::find_peak(samples.clone()) else {
+        return [None; 2];
+    };
+    // Silence fits every factor, and does not become smaller.
+    let samples: Vec<_> = samples.filter(|&sample| sample != 0).collect();
+    peak.steps()
+        .map(|step| find_near(&samples, &peak, step, limit))
+}
+
+fn find_near(samples: &[i32], peak: &Peak, step: f64, limit: i64) -> Option<Gain> {
     /// The least number of bits that each sample has to become smaller.
     const WORTHWHILE: f64 = 0.1;
     /// Less is not a reason to prefer a gain that comes later.
@@ -226,9 +278,6 @@ pub fn find(samples: impl Iterator<Item = i32> + Clone, limit: i64) -> Option<Ga
     const FEW: usize = 1 << 8;
     const MANY: usize = 1 << 12;
 
-    let peak = gain::find_peak(samples.clone())?;
-    // Silence fits every factor, and does not become smaller.
-    let samples: Vec<_> = samples.filter(|&sample| sample != 0).collect();
     let some = |count| {
         samples
             .iter()
@@ -245,58 +294,65 @@ pub fn find(samples: impl Iterator<Item = i32> + Clone, limit: i64) -> Option<Ga
         }
         best.1
     };
-
-    let with_method = |method, measured: f64| {
-        let factor = measured;
-        measured / Gain { method, factor }.amplifier(limit).scale
+    let measured = |gain: &Gain| Grid {
+        step: gain.factor * gain.amplifier(limit).scale,
+        start: f64::from(gain.offset) + gain.method.rounding.bias(),
     };
 
-    let factors = gain::possible_factors(&samples, &peak);
-    let mut gains = Method::all().flat_map(|method| {
-        let gain = move |&measured| Gain {
-            method,
-            factor: with_method(method, measured),
-        };
-        factors.iter().map(gain)
-    });
-    let likely = best(&mut gains, FEW)?;
-    let rounding = likely.method.rounding;
-    let measured = likely.factor * likely.amplifier(limit).scale;
-    let measured = gain::refine(samples.iter().copied(), measured, rounding.offset());
-
+    let grids = [Rounding::Down.bias(), Rounding::Nearest.bias()]
+        .map(|start| gain::fixed_grid(samples, peak, step, start));
+    let gains = |method| grids.iter().map(move |grid| Gain::on(grid, method, limit));
+    let plain = best(&mut Method::all().flat_map(gains), FEW);
     // The rounding changes half of the samples, so it is certain. The rest changes only a few.
-    let methods = Method::all().filter(|method| method.rounding == rounding);
-    let mut gains = methods.flat_map(|method| {
-        let factor = with_method(method, measured);
-        // Programs often keep a 32-bit factor. The measured one can be slightly wrong.
-        let single = (factor as f32).to_bits();
-        let near = [single, single - 1, single + 1, single - 2, single + 2];
-        let near = near.map(|bits| f32::from_bits(bits).into());
-        near.into_iter()
-            .chain([factor])
-            .map(move |factor| Gain { method, factor })
+    let plain = plain.into_iter().flat_map(|likely| {
+        let grid = measured(&likely).fit_step(samples);
+        let methods = Method::all().filter(move |method| method.rounding == likely.method.rounding);
+        methods.flat_map(move |method| {
+            let gain = Gain::on(&grid, method, limit);
+            // Programs often keep a 32-bit factor. The measured one can be slightly wrong.
+            let single = (gain.factor as f32).to_bits();
+            let near = [single, single - 1, single + 1, single - 2, single + 2];
+            let near = near.map(|bits| f32::from_bits(bits).into());
+            near.into_iter()
+                .chain([gain.factor])
+                .map(move |factor| Gain { factor, ..gain })
+        })
     });
-    best(&mut gains, MANY)
+
+    let grid = gain::free_grid(samples, peak, step);
+    let gains = Rounding::ALL.map(|rounding| Gain::with_offset(&grid, false, rounding));
+    let offset = best(&mut gains.into_iter(), FEW);
+    let offset = offset.into_iter().flat_map(|likely| {
+        let grid = measured(&likely).fit(samples);
+        [false, true].map(|single| Gain::with_offset(&grid, single, likely.method.rounding))
+    });
+    // Most programs add no offset, so that comes first.
+    best(&mut plain.chain(offset), MANY)
 }
 
 /// Roughly how many bits of each sample are saved.
 fn saved_bits(gain: &Gain, samples: impl Iterator<Item = i32>, limit: i64) -> f64 {
     let amplifier = gain.amplifier(limit);
-    let (mut count, mut corrected) = (0.0, 0.0);
+    let (mut count, mut corrected, mut cost) = (0.0, 0.0, 0.0);
     for sample in samples {
         count += 1.0;
         let number = amplifier.number(sample);
-        if amplifier.amplify(number).value != i64::from(sample) {
+        let correction = amplifier.amplify(number).value - i64::from(sample);
+        if let Some(bits) = correction.unsigned_abs().checked_ilog2() {
             corrected += 1.0;
+            cost += 1.0 + 1.5 * f64::from(bits);
         }
     }
-    let saved = log2(gain.factor * amplifier.scale);
-    if corrected == 0.0 {
-        return saved;
-    }
-    // Whether there is a correction, its sign, and its size.
-    let share = corrected / count;
-    saved - share * (1.5 - log2(share) + 1.0 + saved)
+    // Whether there is a correction.
+    let entropy = |part: f64| {
+        if part > 0.0 {
+            part * log2(count / part)
+        } else {
+            0.0
+        }
+    };
+    cost += entropy(corrected) + entropy(count - corrected);
+    log2(gain.factor * amplifier.scale) - cost / count
 }
 
 #[cfg(test)]
@@ -304,6 +360,7 @@ mod tests {
     use super::*;
     use crate::coder::{RangeDecoder, RangeEncoder};
     use crab_test_signals::Noise;
+    use std::iter;
 
     const LIMIT: i64 = 1 << 23;
 
@@ -335,10 +392,20 @@ mod tests {
         for method in Method::all() {
             for factor in [1.412_537_5_f32, 1.9, 3.162_277_7, 7.25] {
                 let factor = factor.into();
-                let samples = amplify(&numbers, Gain { method, factor });
+                let samples = amplify(
+                    &numbers,
+                    Gain {
+                        method,
+                        factor,
+                        offset: 0.0,
+                    },
+                );
                 let found = find(samples.iter().copied(), LIMIT);
+                let found = found
+                    .into_iter()
+                    .flatten()
+                    .find(|gain| (gain.factor - factor).abs() < 1e-6);
                 let found = found.unwrap_or_else(|| panic!("{method:?} {factor}"));
-                assert!((found.factor - factor).abs() < 1e-6, "{found:?} {factor}");
                 let wrong = corrections(&samples, found);
                 assert!(wrong < 600, "{method:?} {factor}: {found:?} {wrong}");
             }
@@ -349,8 +416,16 @@ mod tests {
     fn audio_with_fewer_bits_is_found() {
         let method = Method::from_number(4).unwrap();
         for factor in [40.7, 181.02, 362.1] {
-            let samples = amplify(&numbers(14), Gain { method, factor });
-            let found = find(samples.iter().copied(), LIMIT).unwrap();
+            let samples = amplify(
+                &numbers(14),
+                Gain {
+                    method,
+                    factor,
+                    offset: 0.0,
+                },
+            );
+            let [found, _] = find(samples.iter().copied(), LIMIT);
+            let found = found.unwrap();
             assert!(
                 (found.factor / factor - 1.0).abs() < 1e-5,
                 "{found:?} {factor}"
@@ -359,22 +434,53 @@ mod tests {
     }
 
     #[test]
+    fn an_offset_is_found() {
+        for rounding in Rounding::ALL {
+            let method = Method {
+                single: false,
+                reduced: false,
+                rounding,
+            };
+            let (factor, offset) = (2.818_382_931, 0.3);
+            let gain = Gain {
+                method,
+                factor,
+                offset,
+            };
+            let samples = amplify(&numbers(20), gain);
+            let found = find(samples.iter().copied(), LIMIT);
+            let found = found.into_iter().flatten();
+            let wrong = found.map(|gain| corrections(&samples, gain)).min();
+            assert!(
+                wrong.is_some_and(|wrong| wrong < 3_000),
+                "{rounding:?} {wrong:?}"
+            );
+        }
+    }
+
+    #[test]
     fn other_audio_is_left_alone() {
         for bits in [12, 18, 23] {
-            assert_eq!(find(numbers(bits).into_iter(), LIMIT), None);
+            assert_eq!(find(numbers(bits).into_iter(), LIMIT), [None; 2]);
         }
-        assert_eq!(find([0; 50_000].into_iter(), LIMIT), None);
-        let mostly_silent = numbers(16).into_iter().enumerate().map(|(i, number)| {
-            let is_silent = i < 50_000;
-            if is_silent {
-                0
-            } else {
-                number / 40 * 40 + number % 7
-            }
-        });
-        assert_eq!(find(mostly_silent, LIMIT), None);
+        assert_eq!(find([0; 50_000].into_iter(), LIMIT), [None; 2]);
         let quieter = numbers(23).into_iter().map(|number| number / 3);
-        assert_eq!(find(quieter, LIMIT), None);
+        assert_eq!(find(quieter, LIMIT), [None; 2]);
+    }
+
+    /// Silence fits every factor, but does not become smaller.
+    #[test]
+    fn silence_is_no_reason_to_change_music() {
+        let mut noise = Noise::new(7);
+        let music: Vec<_> = (0..40_000)
+            .map(|i| match i % 16 {
+                0 => noise.sample(16) / 1000 * 1000,
+                _ => noise.sample(20),
+            })
+            .collect();
+        let silence = iter::repeat_n(0, 200_000);
+        assert!(gain::find_peak(music.iter().copied()).is_some());
+        assert_eq!(find(silence.chain(music), LIMIT), [None; 2]);
     }
 
     #[test]
@@ -382,8 +488,17 @@ mod tests {
         let extremes = [0, 1, -1, 2, -2, 5_000, -5_000, 8_388_607, -8_388_608];
         let samples: Vec<_> = extremes.into_iter().chain(numbers(23)).collect();
         for method in Method::all() {
-            for factor in [1.000_001, 1.5, 3.3, 1024.0] {
-                let gain = Gain { method, factor };
+            for (factor, offset) in [
+                (1.000_001, 0.0),
+                (1.5, -1.5),
+                (3.3, 0.87),
+                (65_536.0, 9_000.5),
+            ] {
+                let gain = Gain {
+                    method,
+                    factor,
+                    offset,
+                };
                 let amplifier = gain.amplifier(LIMIT);
                 let mut encoder = RangeEncoder::new(Vec::new());
                 Gain::code(&mut encoder, Some(&gain));

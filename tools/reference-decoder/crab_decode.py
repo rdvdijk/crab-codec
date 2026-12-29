@@ -89,7 +89,7 @@ class Reader:
 class FileHeader:
     def __init__(self, data):
         require(data[:4] == b"CRAB", "not a CRAB file")
-        require(data[4] == 4, "unknown format version")
+        require(data[4] == 5, "unknown format version")
         fields = Reader(data).checked(24)
         fields.take(5)
         require(fields.number(1) == 0, "unknown sample type")
@@ -196,12 +196,25 @@ def decode_payload(payload, header, samples):
 
 def read_kinds(reader, channels):
     kinds = [reader.number(1) for _ in range(channels)]
-    require(all(kind <= 2 for kind in kinds), "unknown kind of channel")
+    require(all(kind <= 3 for kind in kinds), "unknown kind of channel")
+    require(kinds[0] != 3, "there is no channel to copy")
     return kinds
 
 
+def channel_pairs(kinds):
+    coded = [channel for channel, kind in enumerate(kinds) if kind != 3]
+    return [coded[i : i + 2] for i in range(0, len(coded), 2)]
+
+
+def copy_channels(kinds, result):
+    for channel, kind in enumerate(kinds):
+        if kind == 3:
+            result[channel] = result[channel - 1]
+    return result
+
+
 def read_change(coder, kind, limit, samples):
-    if kind == 0:
+    if kind in (0, 3):
         return Unchanged()
     if kind == 1:
         return UsedValues(coder, limit, samples)
@@ -230,10 +243,13 @@ def decode_adaptive(reader, channel_count, limit, samples):
 
     coder = RangeDecoder(reader.data[reader.at :])
     changes = [read_change(coder, kind, limit, samples) for kind in kinds]
-    result = []
-    for i in range(0, channel_count, 2):
-        result += decode_group(coder, changes[i : i + 2], solvers, filters, limit, samples)
-    return result
+    result = [None] * channel_count
+    for pair in channel_pairs(kinds):
+        pair_changes = [changes[channel] for channel in pair]
+        decoded = decode_group(coder, pair_changes, solvers, filters, limit, samples)
+        for channel, decoded_channel in zip(pair, decoded):
+            result[channel] = decoded_channel
+    return copy_channels(kinds, result)
 
 
 # Section 4
@@ -374,7 +390,11 @@ class Amplification:
         bits |= coder.raw(24) << 24
         bits |= coder.raw(24)
         self.factor = struct.unpack("<d", bits.to_bytes(8, "little"))[0]
-        require(1 < self.factor <= 1024, "invalid gain")
+        offset = coder.raw(16) << 16
+        offset |= coder.raw(16)
+        self.offset = struct.unpack("<f", offset.to_bytes(4, "little"))[0]
+        require(1 < self.factor <= 65_536, "invalid gain")
+        require(abs(self.offset) <= self.factor, "invalid offset")
         self.limit = limit
         self.scale = (limit - method // 2 % 2) / limit
         self.any = Model()
@@ -397,6 +417,7 @@ class Amplification:
             exact = f32(f32(number * f32(self.factor)) * f32(self.scale))
         else:
             exact = number * self.factor * self.scale
+        exact += self.offset
         size = (abs(exact), abs(exact) + 0.5, exact)[self.rounding]
         value = math.floor(size)
         fraction = min(math.trunc((size - value) * 16), 15)
@@ -806,13 +827,13 @@ class AnsDecoder:
 def decode_stored(reader, channel_count, limit, samples):
     kinds = read_kinds(reader, channel_count)
     changes = [Unchanged()] * channel_count
-    if any(kinds):
+    if any(kind in (1, 2) for kind in kinds):
         coder = AnsDecoder(reader, 1)
         changes = [read_change(coder, kind, limit, samples) for kind in kinds]
         coder.finish()
     result = [[] for _ in range(channel_count)]
-    for i in range(0, channel_count, 2):
-        count = min(channel_count - i, 2)
+    for pair in channel_pairs(kinds):
+        count = len(pair)
         channels = [[0] * 32 for _ in range(count)]
         averages = [Averages() for _ in range(count)]
         for start in range(0, samples, 16_384):
@@ -820,12 +841,12 @@ def decode_stored(reader, channel_count, limit, samples):
             length = min(samples - start, 16_384)
             for block in read_blocks(coder, 16_384, length):
                 decode_block(coder, channels, averages, limit, block)
-            for lane, channel in enumerate(channels):
+            for lane, (i, channel) in enumerate(zip(pair, channels)):
                 coder.lane = lane
-                result[i + lane] += changes[i + lane].undo(coder, channel[32 + start :])
+                result[i] += changes[i].undo(coder, channel[32 + start :])
             coder.finish()
     require(reader.at == len(reader.data), "there is data after the last run")
-    return result
+    return copy_channels(kinds, result)
 
 
 def read_blocks(coder, size, left):

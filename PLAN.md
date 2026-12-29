@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and milestone 8 is in progress. Version 4 of the [format](SPEC.md) becomes final with the first release.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and milestone 8 is in progress. Version 5 of the [format](SPEC.md) becomes final with the first release.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -257,6 +257,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] Replace it with the faster version 2, as there has been no release
 - [x] Replace that with version 3, for better compression
 - [x] Replace that with version 4, which can undo an amplification
+- [x] Replace that with version 5, with offsets and copied channels
 - [ ] Freeze the format with the first release
 
 **Done when** the reference files decode correctly and you have approved the specification.
@@ -379,6 +380,7 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-28 | `crab decode --salvage` finds the problems while it writes what is left, so it decodes a damaged file at most twice instead of three times |
 | 2026-12-29 | Damage in the last 8 bytes of a file is reported too, as the specification asks. No audio is lost then, and `--salvage` still restores the original WAV file |
 | 2026-12-29 | Format version 4: a channel that was amplified after it had its final number of bits is stored as it was before. The file says how the program calculated, and has corrections for samples that still differ. See [Results](#amplified-audio-2026-12-29) |
+| 2026-12-29 | Format version 5: an amplified channel can also have a constant offset, and a channel that is the same as the one before it is stored only once. The encoder no longer estimates whether such a change helps, but compares the sizes. See [Results](#live-music-corpus-2026-12-29) |
 
 ## Results
 
@@ -779,3 +781,26 @@ In the open corpus, the three tracks of one album became 34 to 44% smaller with 
 - **Limits:** a frame needs at least 600 quiet samples to find a factor. Audio that was mixed, faded or dithered after the amplification has no gaps, so there is nothing to find.
 - **Fixed on the way:** a frame that started with silence was taken for amplified audio, and became 4% larger. Silence no longer counts. The reference files for renumbered channels turned out not to use that feature, and now they do.
 - **Checked:** all tests on Linux and Windows, the test with files over 4 GB, and the Python decoder on all 29 reference files. All tests also passed as ARM64 code, and after the fix for silence the unit and reference tests were repeated there. Fuzzing found no problems.
+
+### Live music corpus, 2026-12-29
+
+A private collection of 2,574 recordings of concerts, 264 hours, each a single song. It is what CRAB is mainly for, so it may be used for choosing settings. Results are anonymous, and the recordings are only read where they are. `tools/recordings/scan.py` measures each one, and `tools/recordings/split.py` divides them into 1,258 for tuning and 1,316 that are kept aside. All recordings of one show are in the same half.
+
+The first 1,600 recordings showed where files were larger than necessary, which led to version 5 of the format:
+
+- **Copies:** almost all files that were larger than with FLAC were mono recordings stored as stereo. A channel that is the same as the one before it is now stored once.
+- **Offsets:** many amplified recordings were also shifted by a constant. The gain can now have an offset, and the search looks for it.
+- **Comparing instead of estimating:** a peak in the spectrum can stand for two factors, and the estimated saving was sometimes wrong. The encoder now codes such a frame in each way and keeps the smallest. `normal` and `max` compare with their first solver only. Comparing with stored coefficients made one recording with almost equal channels 12% larger.
+- **16-bit audio** can now also have an amplification undone, instead of only a list of used values.
+
+Change in size compared with version 4, on excerpts of 20 seconds for `fast` and 8 seconds for `normal`:
+
+| Recordings | `fast` | `normal` |
+| --- | ---: | ---: |
+| Mono as stereo, 9 and 12 | -26% | -13% |
+| 24-bit with gaps, 42 and 45 | -3.4% | -3.5% |
+| 16-bit with gaps, 40 | -1.9% | -1.8% |
+
+No excerpt became more than 0.01% larger. Encoding ordinary audio takes about as long as before, and audio with gaps up to three times as long with `fast` and twice with `normal`.
+
+**Checked:** all tests on Linux and Windows and as ARM64 code, the test with files over 4 GB, and the Python decoder on all 31 reference files. Fuzzing found no problems. An input that claims the largest header takes 13 seconds in the fuzzing build, so it can pass the limit of 30 seconds on a busy computer.

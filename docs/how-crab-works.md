@@ -104,16 +104,19 @@ There is a price. At the start of a frame, the codec knows nothing about the aud
 - Frames don't depend on each other in any way. Both encoding and decoding use all cores of the computer.
 - All frames have the same length, except the last one.
 
-Before the real work starts, the encoder looks for four special cases:
+Before the real work starts, the encoder looks for five special cases:
 
 - **Constant frame:** every channel has one single value for the whole frame, such as digital silence. Only that value is stored.
 - **Unused bits:** some recordings claim 24 bits, but the lowest 8 are always zero. CRAB removes bits that are zero in the whole frame, and the decoder puts them back.
-- **Unused values:** in some recordings, certain values never occur. CRAB can store a list of the values that do occur and number those from low to high. The numbers are smaller, and closer together. It does this only if the frame gets smaller.
-- **Amplification:** a list is too long for 24-bit audio. But if a recording was made louder afterwards, the values follow a simple rule: with a factor of 3.16, they are about 3.16 apart. CRAB finds the factor and stores the samples from before, which are smaller. The decoder makes them louder again, in exactly the way the original program did. Where the result still differs, such as at peaks that were cut off, CRAB stores a correction.
+- **Unused values:** in some recordings, certain values never occur. CRAB can store a list of the values that do occur and number those from low to high. The numbers are smaller, and closer together.
+- **Amplification:** a list is often too long, especially for 24-bit audio. But if a recording was made louder afterwards, the values follow a simple rule: with a factor of 3.16, they are about 3.16 apart. CRAB finds the factor and stores the samples from before, which are smaller. The decoder makes them louder again, in exactly the way the original program did. Where the result still differs, such as at peaks that were cut off, CRAB stores a correction.
+- **Copies:** in a mono recording that was stored as stereo, both channels are the same. CRAB stores such a channel only once.
+
+For unused values and amplification, the encoder can't know in advance what gives the smallest file. It compresses the frame in each way, also without changes, and uses the way that gives the smallest result. The slower presets compare with a simple version of their method, which takes less time.
 
 If nothing helps, as with pure noise, the samples are stored as they are. This is a **verbatim** frame. It makes sure that a frame never gets much larger than the original audio.
 
-> **Similar:** all of these codecs cut the audio into pieces. FLAC also has constant and verbatim frames, and removes unused bits. Sac also renumbers unused values.
+> **Similar:** all of these codecs cut the audio into pieces. FLAC also has constant and verbatim frames, and removes unused bits. Sac also renumbers unused values. FLAC can store the difference between two channels, which takes almost no space if they are equal.
 >
 > **Different:** the length. FLAC usually takes about 0.1 seconds and WavPack about 0.5. Monkey's Audio goes up to about 27 seconds. FLAC has nothing for unused values or amplification. In [our test](../benchmarks/concerts/report.html) with an amplified concert, none of the other codecs came close to the size that CRAB reaches by undoing it.
 

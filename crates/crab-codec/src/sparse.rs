@@ -18,13 +18,8 @@ pub struct UsedValues {
 }
 
 impl UsedValues {
-    /// Whether the samples are close enough together. In a wider range, values are also skipped by
-    /// chance.
-    pub fn are_possible(samples: impl Iterator<Item = i32>) -> bool {
-        Self::range(samples).is_some()
-    }
-
-    /// The lowest and highest sample, and the number of samples.
+    /// The lowest and highest sample, and the number of samples. In a range that is wider than that
+    /// number, values are also skipped by chance.
     fn range(samples: impl Iterator<Item = i32>) -> Option<(i32, i32, usize)> {
         let (mut min, mut max, mut count) = (i32::MAX, i32::MIN, 0);
         for sample in samples {

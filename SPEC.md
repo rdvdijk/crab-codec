@@ -2,7 +2,7 @@
 
 **CRAB: Completely Reversible Audio Bitstream** stores integer audio without loss. This document describes everything that is needed to write a decoder. Files use the extension `.crab`.
 
-**Status:** version 4, not final yet. It becomes final with the first release of CRAB. Versions 1 to 3 were used during development and were never released. A decoder for one version cannot read the others.
+**Status:** version 5, not final yet. It becomes final with the first release of CRAB. Versions 1 to 4 were used during development and were never released. A decoder for one version cannot read the others.
 
 [tools/reference-decoder/crab_decode.py](tools/reference-decoder/crab_decode.py) is a slow decoder that follows this document step by step. The files in [testdata/reference](testdata/reference) are for testing other decoders.
 
@@ -157,15 +157,17 @@ An adaptive payload continues with these fields:
 | 3 × `u8` for each solver | Samples: 8, 16 or 32. Then the block length: 16, 32, 64 or 128. Then the memory: at least 1, and at most 14 - `floor_log2(block length)` |
 | `u8` | Number of filters, at most 8 |
 | 3 × `u16` for each filter | Taps: a multiple of 16, at least 16. Then the taps for the other channel: a multiple of 16, or 0. Then the learning rate |
-| `u8` for each channel | How its samples were changed: 0 if they were not, 1 if they are renumbered (section 5.1), 2 if an amplification was undone (section 5.2) |
+| `u8` for each channel | How its samples were changed: 0 if they were not, 1 if they are renumbered (section 5.1), 2 if an amplification was undone (section 5.2), 3 if the channel is a copy (section 5.3). Not 3 for the first channel |
 | Remaining bytes | Range-coded data |
 
 All taps of all filters together are at most 4,096. This includes the taps for the other channel, also if there is no other channel. Values outside these limits make the frame invalid.
 
 Let `limit = 1 << (bits per sample - u - 1)`. The range-coded data contains:
 
-1. For each changed channel, in order: its used values (section 5.1) or its gain (section 5.2).
-2. For each pair of channels (0 and 1, then 2 and 3, and so on): its samples (section 6), in windows of 4,096 moments. The last window has what is left. With an odd number of channels, the last one is coded alone. After each window follow its corrections (section 5.2) for each channel of the pair where an amplification was undone, in order.
+1. For each renumbered or amplified channel, in order: its used values (section 5.1) or its gain (section 5.2).
+2. For each pair of channels: its samples (section 6), in windows of 4,096 moments. The last window has what is left. After each window follow its corrections (section 5.2) for each channel of the pair where an amplification was undone, in order.
+
+The pairs are the first two channels that are not copies, then the next two, and so on. If their number is odd, the last one is coded alone.
 
 The same range decoder reads all of this without interruption. The models start anew for every channel, but not for every window.
 
@@ -282,9 +284,15 @@ method = raw(4)
 high = raw(16)
 middle = raw(24)
 low = raw(24)
+offset_high = raw(16)
+offset_low = raw(16)
 ```
 
-`factor` is the `f64` with the bits `high << 48 | middle << 24 | low`. The frame is invalid if `method` is more than 11, or if `factor` is not more than 1 and at most 1,024.
+`factor` is the `f64` with the bits `high << 48 | middle << 24 | low`, and `offset` is the `f32` with the bits `offset_high << 16 | offset_low`. The frame is invalid if any of these is not true:
+
+- `method` is at most 11
+- `factor` is more than 1 and at most 65,536
+- `abs(offset)` is at most `factor`
 
 The method says how the program that amplified the audio did its calculations:
 
@@ -299,6 +307,7 @@ To amplify a number `x`, calculate with `f64`, except where `f32` is written. `f
 ```text
 if single: exact = f64(f32(x) * f32(factor) * f32(scale))
 otherwise: exact = f64(x) * factor * scale
+exact = exact + f64(offset)
 
 size = abs(exact)          if rounding is 0
        abs(exact) + 0.5    if rounding is 1
@@ -324,6 +333,10 @@ otherwise:
 `raw(0)` is 0 and reads nothing. The models are `any`, `negative`, 13 × 16 models `needed` and 24 models `longer`. Each amplified channel has its own, and keeps them for the whole frame. All are as in section 4.3.
 
 The value of the number is `clamp(value + correction, -limit, limit - 1)`.
+
+### 5.3 Copies
+
+All samples of a copy are the same as those of the channel before it, which can be a copy too. Nothing else is stored for it.
 
 ## 6. Samples
 
@@ -579,7 +592,7 @@ After the type, a stored payload continues with these fields:
 
 A **run** is data that is decoded as in section 7.1. The runs follow each other directly:
 
-1. If any channel is changed: one run with one lane. For each changed channel, in order, it has the used values (section 5.1) or the gain (section 5.2).
+1. If any channel is renumbered or amplified: one run with one lane. For each of these channels, in order, it has the used values (section 5.1) or the gain (section 5.2).
 2. For each pair of channels: one run for every **part**. Parts are 16,384 samples long, and the last one has what is left. The number of lanes is the number of channels that are coded together, 1 or 2. After all blocks of the part, the same run has the corrections for each channel of the pair where an amplification was undone, in order (section 5.2). Those of the first channel are read with lane 0, and those of the second with lane 1.
 
 The payload ends with the last run. More data makes the frame invalid. `limit`, the pairs and the last steps are as in section 3.
@@ -795,8 +808,9 @@ An encoder may make any choice that a decoder can follow. This section describes
 
 - **Learning rates:** 2,949 for 16 and 32 taps, 3,933 for 128 and 256 taps, and 2,622 for 512 and 1,024 taps.
 - **Stored coefficients:** calculated with least squares from the sums of products over each block. One solution shows how much every number of coefficients would leave over. Together with the estimated size of the coefficients, this gives the number of coefficients, the shift and the division into blocks. The number of coefficients is a multiple of 4, and the shift is 4 to 14.
-- **Amplification:** the spacing of the sample values shows as a peak in the spectrum of a histogram of the quiet ones. This is used if there are fewer samples in the frame than values between the lowest and highest one, and if it saves at least about 0.1 bits per sample.
-- **Renumbering:** tried otherwise, if fewer than 95% of the values that are no louder than the average magnitude are used, and kept if the frame gets smaller.
+- **Amplification:** the spacing of the sample values shows as a peak in the spectrum of a histogram of the quiet ones. A peak can stand for two different factors. Each is tried if it saves at least about 0.1 bits per sample.
+- **Renumbering:** tried if there are more samples in the frame than values between the lowest and highest one, and fewer than 95% of the values that are no louder than the average magnitude are used.
+- **Choice:** if there is something to try, the frame is coded in each way, also without changes, and the smallest result shows which way to use. For adaptive frames, this comparison uses only the first solver and no filters.
 
 The range encoder must produce data from which the decoder in section 4 reads the intended values. Bytes at the end that are 0 can be left out.
 

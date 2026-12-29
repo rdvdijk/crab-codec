@@ -80,7 +80,11 @@ fn cases() -> Vec<Case> {
     let full_scale = (0..1_200).map(|_| full_scale.below(1 << 16) as i32 - (1 << 15));
     let gaps = recording("violin-live-16bit.flac", 3_000);
     let gaps = gaps.iter().enumerate().map(|(i, &sample)| match i % 2 {
-        0 => (sample / 16) * 3,
+        // With growing distances, because a regular grid would be taken for an amplification.
+        0 => {
+            let small = sample / 32;
+            small * 3 + small * small.abs() / 20
+        }
         _ => sample,
     });
     let gaps: Vec<_> = gaps.collect();
@@ -104,6 +108,14 @@ fn cases() -> Vec<Case> {
         .map(|sample| sample.clamp(-8_388_608.0, 8_388_607.0) as i32)
     });
     let amplified: Vec<_> = amplified.collect();
+    // The second and fourth channel are copies.
+    let copies = recording("speech-24bit-mono.flac", 5_000);
+    let copies = copies.iter().flat_map(|&sample| {
+        let quiet = f64::from(sample / 8);
+        let shifted = (quiet * 4.3 + 1.37).round() as i32;
+        [sample, sample, shifted, shifted, sample / 3]
+    });
+    let copies: Vec<_> = copies.collect();
     let constant = [5, -8_388_608, 0].repeat(300);
     let mut pulses = Random::new(18);
     let pulses = (0..6_000).map(|_| match pulses.below(24) {
@@ -129,6 +141,8 @@ fn cases() -> Vec<Case> {
             amplified.clone(),
         ),
         case("amplified-fast", (48_000, 3, 24), fast(), 5_000, amplified),
+        case("copies", (48_000, 5, 24), normal(), 5_000, copies.clone()),
+        case("copies-fast", (48_000, 5, 24), fast(), 5_000, copies),
         case(
             "violin-normal",
             cd,
