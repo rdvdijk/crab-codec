@@ -3,7 +3,7 @@
 //! [`Encoder`] writes a `.crab` file and [`Decoder`] reads one, both as a stream. Samples are
 //! interleaved: one for each channel, then the next one for each channel, and so on.
 //!
-//! Files use version 7 of the format, which can still change before version 1.0 of this library.
+//! Files use version 8 of the format, which can still change before version 1.0 of this library.
 //! `SPEC.md` in the repository describes it.
 //!
 //! ```
@@ -53,6 +53,9 @@
 //! # Ok::<(), crab_codec::Error>(())
 //! ```
 //!
+//! Every file starts with a line of text about the audio, for people who look at it without CRAB.
+//! [`Encoder::finish_with_summary`] completes it with the size.
+//!
 //! Tags and pictures are stored as [`MetadataBlock`]s. [`Tags`] and [`Picture`] read and write
 //! these, and [`update_metadata`] changes them in an existing file.
 //!
@@ -91,6 +94,7 @@ mod settings;
 mod simd;
 mod sparse;
 mod stored;
+mod summary;
 mod tables;
 mod update;
 mod wav;

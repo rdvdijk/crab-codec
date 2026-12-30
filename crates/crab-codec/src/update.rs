@@ -1,6 +1,6 @@
 //! Changing the metadata of a file without encoding it again.
 
-use crate::container::{FileHeader, MetadataBlock};
+use crate::container::{METADATA_START, MetadataBlock};
 use crate::decoder::Decoder;
 use crate::error::Error;
 use std::fs::{self, File, OpenOptions};
@@ -55,7 +55,7 @@ fn rewrite(
 /// Returns whether there was. If not, the file is unchanged, and [`copy_with_metadata`] can make a
 /// new one. The file must be open for reading and writing.
 pub fn replace_metadata(file: &mut File, blocks: &[MetadataBlock]) -> Result<bool, Error> {
-    let room = audio_start(&mut *file)? - FileHeader::BYTES as u64;
+    let room = audio_start(&mut *file)? - METADATA_START as u64;
     let mut blocks = without_padding(blocks);
     let needed = MetadataBlock::write_all(&blocks)?.len() as u64;
     let Some(left) = room.checked_sub(needed) else {
@@ -67,7 +67,7 @@ pub fn replace_metadata(file: &mut File, blocks: &[MetadataBlock]) -> Result<boo
         };
         blocks.push(MetadataBlock::padding(padding as usize));
     }
-    file.seek(SeekFrom::Start(FileHeader::BYTES as u64))?;
+    file.seek(SeekFrom::Start(METADATA_START as u64))?;
     file.write_all(&MetadataBlock::write_all(&blocks)?)?;
     file.sync_all()?;
     Ok(true)
@@ -85,10 +85,10 @@ pub fn copy_with_metadata(
     blocks.push(MetadataBlock::padding(padding));
     let metadata = MetadataBlock::write_all(&blocks)?;
 
-    let mut header = [0; FileHeader::BYTES];
+    let mut start = [0; METADATA_START];
     input.rewind()?;
-    input.read_exact(&mut header)?;
-    output.write_all(&header)?;
+    input.read_exact(&mut start)?;
+    output.write_all(&start)?;
     output.write_all(&metadata)?;
     input.seek(SeekFrom::Start(audio_start))?;
     io::copy(&mut BufReader::new(input), &mut output)?;

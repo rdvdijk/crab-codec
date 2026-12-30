@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Decoded, Random, decode, encode, for_each};
+use common::{Decoded, Random, START, decode, encode, for_each};
 use crab_codec::{
     Adaptive, AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, MetadataBlock,
     Settings, Solver, ThreadPool,
@@ -28,7 +28,7 @@ fn check(signal: &Signal, settings: &Settings) -> usize {
 
 #[test]
 fn every_edge_case_survives() {
-    const FILE_OVERHEAD: usize = 24 + 17 + 84;
+    const FILE_OVERHEAD: usize = START + 17 + 84;
     for_each(&all(), |signal| {
         let raw = signal.samples.len() * signal.bits.div_ceil(8) as usize;
         for settings in [Settings::fast(), Settings::normal(), Settings::max()] {
@@ -42,6 +42,42 @@ fn every_edge_case_survives() {
             );
         }
     });
+}
+
+#[test]
+fn files_start_with_a_readable_line() {
+    let samples = Random::new(5).audio(12, 2, 44_100);
+    let encoder = |output| {
+        let mut options = options(Settings::fast());
+        options.total_samples = Some(44_100);
+        let format = AudioFormat::new(44_100, 2, 16);
+        let mut encoder = Encoder::with_options(output, format, options).unwrap();
+        encoder.write(&samples).unwrap();
+        encoder
+    };
+    let line = |file: &[u8]| {
+        let end = file.iter().position(|&byte| byte == b'\n').unwrap();
+        str::from_utf8(&file[..end]).unwrap().trim_end().to_owned()
+    };
+    let streamed = encoder(Cursor::new(Vec::new())).finish().unwrap();
+    let streamed = streamed.into_inner();
+    let short = line(&streamed);
+    assert!(short.starts_with("CRAB "), "{short}");
+    let known = " | fast | 44100 Hz, 16 bits, 2 channels | 0m01s, 44100 samples";
+    assert!(short.ends_with(known), "{short}");
+
+    // The file starts later in this output.
+    let mut output = Cursor::new(b"before".to_vec());
+    output.set_position(6);
+    let output = encoder(output).finish_with_summary().unwrap();
+    assert_eq!(output.position(), 6 + streamed.len() as u64);
+    let output = output.into_inner();
+    let file = output.strip_prefix(b"before").unwrap();
+    assert!(file[128..] == streamed[128..]);
+    assert!(decode(file) == samples);
+    let long = line(file);
+    let rest = long.strip_prefix(&short).unwrap();
+    assert!(rest.contains("%, "), "{long}");
 }
 
 #[test]

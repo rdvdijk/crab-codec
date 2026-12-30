@@ -1,10 +1,10 @@
 //! The parts of a `.crab` file around the encoded audio.
 //!
 //! ```text
-//! file header | metadata blocks | end of metadata | frames | footer
+//! summary | file header | metadata blocks | end of metadata | frames | footer
 //! ```
 //!
-//! Every part has its own checksum. Metadata blocks and frames start with a marker, so that a reader
+//! The summary is only for people. Every other part has its own checksum. Metadata blocks and frames start with a marker, so that a reader
 //! can find the next one after damage. The footer repeats the file header, because nothing can be decoded without it.
 //! All integers are little-endian.
 
@@ -13,10 +13,11 @@ use crate::error::Error;
 use crate::format::AudioFormat;
 use crate::frame::max_frame_bytes;
 use crate::metadata::length;
+use crate::summary;
 use std::io::{self, Read, Seek, SeekFrom};
 
 const MAGIC: [u8; 4] = *b"CRAB";
-const VERSION: u8 = 7;
+pub const VERSION: u8 = 8;
 const INTEGER_SAMPLES: u8 = 0;
 
 /// All markers start with the same bytes, so that one search finds any of them.
@@ -30,6 +31,9 @@ const FOOTER_END: [u8; 4] = *b"BARC";
 pub const MAX_FRAME_LENGTH: u32 = 1 << 22;
 /// Keeps the size of the footer below 2^32 bytes.
 pub const MAX_FRAMES: u32 = 1 << 29;
+
+/// Where the metadata starts in a file.
+pub const METADATA_START: usize = summary::BYTES + FileHeader::BYTES;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FileHeader {
@@ -56,7 +60,19 @@ impl FileHeader {
         with_checksum(out)
     }
 
-    pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
+    /// Finds the header in the first [`METADATA_START`] bytes of a file.
+    pub fn parse_start(bytes: &[u8]) -> Result<Self, Error> {
+        match Self::parse(bytes.get(summary::BYTES..).unwrap_or_default()) {
+            Err(Error::NotCrab) if bytes.starts_with(&MAGIC) => Err(match bytes.get(4) {
+                Some(b' ') | None => Error::DamagedHeader,
+                // Before version 8, files started with the header.
+                Some(&version) => Error::UnsupportedVersion(version),
+            }),
+            result => result,
+        }
+    }
+
+    fn parse(bytes: &[u8]) -> Result<Self, Error> {
         if bytes.get(..4) != Some(&MAGIC[..]) {
             return Err(Error::NotCrab);
         }
@@ -515,7 +531,7 @@ impl<R: Read + Seek> Source<R> {
         let header = FileHeader::parse(start.get(4..).ok_or(Error::DamagedHeader)?)?;
         self.read_last_footer(size, &header)?
             .ok_or(Error::DamagedHeader)?;
-        self.seek(FileHeader::BYTES as u64)?;
+        self.seek(METADATA_START as u64)?;
         Ok(header)
     }
 

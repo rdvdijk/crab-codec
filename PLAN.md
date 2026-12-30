@@ -297,6 +297,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] Improve `max` further, with format version 6. See [Results](#ideas-for-max-2026-12-30)
 - [x] Measure `benchmarks/report.html` again, with format version 6. See [Results](#benchmark-with-format-version-6-2026-12-30)
 - [x] Review the format before it becomes final, with format version 7. See [Results](#format-review-2026-12-30)
+- [x] A readable line of text at the start of each file, with format version 8. See [Results](#readable-summary-2026-12-30)
 - [ ] Version 1.0. The version is now `1.0.0-rc.1`, until macOS is tested or released as untested
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
@@ -388,6 +389,7 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-30 | `normal` gets longer filters, chosen with the live music corpus: concert recordings become about 0.8% smaller, for about a third more time |
 | 2026-12-30 | Format version 6: loud errors count less while the solvers and filters learn, which helps `normal` and `max`. `max` gets new filters and frames of 4 seconds, for more memory. Two filter cascades side by side are left out, because they nearly halve the speed for less than 0.1%. See [Results](#ideas-for-max-2026-12-30) |
 | 2026-12-30 | Format version 7, after a review: a checksum of the audio in each frame, a marker before each metadata block, data that must end where the decoder does, at most 1 MiB of compressed WAV data, and rules for later versions. See [Results](#format-review-2026-12-30) |
+| 2026-12-30 | Format version 8: files start with a line of text for people, which decoders ignore. It has no tags, because those can change and can contain codes for the terminal. See [Results](#readable-summary-2026-12-30) |
 
 ## Results
 
@@ -944,3 +946,16 @@ All 2,574 recordings were encoded again with `normal`, which now has longer filt
 - **Size:** 4 bytes more for each frame and each metadata block, including the end of the metadata. The coded audio is the same, so the measurements with version 6 still count.
 - **Time:** a hostile file can still be slow to decode, but needs a few kB for each slow frame instead of about 100 bytes.
 - **Later:** audio of 32 bits needs new rules for the predictions. The header has room for it, and older decoders refuse such files.
+
+### Readable summary, 2026-12-30
+
+With format version 8, a file starts with 128 bytes of text, before the header:
+
+```text
+CRAB 8 (1.0.0-rc.1) | normal | 44100 Hz, 16 bits, 2 channels | 0m05s, 220500 samples | 46.9%, 662 kbit/s
+```
+
+- **`head -n 1` and `less` show it well.** `cat` shows it too, but a file of 5 seconds already gives 2,687 more rows of garbage, so the line scrolls away. A control character to end the text did not stop `type` on Windows.
+- **The compression is only known at the end,** so the encoder goes back to the start of the file. It cannot do that when it writes to another program, and then this part is missing.
+- **The numbers stay right when tags change,** because metadata does not count.
+- **Size:** 128 bytes more for each file. The coded audio is the same as in versions 6 and 7.

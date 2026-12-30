@@ -35,6 +35,18 @@ cargo install --path crates/crab-cli
 
 `crab help encode` shows all options, and the same goes for the other commands. Existing files are never replaced without `--force`. The exit code is 0 if everything went well, 1 if something failed and 2 for a mistake in the command.
 
+Every file starts with a line of text that says what it is, also where CRAB is not installed:
+
+```bash
+head -n 1 song.crab
+```
+
+```text
+CRAB 8 (1.0.0) | normal | 44100 Hz, 16 bits, 2 channels | 4m05s, 10804500 samples | 62.3%, 879 kbit/s
+```
+
+The numbers say the version of the format and of the program, then the preset, the audio, its length, and its size compared with the audio without compression. Tags and pictures don't count.
+
 CRAB does not write FLAC files, but `flac` and `metaflac` can take over the audio and the tags:
 
 ```bash

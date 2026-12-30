@@ -45,7 +45,9 @@ fn recordings_encode_exactly_as_before() {
             options.settings = settings;
             let file = encode(format, options, &samples);
             assert!(decode(&file) == samples, "{name} {preset}");
-            let result = (file.len(), blake3::hash(&file).to_string());
+            // The line of text before this has the version of the library.
+            let hash = blake3::hash(&file[128..]).to_string();
+            let result = (file.len(), hash);
             let key = (name.clone(), preset.to_owned());
             results.lock().unwrap().insert(key, result);
         }

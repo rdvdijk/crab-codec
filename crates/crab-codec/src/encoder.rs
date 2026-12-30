@@ -1,6 +1,6 @@
 use crate::buffers::Buffers;
 use crate::container::{
-    FileHeader, Footer, FrameHeader, MAX_FRAME_LENGTH, MAX_FRAMES, MetadataBlock,
+    FileHeader, Footer, FrameHeader, MAX_FRAME_LENGTH, MAX_FRAMES, METADATA_START, MetadataBlock,
 };
 use crate::error::Error;
 use crate::format::{AudioFormat, AudioHasher};
@@ -8,7 +8,8 @@ use crate::frame::{encode_frame, sample_range};
 use crate::packed::Packing;
 use crate::pool::{OrderedResults, ThreadPool};
 use crate::settings::Settings;
-use std::io::Write;
+use crate::summary::Summary;
+use std::io::{Seek, SeekFrom, Write};
 use std::sync::Arc;
 
 /// Keeps very low sample rates from spending most of the file on frame headers.
@@ -22,16 +23,21 @@ pub struct EncoderOptions {
     /// of 1,024 taps or more, and 2 seconds for others.
     pub frame_length: Option<u32>,
     pub metadata: Vec<MetadataBlock>,
+    /// The number of samples per channel, if it is known before. It is only for the line of text at
+    /// the start of the file, and [`Encoder::finish_with_summary`] corrects it.
+    pub total_samples: Option<u64>,
     /// Encodes on these threads instead of the calling one. The memory in use grows with their number.
     pub pool: Option<ThreadPool>,
 }
 
 /// Writes a `.crab` file.
 ///
-/// The file is only complete after [`Encoder::finish`].
+/// The file is only complete after [`Encoder::finish`] or [`Encoder::finish_with_summary`].
 pub struct Encoder<W: Write> {
     output: W,
     header: FileHeader,
+    summary: Summary,
+    metadata_bytes: usize,
     settings: Arc<Settings>,
     packing: Packing,
     /// Packed samples that do not fill a frame yet.
@@ -74,11 +80,20 @@ impl<W: Write> Encoder<W> {
             frame_length,
         };
         let metadata = MetadataBlock::write_all(&options.metadata)?;
+        let summary = Summary {
+            format,
+            preset: options.settings.name(),
+            samples: options.total_samples,
+            frame_bytes: None,
+        };
+        output.write_all(&summary.to_bytes())?;
         output.write_all(&header.to_bytes())?;
         output.write_all(&metadata)?;
         Ok(Self {
             output,
             header,
+            summary,
+            metadata_bytes: metadata.len(),
             settings: Arc::new(options.settings),
             packing: Packing::new(&format),
             pending: Vec::new(),
@@ -118,7 +133,30 @@ impl<W: Write> Encoder<W> {
     }
 
     /// Completes the file and returns the output.
-    pub fn finish(mut self) -> Result<W, Error> {
+    ///
+    /// Use [`Encoder::finish_with_summary`] if the output can go back to its start.
+    pub fn finish(self) -> Result<W, Error> {
+        self.write_rest().map(|(output, ..)| output)
+    }
+
+    /// Completes the file, with the number of samples and the compression in the line of text at its
+    /// start. Returns the output, positioned after the file.
+    pub fn finish_with_summary(self) -> Result<W, Error>
+    where
+        W: Seek,
+    {
+        let (mut output, summary, size) = self.write_rest()?;
+        // The file does not have to start where the output does.
+        output.seek(SeekFrom::Current(-size))?;
+        let summary = summary.to_bytes();
+        output.write_all(&summary)?;
+        output.seek(SeekFrom::Current(size - summary.len() as i64))?;
+        output.flush()?;
+        Ok(output)
+    }
+
+    /// Returns the output, what is now known about the audio, and the size of the file.
+    fn write_rest(mut self) -> Result<(W, Summary, i64), Error> {
         if !(self.pending.len()).is_multiple_of(self.packing.moment_bytes()) {
             return Err(Error::InvalidInput("the last sample lacks some channels"));
         }
@@ -128,15 +166,24 @@ impl<W: Write> Encoder<W> {
         while !self.frames.is_empty() {
             self.write_frame()?;
         }
+        let frame_bytes = self.frame_bytes.iter().map(|&bytes| u64::from(bytes)).sum();
         let footer = Footer {
             header: self.header,
             samples: self.samples,
             hash: self.hasher.finish(),
             frame_bytes: self.frame_bytes,
         };
-        self.output.write_all(&footer.to_bytes())?;
+        let footer = footer.to_bytes();
+        self.output.write_all(&footer)?;
         self.output.flush()?;
-        Ok(self.output)
+        let summary = Summary {
+            samples: Some(self.samples),
+            frame_bytes: Some(frame_bytes),
+            ..self.summary
+        };
+        let around_frames = METADATA_START + self.metadata_bytes + footer.len();
+        let size = around_frames as u64 + frame_bytes;
+        Ok((self.output, summary, size as i64))
     }
 
     fn start_frame(&mut self) -> Result<(), Error> {

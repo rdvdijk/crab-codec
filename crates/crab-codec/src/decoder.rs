@@ -1,5 +1,7 @@
 use crate::buffers::Buffers;
-use crate::container::{FileHeader, Footer, FrameHeader, Index, Item, MetadataBlock, Source};
+use crate::container::{
+    FileHeader, Footer, FrameHeader, Index, Item, METADATA_START, MetadataBlock, Source,
+};
 use crate::error::Error;
 use crate::format::{AudioFormat, AudioHasher};
 use crate::frame::decode_frame;
@@ -85,8 +87,8 @@ impl<R: Read> Decoder<R> {
 
     fn open(input: R, pool: Option<ThreadPool>) -> Result<Self, Error> {
         let mut source = Source::new(input);
-        let header = FileHeader::parse(source.peek(FileHeader::BYTES)?)?;
-        source.consume(FileHeader::BYTES);
+        let header = FileHeader::parse_start(source.peek(METADATA_START)?)?;
+        source.consume(METADATA_START);
         Self::after_header(source, header, pool)
     }
 

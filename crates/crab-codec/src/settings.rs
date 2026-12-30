@@ -91,6 +91,17 @@ impl Settings {
         ))
     }
 
+    /// For people, so it does not have to be exact.
+    pub(crate) fn name(&self) -> &'static str {
+        let presets = [
+            ("fast", Self::fast()),
+            ("normal", Self::normal()),
+            ("max", Self::max()),
+        ];
+        let preset = presets.iter().find(|(_, settings)| settings == self);
+        preset.map_or("custom", |(name, _)| name)
+    }
+
     /// The longest filters need the most time to learn. Longer frames also use more memory.
     pub(crate) fn frame_seconds(&self) -> u32 {
         match self {

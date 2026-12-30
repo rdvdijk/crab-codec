@@ -257,7 +257,7 @@ fn damage_is_found_and_the_rest_can_be_saved() {
     assert!(saved[lost.end..] == original[lost.end..original.len() - 26]);
 
     let mut without_header = intact.clone();
-    without_header[..24].fill(0);
+    without_header[..152].fill(0);
     folder.write("header.crab", &without_header);
     folder.fail(&["test", "header.crab"]);
     folder.fail(&["decode", "header.crab", "--salvage"]);
@@ -391,4 +391,19 @@ fn problems_with_the_output_name_the_output() {
     folder.write("file", b"");
     let errors = folder.fail(&["encode", "a.wav", "-o", "file/b.crab"]);
     assert!(errors.contains("cannot write file/b.crab"), "{errors}");
+}
+
+#[test]
+fn files_start_with_a_summary() {
+    let folder = Folder::new("summary");
+    folder.write("song.wav", &wav(44_100));
+    folder.succeed(&["encode", "song.wav", "-p", "fast"]);
+    let file = folder.read("song.crab");
+    let line = String::from_utf8(file[..128].to_vec()).unwrap();
+    assert!(line.starts_with("CRAB "), "{line}");
+    assert!(line.contains(" | fast | 44100 Hz, 16 bits, 2 channels | 0m01s, 44100 samples | "));
+    assert!(line.contains(" kbit/s "), "{line}");
+
+    folder.succeed(&["tag", "song.crab", "--set", "TITLE=x"]);
+    assert!(folder.read("song.crab")[..128] == file[..128]);
 }

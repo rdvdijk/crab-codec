@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Decoded, Random, encode, for_each};
+use common::{Decoded, Random, START, encode, for_each};
 use crab_codec::{
     AudioFormat, Decoder, EncoderOptions, Error, MetadataBlock, Settings, ThreadPool,
 };
@@ -102,7 +102,9 @@ fn one_changed_byte_loses_at_most_one_frame() {
         for flip in [0x01, 0x80, 0xFF] {
             let mut file = example.file.clone();
             file[at] ^= flip;
-            if at < 24 {
+            if at < 128 {
+                assert_eq!(example.lost_samples(&file), 0);
+            } else if at < START {
                 assert!(Decoder::new(&file[..]).is_err());
                 let mut recovered = Decoder::recover(Cursor::new(&file)).unwrap();
                 assert!(Decoded::read(&mut recovered).samples() == example.samples);
@@ -128,7 +130,7 @@ fn one_changed_byte_loses_at_most_one_frame() {
 #[test]
 fn a_removed_or_added_byte_loses_at_most_one_frame() {
     let example = Example::new();
-    for_each(&example.positions()[24..], |&at| {
+    for_each(&example.positions()[START..], |&at| {
         let mut shorter = example.file.clone();
         shorter.remove(at);
         assert!(example.lost_samples(&shorter) <= FRAME_LENGTH, "byte {at}");
@@ -296,7 +298,7 @@ fn false_headers_do_not_slow_the_search_down() {
     for _ in 0..COUNT / 4 {
         let frames = 1_000_000_u32;
         footers.extend([0xCB, 0xA7, 0x5D, b'E']);
-        footers.extend(&start[..24]);
+        footers.extend(&start[128..START]);
         footers.extend((u64::from(frames) << 22).to_le_bytes());
         footers.extend([0; 32]);
         footers.extend(frames.to_le_bytes());
@@ -381,10 +383,14 @@ fn other_files_are_refused() {
         assert!(matches!(Decoder::new(file), Err(Error::NotCrab)));
     }
     let mut newer = Example::new().file;
-    newer[4] = 200;
+    newer[128 + 4] = 200;
     assert!(matches!(
         Decoder::new(&newer[..]),
         Err(Error::UnsupportedVersion(200))
+    ));
+    assert!(matches!(
+        Decoder::new(&b"CRAB\x07\0\x10\x02"[..]),
+        Err(Error::UnsupportedVersion(7))
     ));
 }
 
@@ -413,7 +419,7 @@ fn audio_that_differs_from_the_hash_is_reported() {
 fn a_damaged_header_is_recovered_on_several_threads() {
     let example = Example::new();
     let mut file = example.file.clone();
-    file[10] ^= 1;
+    file[128 + 10] ^= 1;
     let pool = ThreadPool::new(NonZero::new(3).unwrap());
     let mut recovered = Decoder::recover_with_pool(Cursor::new(&file), pool).unwrap();
     assert!(Decoded::read(&mut recovered).samples() == example.samples);

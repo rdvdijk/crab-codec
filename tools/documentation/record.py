@@ -38,7 +38,7 @@ def encode(samples, preset):
 
 def first_payload(file):
     """The header, and the payload and number of samples of the first frame."""
-    header = crab.FileHeader(crab.Reader(file).take(24))
+    header = crab.FileHeader(file)
     at = file.index(b"\xcb\xa7\x5dF")
     samples, size = struct.unpack("<II", file[at + 8 : at + 16])
     return header, file[at + 28 : at + 28 + size], samples

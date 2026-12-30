@@ -9,7 +9,7 @@ use crab_codec::{
 };
 use std::cell::Cell;
 use std::fs::File;
-use std::io::{self, Read, Seek, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 
 pub const CRAB: &[&str] = &["crab"];
 const AUDIO: &[&str] = &["wav", "wave", "flac"];
@@ -42,6 +42,7 @@ fn encode_file(
         options.metadata.push(padding);
     }
     options.pool.clone_from(&pool);
+    options.total_samples = reader.total_samples();
 
     let mut output = OutputFile::create(&job.output, args.output.force)?;
     let verify = !args.no_verify && !is_pipe(&job.output);
@@ -56,7 +57,11 @@ fn encode_file(
         values += samples.len() as u64;
         progress.set(part * values as f64 / total_values.max(1) as f64);
     }
-    encoder.finish()?;
+    if is_pipe(&job.output) {
+        encoder.finish()?;
+    } else {
+        encoder.finish_with_summary()?;
+    }
 
     if let AudioReader::Flac(flac) = &reader
         && flac.skipped_blocks() > 0
@@ -344,7 +349,7 @@ pub fn audio_bytes<R: Read + Seek>(decoder: &mut Decoder<R>) -> std::result::Res
     Ok(decoder.total_samples()?.saturating_mul(moment_bytes))
 }
 
-/// Counts the bytes that are written, and reports the total each time.
+/// Keeps the position in the output, which is the number of bytes written, and reports it each time.
 struct Counting<'a, W, F>(W, &'a Cell<u64>, F);
 
 impl<W: Write, F: Fn(u64)> Write for Counting<'_, W, F> {
@@ -357,5 +362,13 @@ impl<W: Write, F: Fn(u64)> Write for Counting<'_, W, F> {
 
     fn flush(&mut self) -> io::Result<()> {
         self.0.flush()
+    }
+}
+
+impl<W: Seek, F> Seek for Counting<'_, W, F> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        let position = self.0.seek(to)?;
+        self.1.set(position);
+        Ok(position)
     }
 }

@@ -428,6 +428,7 @@ A codec's **format** describes what a file looks like, byte by byte. Besides the
 
 *A CRAB file, and what each frame contains.*
 
+- **The summary** is one line of text for people, with the version, the preset, the length and the compression. `head -n 1 song.crab` shows it, also on a computer without CRAB. Decoders ignore it.
 - **The header** has the sample rate, the number of bits and channels, and the length of the frames.
 - **Metadata blocks** hold tags, pictures, cue sheets and empty space for later changes. For a WAV file, one block holds everything outside the audio, so that the file can be restored byte for byte.
 - **Each frame** starts with a fixed marker of four bytes, and so does each metadata block. If a part of the file is damaged, the decoder looks for the next marker and continues there. After a few numbers about the frame comes the coded audio, the **payload**.
@@ -437,7 +438,7 @@ CRAB uses **CRC-32** for its checksums and **BLAKE3** for its hash.
 
 > **Similar:** a header, blocks of metadata, and frames with a marker and a checksum, as in FLAC. FLAC also stores a hash of the audio, with MD5 instead of BLAKE3.
 >
-> **Different:** the complete index is at the end, together with a copy of the header. FLAC has an optional seek table at the start, which usually lists only some positions.
+> **Different:** few audio formats start with a readable line. One that does is NIST SPHERE, which is used for speech. In CRAB, the complete index is at the end, together with a copy of the header. FLAC has an optional seek table at the start, which usually lists only some positions.
 
 ### CRAB: is the result really the same?
 
@@ -546,7 +547,7 @@ The **General** sections stay the same when CRAB changes. This table shows what 
 | Adaptive prediction | `adaptive.rs`, `least_squares.rs`, `filter.rs`, `predictor.rs` | 6 |
 | Stored coefficients | `stored.rs`, `fit.rs` | 7 |
 | Entropy coding | `coder.rs`, `residual.rs`, `choice.rs`, `ans.rs`, `tables.rs` | 4, 6 and 7 |
-| The file | `container.rs`, `metadata.rs`, `checksum.rs` | 2 |
+| The file | `container.rs`, `summary.rs`, `metadata.rs`, `checksum.rs` | 2 |
 | Many cores | `pool.rs`, `simd.rs`, `lanes.rs` | |
 | Presets | `settings.rs` | 8 |
 

@@ -469,20 +469,21 @@ def file_layout(trace):
     payload = trace["file_bytes"] / 5 * 2 / 1000
     d = Drawing(230, "The parts of a CRAB file from start to end")
     parts = [
-        (92, ["Header", "24 bytes"], "pn"),
-        (118, ["Metadata", "tags, pictures"], "pc"),
-        (118, ["Frame 0"], "pa"),
-        (118, ["Frame 1"], "pa"),
-        (70, ["…"], "pa"),
-        (118, ["Last frame"], "pa"),
-        (100, ["Footer", "index, hash"], "pb"),
+        (92, ["Summary", "128 bytes"], "pn"),
+        (76, ["Header", "24 bytes"], "pn"),
+        (112, ["Metadata", "tags, pictures"], "pc"),
+        (100, ["Frame 0"], "pa"),
+        (100, ["Frame 1"], "pa"),
+        (44, ["…"], "pa"),
+        (100, ["Last frame"], "pa"),
+        (96, ["Footer", "index, hash"], "pb"),
     ]
     x = 4
     for width, lines, css in parts:
         d.labelled_box(x, 14, width, 60, lines, css)
         x += width + 3
-    d.line([(220, 76), (10, 118)], "sa", 1, "3 3")
-    d.line([(338, 76), (560, 118)], "sa", 1, "3 3")
+    d.line([(293, 76), (10, 118)], "sa", 1, "3 3")
+    d.line([(393, 76), (560, 118)], "sa", 1, "3 3")
     x = 10
     inside = [
         (78, ["Marker", "4 bytes"]),

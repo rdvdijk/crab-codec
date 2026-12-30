@@ -2,7 +2,7 @@
 
 **CRAB: Completely Reversible Audio Bitstream** stores integer audio without loss. This document describes everything that is needed to write a decoder. Files use the extension `.crab`.
 
-**Status:** version 7, not final yet. It becomes final with the first release of CRAB. Versions 1 to 6 were used during development and were never released. A decoder for one of them cannot read the others. Section 2.6 says what happens to the version after that.
+**Status:** version 8, not final yet. It becomes final with the first release of CRAB. Versions 1 to 7 were used during development and were never released. A decoder for one of them cannot read the others. Section 2.6 says what happens to the version after that.
 
 [tools/reference-decoder/crab_decode.py](tools/reference-decoder/crab_decode.py) is a slow decoder that follows this document step by step. The files in [testdata/reference](testdata/reference) are for testing other decoders.
 
@@ -34,19 +34,25 @@ Some programs make the processor replace numbers that are too small for the norm
 ## 2. Structure of a file
 
 ```text
-file header | metadata blocks | end of metadata | frames | footer
+summary | file header | metadata blocks | end of metadata | frames | footer
 ```
 
 There are no gaps between the parts. Data after the footer is not part of the file and is ignored.
 
 A **sample** is one number for one channel. "Samples per channel" counts moments in time.
 
-### 2.1 File header
+### 2.1 Summary and file header
+
+The first 128 bytes are the **summary**: a line of ASCII text for people, who can read it with `head -n 1` for example. It starts with `CRAB` and a space, and ends with spaces and one newline (byte 0x0A). In between, only the characters 0x20 to 0x7E are allowed. Programs can recognize a file by its first 5 bytes.
+
+The rest of the text has no fixed form, and nothing in it is needed to decode the file. Decoders ignore it, also if it is wrong or damaged. Section 8 describes what the current encoder writes.
+
+The **file header** comes directly after it, 128 bytes from the start of the file. The offsets here count from the start of the header:
 
 | Offset | Type | Contents |
 | ---: | --- | --- |
 | 0 | 4 bytes | `CRAB` in ASCII |
-| 4 | `u8` | Format version: 7. Development versions used 0 to 6 |
+| 4 | `u8` | Format version: 8. Development versions used 0 to 7 |
 | 5 | `u8` | Sample type: 0 for signed integers. Other values are reserved |
 | 6 | `u8` | Bits per sample, 8 to 24 |
 | 7 | `u8` | Channels, 1 to 8 |
@@ -55,7 +61,7 @@ A **sample** is one number for one channel. "Samples per channel" counts moments
 | 16 | `u32` | Frame length: samples per channel in each frame, 1 to 4,194,304 |
 | 20 | `u32` | Checksum of bytes 0 to 19 |
 
-A decoder checks the first 4 bytes, then the version, then the checksum, because other versions may have a different layout. It refuses files with an unknown version, a reserved sample type or a value out of range.
+A decoder checks the first 4 bytes of the header, then the version, then the checksum, because other versions may have a different layout. It refuses files with an unknown version, a reserved sample type or a value out of range.
 
 The channel mask is information only. It does not have to match the number of channels.
 
@@ -144,7 +150,7 @@ These rules apply from the first release:
 - **The version changes** if a decoder for the previous version could not decode the audio of every new file, for example because of a new type of frame. Every decoder must also read all released versions before its own.
 - **An encoder writes the lowest version** that has everything the file uses.
 - **The version does not change** for a new kind of metadata, which older decoders skip, or for a sample type, a number of bits or a number of channels that section 2.1 does not allow yet. Older decoders refuse those files because of the value itself.
-- The first 5 bytes of a file keep their meaning in all versions.
+- The summary, and the first 5 bytes of the file header after it, keep their size and meaning in all versions.
 
 ## 3. Frame payload
 
@@ -825,6 +831,9 @@ Each row has `end[0]` to `end[15]`: the probability of each symbol together with
 
 An encoder may make any choice that a decoder can follow. This section describes the current one.
 
+- **Summary:** `CRAB`, the format version and the version of the program, the preset, the audio format, the length, and the size of all frames compared with the audio. For example:
+  `CRAB 8 (1.0.0) | normal | 44100 Hz, 16 bits, 2 channels | 0m10s, 441000 samples | 50.0%, 706 kbit/s`
+  What is not known, or does not fit, is left out. The size is only known after the audio, so it is missing if the encoder cannot go back to the start of its output. Text from tags does not belong in the summary: tags can change later, and can contain codes that do something to a terminal.
 - **Frame length:** 2 seconds, or 4 seconds for the preset `max`, but at least 16,384 samples per channel.
 - **Frame type:** constant if possible. Verbatim if that is smaller. Otherwise stored for the preset `fast`, and adaptive for the others.
 - **Unused bits:** the largest number that fits all samples of the frame.

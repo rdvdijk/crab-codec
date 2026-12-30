@@ -4,7 +4,7 @@ use crate::{Inputs, Output, Result};
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, IsTerminal, Read, Seek, Write};
+use std::io::{self, IsTerminal, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -363,6 +363,15 @@ impl Write for OutputFile {
         match self {
             Self::Pipe(pipe) => pipe.flush(),
             Self::File { file, .. } => file.flush(),
+        }
+    }
+}
+
+impl Seek for OutputFile {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        match self {
+            Self::Pipe(_) => Err(io::ErrorKind::NotSeekable.into()),
+            Self::File { file, .. } => file.seek(to),
         }
     }
 }

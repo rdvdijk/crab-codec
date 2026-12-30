@@ -49,6 +49,9 @@ pub const TARGETS: &[Target] = &[
     },
 ];
 
+/// Where the header starts, after the line of text, and where the metadata starts.
+const HEADER: usize = 128;
+const START: usize = HEADER + 24;
 const METADATA_MARKER: [u8; 4] = [0xCB, 0xA7, 0x5D, b'M'];
 const FRAME_MARKER: [u8; 4] = [0xCB, 0xA7, 0x5D, b'F'];
 const FOOTER_MARKER: [u8; 4] = [0xCB, 0xA7, 0x5D, b'E'];
@@ -63,12 +66,12 @@ fn with_checksum(mut bytes: Vec<u8>) -> Vec<u8> {
 }
 
 fn file_header(bits: u8, channels: u8, frame_length: u32) -> Vec<u8> {
-    let mut header = Vec::from(*b"CRAB\x07\0");
+    let mut header = Vec::from(*b"CRAB\x08\0");
     header.extend([bits, channels]);
     for field in [48_000, 0, frame_length] {
         header.extend(field.to_le_bytes());
     }
-    with_checksum(header)
+    [vec![b' '; HEADER], with_checksum(header)].concat()
 }
 
 fn metadata_block(kind: u8, data: &[u8]) -> Vec<u8> {
@@ -121,14 +124,14 @@ fn repair(bytes: &mut [u8], start: usize, end: usize) {
 ///
 /// The bits of `keep` choose which kinds stay as they are.
 fn repair_file(bytes: &mut [u8], keep: u8) {
-    if let Some(length) = u32_at(bytes, 16) {
-        put(bytes, 16, length % (MAX_FRAME_LENGTH + 1));
+    if let Some(length) = u32_at(bytes, HEADER + 16) {
+        put(bytes, HEADER + 16, length % (MAX_FRAME_LENGTH + 1));
     }
     if keep & 1 == 0 {
-        repair(bytes, 0, 20);
+        repair(bytes, HEADER, HEADER + 20);
     }
-    let header: Option<[u8; 24]> = bytes.first_chunk().copied();
-    let mut at = 24;
+    let header = bytes.get(HEADER..START).map(<[u8]>::to_vec);
+    let mut at = START;
     while let Some(&kind) = bytes.get(at + 4) {
         let Some(size) = u32_at(bytes, at + 5) else {
             break;
@@ -165,9 +168,9 @@ fn repair_file(bytes: &mut [u8], keep: u8) {
             && let Some(frames) = u32_at(bytes, at + 68)
         {
             if keep & 32 == 0
-                && let (Some(copy), Some(header)) = (bytes.get_mut(at + 4..at + 28), header)
+                && let (Some(copy), Some(header)) = (bytes.get_mut(at + 4..at + 28), &header)
             {
-                copy.copy_from_slice(&header);
+                copy.copy_from_slice(header);
             }
             let end = (at + 72).saturating_add(4 * frames as usize);
             if keep & 64 == 0 {
@@ -292,7 +295,7 @@ fn frame(input: &[u8]) {
 fn frame_seeds() -> Vec<Vec<u8>> {
     let mut seeds = Vec::new();
     for file in reference_files() {
-        let (bits, channels) = (file[6], file[7]);
+        let (bits, channels) = (file[HEADER + 6], file[HEADER + 7]);
         let mut at = 0;
         while at + 28 <= file.len() {
             if file[at..].starts_with(&FRAME_MARKER) {

@@ -1,7 +1,7 @@
 #![allow(dead_code)] // Each test program uses only some of these.
 
 use crab_codec::{AudioFormat, Decoder, Encoder, EncoderOptions, Error};
-use std::io::Read;
+use std::io::{Cursor, Read};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
@@ -17,10 +17,13 @@ pub fn read_flac(path: &Path) -> (AudioFormat, Vec<i32>) {
     (format, flac.samples().map(Result::unwrap).collect())
 }
 
+/// Where the metadata starts: after the line of text and the header.
+pub const START: usize = 128 + 24;
+
 pub fn encode(format: AudioFormat, options: EncoderOptions, samples: &[i32]) -> Vec<u8> {
-    let mut encoder = Encoder::with_options(Vec::new(), format, options).unwrap();
+    let mut encoder = Encoder::with_options(Cursor::new(Vec::new()), format, options).unwrap();
     encoder.write(samples).unwrap();
-    encoder.finish().unwrap()
+    encoder.finish_with_summary().unwrap().into_inner()
 }
 
 /// Everything that can be decoded, with the position of each piece, and the problems on the way.

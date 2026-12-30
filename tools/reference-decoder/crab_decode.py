@@ -88,9 +88,10 @@ class Reader:
 
 class FileHeader:
     def __init__(self, data):
-        require(data[:4] == b"CRAB", "not a CRAB file")
-        require(data[4] == 7, "unknown format version")
-        fields = Reader(data).checked(24)
+        self.bytes = data[128:152]
+        require(self.bytes[:4] == b"CRAB", "not a CRAB file")
+        require(self.bytes[4] == 8, "unknown format version")
+        fields = Reader(self.bytes).checked(24)
         fields.take(5)
         require(fields.number(1) == 0, "unknown sample type")
         self.bits = fields.number(1)
@@ -125,7 +126,7 @@ def decode_file(data):
     """Returns the file header, the bytes that the hash covers and the original file or None."""
     header = FileHeader(data)
     reader = Reader(data)
-    reader.take(24)
+    reader.take(152)
     original = read_original_file_block(reader)
 
     audio = bytearray()
@@ -156,7 +157,7 @@ def decode_file(data):
     count = unsigned(data[start + 68 : start + 72])
     footer = reader.checked(76 + 4 * count)
     require(footer.take(4) == b"\xcb\xa7\x5dE", "the footer is missing")
-    require(footer.take(24) == data[:24], "the copy of the file header differs")
+    require(footer.take(24) == header.bytes, "the copy of the file header differs")
     require(footer.number(8) == total, "the number of samples is wrong")
     require(footer.take(32) == blake3(bytes(audio)), "the hash is wrong")
     require(footer.number(4) == len(frame_sizes), "the number of frames is wrong")
