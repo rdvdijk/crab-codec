@@ -979,6 +979,13 @@ CRAB 8 (0.8.0) | normal | 44100 Hz, 16 bits, 2 channels | 0m05s, 220500 samples 
 | OptimFROG preset 10 | -4.6% | -2.3% to -15.4% |
 
 - **Every track is smaller than FLAC** with `normal`, and everything came back exactly.
-- **One concert was made about 3.3 dB louder** after it had its final 16 bits. CRAB undoes that, and OptimFROG seems to use it as well.
-- **Encoding is much slower for some recordings.** On one thread, `fast` reaches about 200× for four concerts, 137× for one, and only 34× to 83× for five: the three with 24 bits, the amplified one and the old cassette. Decoding differs much less. The search for an amplification is the likely cause, but this was not examined.
+- **One concert was made louder** after it had its final 16 bits: 5.0 dB in the first set and 4.0 dB in the second. CRAB undoes that, and OptimFROG seems to use it as well.
+- **Encoding is much slower for some recordings.** On one thread, `fast` reaches about 200× for four concerts, 137× for one, and only 34× to 83× for five: the three with 24 bits, the amplified one and the old cassette. Decoding differs much less. See below.
 - **The settings were not chosen with these recordings,** so they can be used to check later changes. They should not be used for tuning.
+
+Why encoding is slow for these five, in 25 seconds of each on one thread. A frame of two seconds normally takes `fast` about 10 ms:
+
+- **They seem to be amplified, or look like it.** All three 24-bit concerts have a real factor in at least some frames, and undoing it makes these clips 0.4 to 1.1% smaller. In the 1977 cassette, the factor that is found never helps.
+- **Finding the factor** takes 15 ms for each frame, or 5 ms for the cassette, instead of 1 ms.
+- **Trying the candidates** takes another 10 to 42 ms with `fast` and 12 to 60 ms with `normal`. There can be four of them, and each one is a complete frame.
+- **An experiment** compared the candidates on a quarter of each frame. `normal` went from 31× to 39× over all ten clips, and `fast` from 74× to 88×. But it sometimes chose the wrong one of two factors, which made the amplified concert 1.3% larger with `normal`. A better choice between factors is needed first.

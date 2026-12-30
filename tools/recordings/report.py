@@ -4,6 +4,7 @@
 import json
 import math
 import re
+from collections import Counter
 from html import escape
 from pathlib import Path
 
@@ -157,19 +158,22 @@ for show, files in concerts.items():
     properties.append([*SHOWS[show], len(files), f"{seconds(files) / 60:.0f} min", f"{first['rate'] / 1000:g} kHz, {first['bits']}-bit", f"{level(files):.0f} dB".replace("-", "−"), f"{per_sample:.1f} of {first['bits']}"])
 
 
-def used_values(files):
-    """The part of the values around zero that occur at all."""
-    parts = [c["quiet_used"] for f in files for c in signal[f]["channels"]]
-    return sum(parts) / len(parts)
+def amplification(file):
+    """In dB, if values are missing because a 16-bit track was made louder. Otherwise `None`."""
+    # With 24 bits, values can also be missing because there are more of them than samples.
+    if recordings[file]["bits"] != 16:
+        return None
+    parts = [c["quiet_used"] for c in signal[file]["channels"]]
+    part = sum(parts) / len(parts)
+    return -20 * math.log10(part) if part < 0.95 else None
 
 
-# With 24 bits, values can also be missing because there are more of them than samples.
-gaps = {show: used_values(files) for show, files in concerts.items() if recordings[files[0]]["bits"] == 16}
-notes = "".join(
-    f"<p><b>{escape(name_of(show))} was made louder after it had its final 16 bits.</b> Only {100 * part:.0f}% of the sample values occur in it, which fits an amplification of about {-20 * math.log10(part):.1f} dB. CRAB finds such a factor and undoes it before it compresses, which explains much of the gain.</p>"
-    for show, part in gaps.items()
-    if part < 0.95
-)
+notes = ""
+for show, files in concerts.items():
+    louder = [db for db in map(amplification, files) if db is not None]
+    if louder:
+        most = [db for db, times in Counter(round(db, 1) for db in louder).most_common() if times > 1]
+        notes += f"<p><b>{escape(name_of(show))} was made louder after it had its final 16 bits.</b> In {len(louder)} of its {len(files)} tracks, many sample values never occur. That fits an amplification of {' or '.join(f'{db:.1f}' for db in sorted(most))} dB. CRAB finds such a factor and undoes it before it compresses, which explains much of the gain.</p>"
 larger = [f for f in everything if change([f], "crab normal") >= 0]
 best, worst = (pick(changes[:-1], key=lambda row: row[1 + compared.index("crab normal")]) for pick in (min, max))
 at = 1 + compared.index("crab normal")
