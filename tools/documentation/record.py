@@ -41,7 +41,7 @@ def first_payload(file):
     header = crab.FileHeader(crab.Reader(file).take(24))
     at = file.index(b"\xcb\xa7\x5dF")
     samples, size = struct.unpack("<II", file[at + 8 : at + 16])
-    return header, file[at + 24 : at + 24 + size], samples
+    return header, file[at + 28 : at + 28 + size], samples
 
 
 class CountingDecoder(crab.RangeDecoder):

@@ -113,6 +113,11 @@ fn one_changed_byte_loses_at_most_one_frame() {
                 assert!(example.lost_samples(&file) <= FRAME_LENGTH, "byte {at}");
                 let mut decoder = Decoder::new(&file[..]).unwrap();
                 let metadata_is_intact = decoder.metadata_is_intact();
+                let blocks = decoder.metadata().len();
+                assert!(
+                    blocks == 2 || blocks == 1 && !metadata_is_intact,
+                    "byte {at}"
+                );
                 let errors = Decoded::read(&mut decoder).errors;
                 assert!(!metadata_is_intact || !errors.is_empty(), "byte {at}");
             }
@@ -249,18 +254,23 @@ fn start_of_large_file() -> Vec<u8> {
     file[..file.len() - 84].to_vec()
 }
 
-fn frame_header(number: u32, samples: u32, payload_bytes: u32, payload_checksum: u32) -> Vec<u8> {
+fn frame_header(fields: [u32; 5]) -> Vec<u8> {
     let mut header = vec![0xCB, 0xA7, 0x5D, b'F'];
-    for field in [number, samples, payload_bytes, payload_checksum] {
+    for field in fields {
         header.extend(field.to_le_bytes());
     }
     header.extend(crc32fast::hash(&header).to_le_bytes());
     header
 }
 
+/// The payload of a constant frame. All bytes of its audio are 2 as well.
+const CONSTANT: [u8; 25] = [2; 25];
+
 fn frame(number: u32, samples: u32, payload: &[u8]) -> Vec<u8> {
-    let checksum = crc32fast::hash(payload);
-    let mut frame = frame_header(number, samples, payload.len() as u32, checksum);
+    let audio = vec![2; samples as usize * 24];
+    let checksums = [payload, &audio].map(crc32fast::hash);
+    let length = payload.len() as u32;
+    let mut frame = frame_header([number, samples, length, checksums[0], checksums[1]]);
     frame.extend(payload);
     frame
 }
@@ -270,7 +280,7 @@ fn frame(number: u32, samples: u32, payload: &[u8]) -> Vec<u8> {
 fn false_headers_do_not_slow_the_search_down() {
     const COUNT: u32 = 500_000;
     let start = start_of_large_file();
-    let real = frame(0, 10, &[2; 25]);
+    let real = frame(0, 10, &CONSTANT);
 
     let mut frames = start.clone();
     for number in 0..COUNT {
@@ -280,7 +290,7 @@ fn false_headers_do_not_slow_the_search_down() {
         } else {
             90_000_000
         };
-        frames.extend(frame_header(number, 1 << 22, claimed, 12_345));
+        frames.extend(frame_header([number, 1 << 22, claimed, 12_345, 0]));
     }
     let mut footers = start.clone();
     for _ in 0..COUNT / 4 {
@@ -307,7 +317,7 @@ fn false_headers_do_not_slow_the_search_down() {
 #[test]
 fn repeated_frames_are_decoded_once() {
     let mut file = start_of_large_file();
-    let silence = frame(0, 1 << 22, &[2; 25]);
+    let silence = frame(0, 1 << 22, &CONSTANT);
     file.extend(silence.repeat(200_000));
     let pool = ThreadPool::new(NonZero::new(2).unwrap());
     let mut decoder = Decoder::with_pool(&file[..], pool).unwrap();
@@ -320,9 +330,9 @@ fn repeated_frames_are_decoded_once() {
 fn a_repeated_frame_replaces_an_invalid_one() {
     let mut file = start_of_large_file();
     file.extend(frame(0, 10, &[99; 25]));
-    file.extend(frame(0, 10, &[2; 25]));
-    file.extend(frame(0, 10, &[2; 25]));
-    file.extend(frame(1, 10, &[2; 25]));
+    file.extend(frame(0, 10, &CONSTANT));
+    file.extend(frame(0, 10, &CONSTANT));
+    file.extend(frame(1, 10, &CONSTANT));
     for threads in 1..4 {
         let pool = ThreadPool::new(NonZero::new(threads).unwrap());
         let decoded = Decoded::read(&mut Decoder::with_pool(&file[..], pool).unwrap());
@@ -337,6 +347,32 @@ fn a_repeated_frame_replaces_an_invalid_one() {
             [Error::DamagedAudio { start: 10, .. }, Error::Incomplete]
         ));
     }
+}
+
+#[test]
+fn audio_that_differs_from_the_checksum_of_its_frame_is_left_out() {
+    let mut wrong = frame(1, 10, &CONSTANT);
+    wrong.truncate(20);
+    wrong.extend([1, 2, 3, 4]);
+    wrong.extend(crc32fast::hash(&wrong).to_le_bytes());
+    wrong.extend(CONSTANT);
+    let mut options = EncoderOptions::default();
+    options.frame_length = Some(10);
+    let mut file = encode(AudioFormat::new(48_000, 8, 24), options, &[]);
+    file.truncate(file.len() - 84);
+    file.extend(frame(0, 10, &CONSTANT));
+    file.extend(wrong);
+    file.extend(frame(2, 10, &CONSTANT));
+    let decoded = Decoded::read(&mut Decoder::new(&file[..]).unwrap());
+    let positions: Vec<_> = decoded.blocks.iter().map(|block| block.0).collect();
+    assert_eq!(positions, [0, 20]);
+    assert!(matches!(
+        decoded.errors[..],
+        [
+            Error::DamagedAudio { start: 10, end: 20 },
+            Error::Incomplete
+        ]
+    ));
 }
 
 #[test]

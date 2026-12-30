@@ -340,7 +340,7 @@ fn damaged_audio_becomes_silence() {
             .windows(8)
             .position(|bytes| bytes == b"\xCB\xA7\x5DF\x05\0\0\0")
             .unwrap();
-        file[frame_5 + 26] ^= 1;
+        file[frame_5 + 30] ^= 1;
 
         let mut decoder = Decoder::new(Cursor::new(&file)).unwrap();
         let (mut wav, mut errors) = (Vec::new(), Vec::new());
@@ -482,18 +482,18 @@ fn metadata_can_be_changed_in_place() {
     let path = temporary_folder(env!("CARGO_TARGET_TMPDIR"), "update").join("audio.crab");
     fs::write(&path, &file).unwrap();
     // 7 bytes of data, the header of the padding and its contents.
-    let room = 7 + 13 + 100;
+    let room = 7 + 17 + 100;
     let mut length = file.len();
     let mut rewrites = 0;
 
     for size in [
         50,
         0,
-        room - 26,
-        room - 13,
-        room - 14,
+        room - 34,
+        room - 17,
+        room - 18,
         1,
-        room - 12,
+        room - 16,
         60,
         2_000,
         0,
@@ -523,7 +523,7 @@ fn metadata_can_be_changed_in_place() {
 fn damaged_metadata_is_not_replaced() {
     let options = fast(vec![MetadataBlock::padding(50)]);
     let mut file = encode(AudioFormat::new(44_100, 2, 16), options, &[1; 100]);
-    file[24 + 13 + 5] ^= 1;
+    file[24 + 17 + 5] ^= 1;
     let path = temporary_folder(env!("CARGO_TARGET_TMPDIR"), "damaged").join("audio.crab");
     fs::write(&path, &file).unwrap();
     let result = update_metadata(&path, &[], 0);

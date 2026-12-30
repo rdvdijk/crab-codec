@@ -466,7 +466,7 @@ pub fn decode_frame(
             for _ in 0..samples {
                 out.extend(&moment);
             }
-            Some(())
+            input.0.is_empty().then_some(())
         }
         VERBATIM => {
             let bytes = samples.checked_mul(packing.sample_bytes())?;
@@ -478,7 +478,7 @@ pub fn decode_frame(
             for (channel, data) in data.chunks_exact(bytes).enumerate() {
                 packing.set_channel(out, channel, packing.unpack(data));
             }
-            Some(())
+            input.0.is_empty().then_some(())
         }
         ADAPTIVE => decode_adaptive(input, out, packing, samples),
         STORED => decode_stored(input, out, packing, samples),
@@ -620,10 +620,14 @@ fn decode_adaptive(
                 limit,
             });
             changes.undo(&mut coder, &mut corrections, pair, &windows, part);
+            // A tiny invalid frame could otherwise claim a lot of audio, which takes long to decode.
+            if coder.is_exhausted() {
+                return None;
+            }
         }
     }
     changes.copy_channels(out);
-    Some(())
+    coder.finish()
 }
 
 struct Input<'a>(&'a [u8]);
@@ -778,6 +782,28 @@ mod tests {
                     decode(&damaged, 1, 3_000, 24);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn frames_end_where_their_audio_does() {
+        let mut noise = Noise::new(1);
+        let loud: Vec<_> = (0..5_000).map(|_| noise.sample(16)).collect();
+        let quiet: Vec<_> = loud.iter().map(|sample| sample >> 8).collect();
+        for (samples, settings, kind) in [
+            (&loud, Settings::fast(), VERBATIM),
+            (&vec![5; 5_000], Settings::fast(), CONSTANT),
+            (&quiet, Settings::fast(), STORED),
+            (&quiet, Settings::normal(), ADAPTIVE),
+        ] {
+            let frame = encode(&[samples], 16, &settings);
+            assert_eq!(frame[0], kind);
+            assert!(decode(&frame, 1, 5_000, 16).is_some());
+            // The range decoder reads 4 to 7 bytes that the encoder leaves out, and allows 8.
+            let longer = [&frame[..], &[0; 8]].concat();
+            assert!(decode(&longer, 1, 5_000, 16).is_none());
+            let shorter = &frame[..frame.len().saturating_sub(5)];
+            assert!(decode(shorter, 1, 5_000, 16).is_none());
         }
     }
 

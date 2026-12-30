@@ -156,8 +156,10 @@ impl<W: Write> Encoder<W> {
         self.frames
             .add(samples as usize * packing.channels, move || {
                 let payload = encode_frame(&data, packing, &settings);
+                let checksum = crc32fast::hash(&data);
                 buffers.give_back(data);
-                (FrameHeader::new(number, samples, &payload), payload)
+                let header = FrameHeader::new(number, samples, &payload, checksum);
+                (header, payload)
             });
         if self.frames.is_full() {
             self.write_frame()?;

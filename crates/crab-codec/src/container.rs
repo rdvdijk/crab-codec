@@ -4,8 +4,8 @@
 //! file header | metadata blocks | end of metadata | frames | footer
 //! ```
 //!
-//! Every part has its own checksum. Frames start with a marker, so that a reader can find the next
-//! one after damage. The footer repeats the file header, because nothing can be decoded without it.
+//! Every part has its own checksum. Metadata blocks and frames start with a marker, so that a reader
+//! can find the next one after damage. The footer repeats the file header, because nothing can be decoded without it.
 //! All integers are little-endian.
 
 use crate::checksum::RangeChecksums;
@@ -16,11 +16,12 @@ use crate::metadata::length;
 use std::io::{self, Read, Seek, SeekFrom};
 
 const MAGIC: [u8; 4] = *b"CRAB";
-const VERSION: u8 = 6;
+const VERSION: u8 = 7;
 const INTEGER_SAMPLES: u8 = 0;
 
-/// Both markers start with the same bytes, so that one search finds either.
+/// All markers start with the same bytes, so that one search finds any of them.
 const MARKER_PREFIX: [u8; 3] = [0xCB, 0xA7, 0x5D];
+const METADATA_MARKER: [u8; 4] = [0xCB, 0xA7, 0x5D, b'M'];
 const FRAME_MARKER: [u8; 4] = [0xCB, 0xA7, 0x5D, b'F'];
 const FOOTER_MARKER: [u8; 4] = [0xCB, 0xA7, 0x5D, b'E'];
 const FOOTER_END: [u8; 4] = *b"BARC";
@@ -111,7 +112,7 @@ impl MetadataBlock {
     pub const PADDING: u8 = 5;
 
     /// What a block adds to the size of a file besides its data.
-    pub(crate) const HEADER_BYTES: usize = 13;
+    pub(crate) const HEADER_BYTES: usize = 17;
     const END: u8 = 0;
 
     /// Room for this many bytes of later changes. See [`update_metadata`](crate::update_metadata).
@@ -138,14 +139,33 @@ impl MetadataBlock {
 
     /// The data follows this header.
     fn header(kind: u8, data: &[u8]) -> Result<[u8; Self::HEADER_BYTES], Error> {
-        let mut out = vec![kind];
-        out.extend(length(data.len())?.to_le_bytes());
-        out.extend(crc32fast::hash(data).to_le_bytes());
-        Ok(with_checksum(out))
+        Ok(Self::header_fields(
+            kind,
+            length(data.len())?,
+            crc32fast::hash(data),
+        ))
     }
 
     fn end() -> [u8; Self::HEADER_BYTES] {
-        with_checksum(vec![Self::END, 0, 0, 0, 0, 0, 0, 0, 0])
+        Self::header_fields(Self::END, 0, 0)
+    }
+
+    fn header_fields(kind: u8, length: u32, checksum: u32) -> [u8; Self::HEADER_BYTES] {
+        let mut out = METADATA_MARKER.to_vec();
+        out.push(kind);
+        out.extend(length.to_le_bytes());
+        out.extend(checksum.to_le_bytes());
+        with_checksum(out)
+    }
+
+    /// The kind, the length and the checksum of the data.
+    fn parse_header(bytes: &[u8]) -> Option<(u8, usize, u32)> {
+        let mut fields = checked(bytes, Self::HEADER_BYTES)?;
+        if fields.array() != METADATA_MARKER {
+            return None;
+        }
+        let [kind] = fields.array();
+        Some((kind, fields.u32() as usize, fields.u32()))
     }
 }
 
@@ -156,17 +176,20 @@ pub struct FrameHeader {
     pub samples: u32,
     payload_bytes: u32,
     payload_checksum: u32,
+    /// Of the packed samples.
+    pub audio_checksum: u32,
 }
 
 impl FrameHeader {
-    pub const BYTES: usize = 24;
+    pub const BYTES: usize = 28;
 
-    pub fn new(number: u32, samples: u32, payload: &[u8]) -> Self {
+    pub fn new(number: u32, samples: u32, payload: &[u8], audio_checksum: u32) -> Self {
         Self {
             number,
             samples,
             payload_bytes: payload.len() as u32,
             payload_checksum: crc32fast::hash(payload),
+            audio_checksum,
         }
     }
 
@@ -177,6 +200,7 @@ impl FrameHeader {
         out.extend(self.samples.to_le_bytes());
         out.extend(self.payload_bytes.to_le_bytes());
         out.extend(self.payload_checksum.to_le_bytes());
+        out.extend(self.audio_checksum.to_le_bytes());
         with_checksum(out)
     }
 
@@ -190,6 +214,7 @@ impl FrameHeader {
             samples: fields.u32(),
             payload_bytes: fields.u32(),
             payload_checksum: fields.u32(),
+            audio_checksum: fields.u32(),
         };
         let max_bytes = max_frame_bytes(
             file.format.channels.into(),
@@ -373,16 +398,21 @@ impl<R: Read> Source<R> {
     }
 
     /// Reads the metadata and returns whether all of it was intact.
-    pub fn read_metadata(&mut self, blocks: &mut Vec<MetadataBlock>) -> io::Result<bool> {
+    pub fn read_metadata(
+        &mut self,
+        file: &FileHeader,
+        blocks: &mut Vec<MetadataBlock>,
+    ) -> io::Result<bool> {
         let mut intact = true;
         loop {
             let header = self.peek(MetadataBlock::HEADER_BYTES)?;
-            let Some(mut fields) = checked(header, MetadataBlock::HEADER_BYTES) else {
-                return Ok(false);
+            let Some((kind, length, checksum)) = MetadataBlock::parse_header(header) else {
+                intact = false;
+                if self.is_at_audio(file)? || !self.find_marker()? {
+                    return Ok(false);
+                }
+                continue;
             };
-            let [kind] = fields.array();
-            let length = fields.u32() as usize;
-            let checksum = fields.u32();
             self.consume(MetadataBlock::HEADER_BYTES);
             if kind == MetadataBlock::END {
                 // Pictures can be much larger than anything that follows.
@@ -401,6 +431,12 @@ impl<R: Read> Source<R> {
             }
             self.consume(read);
         }
+    }
+
+    /// Whether a frame or the footer seems to start here.
+    fn is_at_audio(&mut self, file: &FileHeader) -> io::Result<bool> {
+        let is_frame = FrameHeader::parse(self.peek(FrameHeader::BYTES)?, file).is_some();
+        Ok(is_frame || Footer::parse_start(self.peek(Footer::START_BYTES)?, file).is_some())
     }
 
     /// The next intact frame or footer.

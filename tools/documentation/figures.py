@@ -489,14 +489,14 @@ def file_layout(trace):
         (78, ["Number", "4 bytes"]),
         (78, ["Samples", "4 bytes"]),
         (78, ["Size", "4 bytes"]),
-        (102, ["Checksums", "2 × 4 bytes"]),
+        (102, ["Checksums", "3 × 4 bytes"]),
         (124, ["Payload", "coded audio"]),
     ]
     for width, lines in inside:
         d.labelled_box(x, 122, width, 60, lines, "pa")
         x += width + 2.4
     d.text(580, 148, "Inside each frame", "ink bold")
-    d.text(580, 167, "24 bytes, then the audio", "dim small")
+    d.text(580, 167, "28 bytes, then the audio", "dim small")
     d.text(10, 214, f"Not to scale: a payload of this recording takes about {payload:.0f} kB.", "dim small")
     return d
 

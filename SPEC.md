@@ -2,7 +2,7 @@
 
 **CRAB: Completely Reversible Audio Bitstream** stores integer audio without loss. This document describes everything that is needed to write a decoder. Files use the extension `.crab`.
 
-**Status:** version 6, not final yet. It becomes final with the first release of CRAB. Versions 1 to 5 were used during development and were never released. A decoder for one version cannot read the others.
+**Status:** version 7, not final yet. It becomes final with the first release of CRAB. Versions 1 to 6 were used during development and were never released. A decoder for one of them cannot read the others. Section 2.6 says what happens to the version after that.
 
 [tools/reference-decoder/crab_decode.py](tools/reference-decoder/crab_decode.py) is a slow decoder that follows this document step by step. The files in [testdata/reference](testdata/reference) are for testing other decoders.
 
@@ -46,7 +46,7 @@ A **sample** is one number for one channel. "Samples per channel" counts moments
 | Offset | Type | Contents |
 | ---: | --- | --- |
 | 0 | 4 bytes | `CRAB` in ASCII |
-| 4 | `u8` | Format version: 6. Development versions used 0 to 5 |
+| 4 | `u8` | Format version: 7. Development versions used 0 to 6 |
 | 5 | `u8` | Sample type: 0 for signed integers. Other values are reserved |
 | 6 | `u8` | Bits per sample, 8 to 24 |
 | 7 | `u8` | Channels, 1 to 8 |
@@ -65,10 +65,11 @@ Any number of blocks can follow. Each has this header, followed by its data:
 
 | Offset | Type | Contents |
 | ---: | --- | --- |
-| 0 | `u8` | Kind |
-| 1 | `u32` | Size of the data |
-| 5 | `u32` | Checksum of the data |
-| 9 | `u32` | Checksum of bytes 0 to 8 |
+| 0 | 4 bytes | Marker: CB A7 5D 4D (hexadecimal) |
+| 4 | `u8` | Kind |
+| 5 | `u32` | Size of the data |
+| 9 | `u32` | Checksum of the data |
+| 13 | `u32` | Checksum of bytes 0 to 12 |
 
 Kind 0 ends the metadata. Its size and data checksum are 0. The first frame, or the footer if there is no audio, comes directly after it.
 
@@ -95,11 +96,13 @@ Each frame has this header, followed by its payload (section 3):
 | 8 | `u32` | Samples per channel in this frame, from 1 to the frame length |
 | 12 | `u32` | Size of the payload |
 | 16 | `u32` | Checksum of the payload |
-| 20 | `u32` | Checksum of bytes 0 to 19 |
+| 20 | `u32` | Checksum of the audio in this frame |
+| 24 | `u32` | Checksum of bytes 0 to 23 |
 
 - The frame with number `n` starts at sample `n * frame length` of each channel.
 - Every frame except the last one has exactly the frame length.
 - The payload is at most `1 + channels * max(3, samples * sample bytes)` bytes. `sample bytes` is the number of bits per sample divided by 8, rounded up. A frame header that claims more is invalid.
+- **The checksum of the audio** covers the decoded samples, in the same form as the hash in section 2.4. It finds decoders that calculate differently, also when only a part of a file is decoded.
 - Frames do not depend on each other, so they can be decoded in any order and at the same time.
 
 ### 2.4 Footer
@@ -124,14 +127,24 @@ Each frame has this header, followed by its payload (section 3):
 
 A decoder must report damage. It should still decode the frames that are intact:
 
-- **Frame with a wrong checksum or invalid contents:** its samples are missing. Search for the next marker, starting one byte after the last one, and accept only a frame or footer whose checksums are right.
+- **Frame with a wrong checksum of its header or payload:** its samples are missing. Search for the next marker, starting one byte after the last one, and accept only a frame or footer whose checksums are right.
+- **Frame with invalid contents or a wrong checksum of the audio,** while its other checksums are right: its samples are missing. Continue directly after it.
 - **Missing audio:** compare the position of each frame with the end of the previous one, and the footer's number of samples with the end of the last one.
 - **Frame that starts before the end of the previous one:** ignore the part that was already decoded.
-- **Metadata block with a wrong data checksum:** skip only that block. If its header is wrong, search for the first frame.
+- **Metadata block with a wrong data checksum:** skip only that block. If its header is wrong, search for the next marker, starting one byte after the last position. Continue there if it starts a metadata block, a frame or a footer whose checksum of the header is right. For a footer, it is enough that its copy of the file header is right.
 - **Footer missing:** the file is incomplete. Its frames can still be found by reading from the start.
 - **Size of the footer or `BARC` wrong or missing,** while the checksum of the footer is right: no audio is lost, but the end of the file is damaged.
 - **File header damaged:** use the copy in the footer.
 - **Hash that does not match** although no frame was reported: the audio is not what was encoded.
+
+### 2.6 Later versions
+
+These rules apply from the first release:
+
+- **The version changes** if a decoder for the previous version could not decode the audio of every new file, for example because of a new type of frame. Every decoder must also read all released versions before its own.
+- **An encoder writes the lowest version** that has everything the file uses.
+- **The version does not change** for a new kind of metadata, which older decoders skip, or for a sample type, a number of bits or a number of channels that section 2.1 does not allow yet. Older decoders refuse those files because of the value itself.
+- The first 5 bytes of a file keep their meaning in all versions.
 
 ## 3. Frame payload
 
@@ -144,7 +157,7 @@ The first byte is the type of the frame:
 | 2 | Constant | One signed 3-byte integer for each channel. All its samples in this frame have that value |
 | 3 | Stored | See section 7 |
 
-Other types are invalid. So is a payload that is too short, or a verbatim or constant sample that does not fit in the bits per sample. Bytes after the end of the contents are ignored, except in a stored frame.
+Other types are invalid. So is a payload that is too short or too long, or a verbatim or constant sample that does not fit in the bits per sample. Section 4 says how long range-coded data can be.
 
 **Adaptive** frames predict each sample with coefficients that the decoder calculates from earlier samples. **Stored** frames contain the coefficients, which makes decoding much faster but usually takes more space.
 
@@ -179,7 +192,7 @@ The state is `offset` and `range`, both unsigned 64-bit integers.
 
 **Start:** `range = 2^64 - 1`. `offset` is the first 8 bytes of the range-coded data, read as a **big-endian** integer.
 
-Whenever more bytes are needed than there are, the missing ones are 0.
+Whenever more bytes are needed than there are, the missing ones are 0. At the end, at most 8 bytes may have been missing, and no bytes may be left that were not read. Otherwise, the data is invalid. A decoder can stop as soon as more than 8 are missing.
 
 **After every operation**, if `range < 2^32`: multiply `range` by 2^32, and set `offset` to `(offset * 2^32 + w) mod 2^64`, where `w` is the next 4 bytes as a big-endian integer.
 
@@ -828,7 +841,7 @@ An encoder may make any choice that a decoder can follow. This section describes
 - **Renumbering:** tried if there are more samples in the frame than values between the lowest and highest one, and fewer than 95% of the values that are no louder than the average magnitude are used.
 - **Choice:** if there is something to try, the frame is coded in each way, also without changes, and the smallest result shows which way to use. For adaptive frames, this comparison uses only the first solver and no filters.
 
-The range encoder must produce data from which the decoder in section 4 reads the intended values. Bytes at the end that are 0 can be left out.
+The range encoder must produce data from which the decoder in section 4 reads the intended values. Of the last 8 bytes that the decoder reads, those at the end that are 0 can be left out.
 
 The encoder for section 7.1 does the steps of a run in reverse. It starts with the state 2^32 and the last number, and writes the words from back to front.
 
@@ -860,4 +873,4 @@ byte = node - 256
 previous = byte
 ```
 
-The two parts together are at most 67,108,864 bytes if they are compressed. A block that claims more is invalid.
+The two parts together are at most 1,048,576 bytes if they are compressed. A block that claims more is invalid. So is one whose compressed data has the wrong length, as described in section 4.

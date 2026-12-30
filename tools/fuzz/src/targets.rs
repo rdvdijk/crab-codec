@@ -49,6 +49,7 @@ pub const TARGETS: &[Target] = &[
     },
 ];
 
+const METADATA_MARKER: [u8; 4] = [0xCB, 0xA7, 0x5D, b'M'];
 const FRAME_MARKER: [u8; 4] = [0xCB, 0xA7, 0x5D, b'F'];
 const FOOTER_MARKER: [u8; 4] = [0xCB, 0xA7, 0x5D, b'E'];
 /// Longer frames only take more time. The tests of the library cover the largest ones.
@@ -62,7 +63,7 @@ fn with_checksum(mut bytes: Vec<u8>) -> Vec<u8> {
 }
 
 fn file_header(bits: u8, channels: u8, frame_length: u32) -> Vec<u8> {
-    let mut header = Vec::from(*b"CRAB\x06\0");
+    let mut header = Vec::from(*b"CRAB\x07\0");
     header.extend([bits, channels]);
     for field in [48_000, 0, frame_length] {
         header.extend(field.to_le_bytes());
@@ -71,7 +72,8 @@ fn file_header(bits: u8, channels: u8, frame_length: u32) -> Vec<u8> {
 }
 
 fn metadata_block(kind: u8, data: &[u8]) -> Vec<u8> {
-    let mut block = vec![kind];
+    let mut block = METADATA_MARKER.to_vec();
+    block.push(kind);
     block.extend((data.len() as u32).to_le_bytes());
     let checksum = if kind == 0 { 0 } else { crc32fast::hash(data) };
     block.extend(checksum.to_le_bytes());
@@ -87,6 +89,8 @@ fn whole_frame(number: u32, samples: u32, payload: &[u8]) -> Vec<u8> {
         samples,
         payload.len() as u32,
         crc32fast::hash(payload),
+        // Not checked while fuzzing.
+        0,
     ] {
         frame.extend(field.to_le_bytes());
     }
@@ -125,19 +129,19 @@ fn repair_file(bytes: &mut [u8], keep: u8) {
     }
     let header: Option<[u8; 24]> = bytes.first_chunk().copied();
     let mut at = 24;
-    while let Some(&kind) = bytes.get(at) {
-        let Some(size) = u32_at(bytes, at + 1) else {
+    while let Some(&kind) = bytes.get(at + 4) {
+        let Some(size) = u32_at(bytes, at + 5) else {
             break;
         };
-        let end = (at + 13).saturating_add(size as usize);
+        let end = (at + 17).saturating_add(size as usize);
         if keep & 2 == 0
-            && let Some(data) = bytes.get(at + 13..end)
+            && let Some(data) = bytes.get(at + 17..end)
         {
             let checksum = crc32fast::hash(data);
-            put(bytes, at + 5, checksum);
+            put(bytes, at + 9, checksum);
         }
         if keep & 4 == 0 {
-            repair(bytes, at, at + 9);
+            repair(bytes, at, at + 13);
         }
         at = end;
         if kind == 0 {
@@ -148,14 +152,14 @@ fn repair_file(bytes: &mut [u8], keep: u8) {
     while at + 4 <= bytes.len() {
         if bytes[at..].starts_with(&FRAME_MARKER) {
             if let Some(size) = u32_at(bytes, at + 12)
-                && let Some(payload) = bytes.get(at + 24..(at + 24).saturating_add(size as usize))
+                && let Some(payload) = bytes.get(at + 28..(at + 28).saturating_add(size as usize))
                 && keep & 8 == 0
             {
                 let checksum = crc32fast::hash(payload);
                 put(bytes, at + 16, checksum);
             }
             if keep & 16 == 0 {
-                repair(bytes, at, at + 20);
+                repair(bytes, at, at + 24);
             }
         } else if bytes[at..].starts_with(&FOOTER_MARKER)
             && let Some(frames) = u32_at(bytes, at + 68)
@@ -290,13 +294,13 @@ fn frame_seeds() -> Vec<Vec<u8>> {
     for file in reference_files() {
         let (bits, channels) = (file[6], file[7]);
         let mut at = 0;
-        while at + 24 <= file.len() {
+        while at + 28 <= file.len() {
             if file[at..].starts_with(&FRAME_MARKER) {
                 let samples = u32_at(&file, at + 8).unwrap().min(MAX_FRAME_LENGTH) as u16 - 1;
                 let size = u32_at(&file, at + 12).unwrap() as usize;
                 let mut seed = vec![bits - 8, channels - 1];
                 seed.extend(samples.to_le_bytes());
-                seed.extend(&file[at + 24..at + 24 + size]);
+                seed.extend(&file[at + 28..at + 28 + size]);
                 seeds.push(seed);
                 at += size;
             }

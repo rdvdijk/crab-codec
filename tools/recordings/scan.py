@@ -134,7 +134,7 @@ def frames_of(path, info):
     at = data.find(FRAME)
     while 0 <= at <= len(data) - 24:
         size = struct.unpack_from("<I", data, at + 12)[0]
-        payload = data[at + 24 : at + 24 + size]
+        payload = data[at + 28 : at + 28 + size]
         result["count"] += 1
         add("types", payload[0])
         if payload[0] == 3:
@@ -150,7 +150,7 @@ def frames_of(path, info):
                     size_of_float = "f32" if gain.single else "f64"
                     scale = "reduced" if gain.scale < 1 else "full"
                     add("gains", f"{gain.factor * gain.scale:.4f} {size_of_float} {scale} {gain.rounding}")
-        at = data.find(FRAME, at + 24 + size)
+        at = data.find(FRAME, at + 28 + size)
     return result
 
 

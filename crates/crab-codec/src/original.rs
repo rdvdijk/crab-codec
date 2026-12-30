@@ -7,8 +7,9 @@ use crate::probability::Probability;
 const WAV: u8 = 1;
 const PLAIN: u8 = 0;
 const COMPRESSED: u8 = 1;
-/// A small damaged block can claim a lot of data if it is compressed.
-const MAX_COMPRESSED: usize = 1 << 26;
+/// A small damaged block can claim a lot of data if it is compressed. What programs add to WAV files is
+/// much smaller than this, or cannot be compressed.
+const MAX_COMPRESSED: usize = 1 << 20;
 
 /// Everything in a WAV file outside the audio.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,7 +59,7 @@ impl OriginalWav {
         let total = before.checked_add(u32::from_le_bytes(*after) as usize)?;
         let mut before_audio = match storage {
             PLAIN => data.get(..total)?.to_vec(),
-            COMPRESSED if total <= MAX_COMPRESSED => decompress(data, total),
+            COMPRESSED if total <= MAX_COMPRESSED => decompress(data, total)?,
             _ => return None,
         };
         let after_audio = before_audio.split_off(before);
@@ -77,13 +78,15 @@ fn compress(bytes: &[u8]) -> Vec<u8> {
     coder.finish()
 }
 
-fn decompress(data: &[u8], count: usize) -> Vec<u8> {
+fn decompress(data: &[u8], count: usize) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     let unknown = std::iter::repeat_n(0, count);
-    code_bytes(&mut RangeDecoder::new(data), unknown, |byte| {
+    let mut coder = RangeDecoder::new(data);
+    code_bytes(&mut coder, unknown, |byte| {
         bytes.push(byte);
     });
-    bytes
+    coder.finish()?;
+    Some(bytes)
 }
 
 /// Predicts each byte from the one before it.
@@ -124,6 +127,8 @@ mod tests {
             (b"a", b"", false),
             (&random, b"after", false),
             (&[0; 50_000], b"after", true),
+            (&[0; MAX_COMPRESSED], b"", true),
+            (&[0; MAX_COMPRESSED], b"a", false),
         ] {
             let original = original(before, after);
             let block = original.to_block();
@@ -143,6 +148,12 @@ mod tests {
             data[at] = value;
             assert_eq!(OriginalWav::parse(&data, 24), None);
         }
+        let mut compressed = original(&[b'a'; 1_000], b"").to_block().data;
+        assert!(OriginalWav::parse(&compressed, 24).is_some());
+        compressed.extend([0; 8]);
+        assert_eq!(OriginalWav::parse(&compressed, 24), None);
+        assert_eq!(OriginalWav::parse(&compressed[..43], 24), None);
+
         let mut huge = data[..42].to_vec();
         huge[37] = 0xFF;
         huge.push(COMPRESSED);

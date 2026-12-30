@@ -9,6 +9,8 @@ license = "MIT OR Apache-2.0"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
+# Set by tools/fuzz/run.sh.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 # The codec is too slow to test without optimization. Overflow checks stay on.
 [profile.dev.package.crab-codec]

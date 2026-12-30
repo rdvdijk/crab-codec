@@ -89,7 +89,7 @@ class Reader:
 class FileHeader:
     def __init__(self, data):
         require(data[:4] == b"CRAB", "not a CRAB file")
-        require(data[4] == 6, "unknown format version")
+        require(data[4] == 7, "unknown format version")
         fields = Reader(data).checked(24)
         fields.take(5)
         require(fields.number(1) == 0, "unknown sample type")
@@ -109,7 +109,8 @@ def read_original_file_block(reader):
     """Skips the metadata, except for the first block of kind 4."""
     original = None
     while True:
-        fields = reader.checked(13)
+        fields = reader.checked(17)
+        require(fields.take(4) == b"\xcb\xa7\x5dM", "a metadata block has no marker")
         kind, size, checksum = fields.number(1), fields.number(4), fields.number(4)
         if kind == 0:
             require(size == 0 and checksum == 0, "invalid end of metadata")
@@ -131,10 +132,11 @@ def decode_file(data):
     total = 0
     frame_sizes = []
     while reader.data[reader.at : reader.at + 4] == b"\xcb\xa7\x5dF":
-        fields = reader.checked(24)
+        fields = reader.checked(28)
         fields.take(4)
         require(fields.number(4) == len(frame_sizes), "a frame is missing")
         samples, size, checksum = fields.number(4), fields.number(4), fields.number(4)
+        audio_checksum = fields.number(4)
         require(1 <= samples <= header.frame_length, "invalid number of samples")
         require(total % header.frame_length == 0, "a frame is too short")
         largest = 1 + header.channels * max(3, samples * header.sample_bytes)
@@ -142,11 +144,13 @@ def decode_file(data):
         payload = reader.take(size)
         require(zlib.crc32(payload) == checksum, "a frame is damaged")
         channels = decode_payload(payload, header, samples)
+        start = len(audio)
         for moment in zip(*channels, strict=True):
             for sample in moment:
                 audio += sample.to_bytes(header.sample_bytes, "little", signed=True)
+        require(zlib.crc32(audio[start:]) == audio_checksum, "the audio of a frame is wrong")
         total += samples
-        frame_sizes.append(24 + size)
+        frame_sizes.append(28 + size)
 
     start = reader.at
     count = unsigned(data[start + 68 : start + 72])
@@ -179,9 +183,12 @@ def decode_payload(payload, header, samples):
 
     if kind == 0:
         size = header.sample_bytes
-        return [[plain(size) for _ in range(samples)] for _ in range(header.channels)]
+        result = [[plain(size) for _ in range(samples)] for _ in range(header.channels)]
     if kind == 2:
-        return [[plain(3)] * samples for _ in range(header.channels)]
+        result = [[plain(3)] * samples for _ in range(header.channels)]
+    if kind in (0, 2):
+        require(reader.at == len(payload), "there is data after the last sample")
+        return result
     require(kind in (1, 3), "unknown frame type")
 
     unused = reader.number(1)
@@ -249,6 +256,7 @@ def decode_adaptive(reader, channel_count, limit, samples):
         decoded = decode_group(coder, pair_changes, solvers, filters, limit, samples)
         for channel, decoded_channel in zip(pair, decoded):
             result[channel] = decoded_channel
+    coder.finish()
     return copy_channels(kinds, result)
 
 
@@ -266,6 +274,10 @@ class RangeDecoder:
         taken = self.data[self.at : self.at + 4]
         self.at += 4
         return int.from_bytes(taken.ljust(4, b"\0"), "big")
+
+    def finish(self):
+        missing = self.at - len(self.data)
+        require(0 <= missing <= 8, "the range-coded data has the wrong size")
 
     def refill(self):
         if self.range < 2**32:
@@ -963,7 +975,7 @@ def restore(block, header, audio):
     if storage == 0:
         parts = reader.take(before + after)
     else:
-        require(storage == 1 and before + after <= 67_108_864, "invalid original file")
+        require(storage == 1 and before + after <= 1_048_576, "invalid original file")
         parts = decompress(block[43:], before + after)
 
     file = bytearray(parts[:before])
@@ -991,6 +1003,7 @@ def decompress(data, count):
             node = node * 2 + model.read(coder)
         previous = node - 256
         result.append(previous)
+    coder.finish()
     return bytes(result)
 
 

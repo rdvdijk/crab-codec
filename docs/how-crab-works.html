@@ -1460,23 +1460,23 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="dim small" x="290.2" y="165.0" text-anchor="middle">4 bytes</text>
 <rect class="pa" x="331.6" y="122" width="102" height="60" rx="6"></rect>
 <text class="ink bold" x="382.6" y="148.0" text-anchor="middle">Checksums</text>
-<text class="dim small" x="382.6" y="165.0" text-anchor="middle">2 × 4 bytes</text>
+<text class="dim small" x="382.6" y="165.0" text-anchor="middle">3 × 4 bytes</text>
 <rect class="pa" x="436.0" y="122" width="124" height="60" rx="6"></rect>
 <text class="ink bold" x="498.0" y="148.0" text-anchor="middle">Payload</text>
 <text class="dim small" x="498.0" y="165.0" text-anchor="middle">coded audio</text>
 <text class="ink bold" x="580" y="148" text-anchor="start">Inside each frame</text>
-<text class="dim small" x="580" y="167" text-anchor="start">24 bytes, then the audio</text>
+<text class="dim small" x="580" y="167" text-anchor="start">28 bytes, then the audio</text>
 <text class="dim small" x="10" y="214" text-anchor="start">Not to scale: a payload of this recording takes about 167 kB.</text></svg>
 </div><figcaption>A CRAB file, and what each frame contains.</figcaption></figure>
-<ul><li><strong>The header</strong> has the sample rate, the number of bits and channels, and the length of the frames.</li><li><strong>Metadata blocks</strong> hold tags, pictures, cue sheets and empty space for later changes. For a WAV file, one block holds everything outside the audio, so that the file can be restored byte for byte.</li><li><strong>Each frame</strong> starts with a fixed marker of four bytes. If a part of the file is damaged, the decoder looks for the next marker and continues there. After a few numbers about the frame comes the coded audio, the <strong>payload</strong>.</li><li><strong>The footer</strong> has the index, a copy of the header, and a hash of all audio. It comes last, because the encoder doesn't know the sizes of the frames before they are done. That way it can also write to another program instead of a file.</li></ul>
+<ul><li><strong>The header</strong> has the sample rate, the number of bits and channels, and the length of the frames.</li><li><strong>Metadata blocks</strong> hold tags, pictures, cue sheets and empty space for later changes. For a WAV file, one block holds everything outside the audio, so that the file can be restored byte for byte.</li><li><strong>Each frame</strong> starts with a fixed marker of four bytes, and so does each metadata block. If a part of the file is damaged, the decoder looks for the next marker and continues there. After a few numbers about the frame comes the coded audio, the <strong>payload</strong>.</li><li><strong>The footer</strong> has the index, a copy of the header, and a hash of all audio. It comes last, because the encoder doesn't know the sizes of the frames before they are done. That way it can also write to another program instead of a file.</li></ul>
 <p>CRAB uses <strong>CRC-32</strong> for its checksums and <strong>BLAKE3</strong> for its hash.</p>
 <blockquote><p><strong>Similar:</strong> a header, blocks of metadata, and frames with a marker and a checksum, as in FLAC. FLAC also stores a hash of the audio, with MD5 instead of BLAKE3.</p><p><strong>Different:</strong> the complete index is at the end, together with a copy of the header. FLAC has an optional seek table at the start, which usually lists only some positions.</p></blockquote>
 </section>
 <section class="crab">
 <h3 id="crab-is-the-result-really-the-same"><span class=label>CRAB</span>Is the result really the same?</h3>
-<p>There are three checks:</p>
-<ul><li>When <code>crab encode</code> makes a file, it also decodes the file and compares the result with the original.</li><li>When decoding, the checksum of every frame is checked first, and at the end the hash of all audio.</li><li><code>crab test</code> does those checks without writing a file.</li></ul>
-<blockquote><p><strong>Similar:</strong> FLAC also checks each frame and a hash of all audio, and has <code>flac --test</code>. Its encoder can check its own work with the option <code>--verify</code>.</p><p><strong>Different:</strong> CRAB checks its own work without being asked. It can't when it writes to another program instead of a file.</p></blockquote>
+<p>There are four checks:</p>
+<ul><li>When <code>crab encode</code> makes a file, it also decodes the file and compares the result with the original.</li><li>When decoding, the checksum of every frame is checked first, to find damage in the file.</li><li>After decoding, each frame has a second checksum for the audio itself, and there is a hash of all audio at the end. These would show that a decoder calculates differently. The checksums also work when only a part of the file is decoded.</li><li><code>crab test</code> does those checks without writing a file.</li></ul>
+<blockquote><p><strong>Similar:</strong> FLAC also checks each frame and a hash of all audio, and has <code>flac --test</code>. Its encoder can check its own work with the option <code>--verify</code>.</p><p><strong>Different:</strong> FLAC has no checksum of the decoded audio in each frame, only the hash of all audio. CRAB also checks its own work without being asked. It can't when it writes to another program instead of a file.</p></blockquote>
 </section>
 <h2 id="many-cores">Many cores</h2>
 <section class="general">

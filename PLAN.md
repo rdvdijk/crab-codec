@@ -296,6 +296,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] New settings for `normal`. See [Results](#new-settings-for-normal-2026-12-30)
 - [x] Improve `max` further, with format version 6. See [Results](#ideas-for-max-2026-12-30)
 - [x] Measure `benchmarks/report.html` again, with format version 6. See [Results](#benchmark-with-format-version-6-2026-12-30)
+- [x] Review the format before it becomes final, with format version 7. See [Results](#format-review-2026-12-30)
 - [ ] Version 1.0. The version is now `1.0.0-rc.1`, until macOS is tested or released as untested
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
@@ -386,6 +387,7 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-29 | Format version 5: an amplified channel can also have a constant offset, and a channel that is the same as the one before it is stored only once. The encoder no longer estimates whether such a change helps, but compares the sizes. See [Results](#live-music-corpus-2026-12-29) |
 | 2026-12-30 | `normal` gets longer filters, chosen with the live music corpus: concert recordings become about 0.8% smaller, for about a third more time |
 | 2026-12-30 | Format version 6: loud errors count less while the solvers and filters learn, which helps `normal` and `max`. `max` gets new filters and frames of 4 seconds, for more memory. Two filter cascades side by side are left out, because they nearly halve the speed for less than 0.1%. See [Results](#ideas-for-max-2026-12-30) |
+| 2026-12-30 | Format version 7, after a review: a checksum of the audio in each frame, a marker before each metadata block, data that must end where the decoder does, at most 1 MiB of compressed WAV data, and rules for later versions. See [Results](#format-review-2026-12-30) |
 
 ## Results
 
@@ -926,3 +928,19 @@ All 2,574 recordings were encoded again with `normal`, which now has longer filt
 - **Compared with version 5,** files are 0.60% smaller on average. 54 became larger, two of them by more than 1%: 1.04% and 1.31%.
 - **In total,** all files together went from -6.33% to -6.84%.
 - **Not measured:** `fast` gave the same sizes on 28 recordings, so it was left out. `max` was never part of these scans.
+
+### Format review, 2026-12-30
+
+`SPEC.md` was compared with the Rust code. They agreed, except for where to continue after a frame with invalid contents, which is corrected. Format version 7 changes five things:
+
+| Change | Reason |
+| --- | --- |
+| Each frame has a checksum of its decoded audio | Only the hash of the whole file could show that a decoder calculates differently. It did not say where, and was not checked after seeking or damage |
+| Each metadata block starts with a marker | One wrong byte in the header of a block lost all blocks after it, which can include the data that restores a WAV file |
+| Every frame must end where its audio does | Range-coded data that ended too early was read as zeros without an error |
+| At most 1 MiB of WAV data outside the audio is compressed, instead of 64 MiB | A file of 121 bytes took 3 seconds and 70 MB |
+| The specification says when the version changes | Later decoders have to read all released versions |
+
+- **Size:** 4 bytes more for each frame and each metadata block, including the end of the metadata. The coded audio is the same, so the measurements with version 6 still count.
+- **Time:** a hostile file can still be slow to decode, but needs a few kB for each slow frame instead of about 100 bytes.
+- **Later:** audio of 32 bits needs new rules for the predictions. The header has room for it, and older decoders refuse such files.

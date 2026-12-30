@@ -430,7 +430,7 @@ A codec's **format** describes what a file looks like, byte by byte. Besides the
 
 - **The header** has the sample rate, the number of bits and channels, and the length of the frames.
 - **Metadata blocks** hold tags, pictures, cue sheets and empty space for later changes. For a WAV file, one block holds everything outside the audio, so that the file can be restored byte for byte.
-- **Each frame** starts with a fixed marker of four bytes. If a part of the file is damaged, the decoder looks for the next marker and continues there. After a few numbers about the frame comes the coded audio, the **payload**.
+- **Each frame** starts with a fixed marker of four bytes, and so does each metadata block. If a part of the file is damaged, the decoder looks for the next marker and continues there. After a few numbers about the frame comes the coded audio, the **payload**.
 - **The footer** has the index, a copy of the header, and a hash of all audio. It comes last, because the encoder doesn't know the sizes of the frames before they are done. That way it can also write to another program instead of a file.
 
 CRAB uses **CRC-32** for its checksums and **BLAKE3** for its hash.
@@ -441,15 +441,16 @@ CRAB uses **CRC-32** for its checksums and **BLAKE3** for its hash.
 
 ### CRAB: is the result really the same?
 
-There are three checks:
+There are four checks:
 
 - When `crab encode` makes a file, it also decodes the file and compares the result with the original.
-- When decoding, the checksum of every frame is checked first, and at the end the hash of all audio.
+- When decoding, the checksum of every frame is checked first, to find damage in the file.
+- After decoding, each frame has a second checksum for the audio itself, and there is a hash of all audio at the end. These would show that a decoder calculates differently. The checksums also work when only a part of the file is decoded.
 - `crab test` does those checks without writing a file.
 
 > **Similar:** FLAC also checks each frame and a hash of all audio, and has `flac --test`. Its encoder can check its own work with the option `--verify`.
 >
-> **Different:** CRAB checks its own work without being asked. It can't when it writes to another program instead of a file.
+> **Different:** FLAC has no checksum of the decoded audio in each frame, only the hash of all audio. CRAB also checks its own work without being asked. It can't when it writes to another program instead of a file.
 
 ## Many cores
 

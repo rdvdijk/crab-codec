@@ -96,7 +96,7 @@ impl<R: Read> Decoder<R> {
         pool: Option<ThreadPool>,
     ) -> Result<Self, Error> {
         let mut metadata = Vec::new();
-        let metadata_is_intact = source.read_metadata(&mut metadata)?;
+        let metadata_is_intact = source.read_metadata(&header, &mut metadata)?;
         Ok(Self {
             audio_start: source.offset,
             source,
@@ -217,8 +217,12 @@ impl<R: Read> Decoder<R> {
                         let buffers = self.buffers.clone();
                         self.parts.add(samples * packing.channels, move || {
                             let mut data = buffers.take(samples * packing.moment_bytes());
-                            let valid = decode_frame(&payload, &mut data, packing, samples);
-                            Part::Frame(valid.map(|()| DecodedFrame {
+                            let decoded = decode_frame(&payload, &mut data, packing, samples);
+                            // Changed frames would otherwise hide their audio from the fuzzer.
+                            let valid = decoded.is_some()
+                                && (cfg!(fuzzing)
+                                    || crc32fast::hash(&data) == header.audio_checksum);
+                            Part::Frame(valid.then_some(DecodedFrame {
                                 position: first,
                                 data,
                             }))

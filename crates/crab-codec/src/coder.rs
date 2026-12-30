@@ -165,6 +165,8 @@ pub struct RangeDecoder<'a> {
     offset: u64,
     range: u64,
     input: &'a [u8],
+    /// How many bytes were read after the end of the input.
+    missing: usize,
 }
 
 impl<'a> RangeDecoder<'a> {
@@ -173,10 +175,22 @@ impl<'a> RangeDecoder<'a> {
             offset: 0,
             range: u64::MAX,
             input,
+            missing: 0,
         };
         decoder.offset = u64::from(decoder.next_word()) << 32;
         decoder.offset |= u64::from(decoder.next_word());
         decoder
+    }
+
+    /// Whether more was read than an encoder can leave out. What follows is not in the input.
+    pub fn is_exhausted(&self) -> bool {
+        // The decoder is always 8 bytes ahead, and the encoder leaves out those it does not need.
+        self.missing > 8
+    }
+
+    /// Returns `None` if the input was too short or too long.
+    pub fn finish(self) -> Option<()> {
+        (self.input.is_empty() && !self.is_exhausted()).then_some(())
     }
 
     fn next_word(&mut self) -> u32 {
@@ -186,6 +200,7 @@ impl<'a> RangeDecoder<'a> {
         }
         let mut word = [0; 4];
         word[..self.input.len()].copy_from_slice(self.input);
+        self.missing = self.missing.saturating_add(word.len() - self.input.len());
         self.input = &[];
         u32::from_be_bytes(word)
     }

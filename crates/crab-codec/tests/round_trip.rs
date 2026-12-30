@@ -28,13 +28,13 @@ fn check(signal: &Signal, settings: &Settings) -> usize {
 
 #[test]
 fn every_edge_case_survives() {
-    const FILE_OVERHEAD: usize = 24 + 13 + 84;
+    const FILE_OVERHEAD: usize = 24 + 17 + 84;
     for_each(&all(), |signal| {
         let raw = signal.samples.len() * signal.bits.div_ceil(8) as usize;
         for settings in [Settings::fast(), Settings::normal(), Settings::max()] {
             let size = check(signal, &settings);
             let frames = signal.frames().div_ceil(1 << 14);
-            let per_frame = 28 + 1 + 3 * signal.channels;
+            let per_frame = 32 + 1 + 3 * signal.channels;
             assert!(
                 size <= FILE_OVERHEAD + raw + frames * per_frame,
                 "{}",
