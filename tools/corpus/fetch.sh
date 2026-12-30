@@ -5,9 +5,10 @@ usage() {
     cat <<'USAGE'
 Download the CRAB test corpus into corpus/ and verify every file.
 
-Usage: tools/corpus/fetch.sh [options] [tuning|heldout|testbench]...
+Usage: tools/corpus/fetch.sh [options] [tuning|heldout|testbench|concerts]...
 
-With no set named, all three are fetched. Verified files are skipped and
+With no set named, the first three are fetched. The ten concerts need another
+10 GB. Verified files are skipped and
 interrupted downloads resume, so it is safe to run this again at any time.
 
 Options:
@@ -35,7 +36,7 @@ while (($#)); do
             shift
             ;;
         --help) usage; exit 0 ;;
-        tuning | heldout | testbench) sets+=("$1") ;;
+        tuning | heldout | testbench | concerts) sets+=("$1") ;;
         *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
     esac
     shift

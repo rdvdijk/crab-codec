@@ -1,24 +1,23 @@
 #!/usr/bin/env python3
-"""Tests CRAB on a folder with recordings, one folder of FLAC files for each concert.
+"""Measures the concerts benchmark: a folder with one folder of FLAC files for each concert.
 
-Usage: measure.py FOLDER [use|sizes|speed|memory|signal]...
+Usage: measure.py [use|sizes|speed|memory|signal]... [--folder FOLDER]
 
-The folder is only read. Results go to target/recordings/<step>.json, for report.py.
-Needs flac, metaflac, wavpack, ffmpeg, and the programs of tools/codecs.
+Download the concerts first, with tools/corpus/fetch.sh concerts. They are only read. Results go to
+target/recordings/<step>.json. Once all steps are there, they are combined in
+benchmarks/concerts/results.json for report.py. Do not use the computer during the step `speed`.
+Needs flac, metaflac, wavpack, rustc, and the programs of tools/codecs.
 """
 
-import array
-import cmath
+import argparse
 import hashlib
 import json
-import math
 import os
 import shutil
 import struct
 import subprocess
-import sys
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,8 +25,8 @@ WORK = ROOT / "target/recordings"
 CRAB = ROOT / "target/release/crab"
 BIN = ROOT / "tools/codecs/bin"
 THREADS = os.cpu_count()
-# Each one may hold two copies of a long recording in memory.
-WORKERS = min(12, THREADS)
+WORKERS = max(1, THREADS - 4)
+SIGNAL = WORK / "signal"
 PRESETS = ["fast", "normal", "max"]
 CLIP_SECONDS = 25
 REPEATS = 3
@@ -135,7 +134,7 @@ def has_picture(path):
 
 
 def check_use(job):
-    folder, file, preset, decoded, encoded = job
+    folder, file, decoded, encoded = job
     info = facts(folder / file)
     crab = encoded / Path(file).with_suffix(".crab")
     same_picture = None
@@ -145,7 +144,6 @@ def check_use(job):
         same_picture = picture.read_bytes() == run(["metaflac", "--export-picture-to=-", str(folder / file)])
     return {
         "file": file,
-        "preset": preset,
         "bytes": crab.stat().st_size,
         "same_audio": md5(decoded / Path(file).with_suffix(".wav")) == info["md5"],
         "same_tags": text("metaflac", "--export-tags-to=-", folder / file) == text(CRAB, "tag", crab, "--export-tags", "-"),
@@ -153,25 +151,27 @@ def check_use(job):
     }
 
 
-def use(folder, _):
-    """What a user would do: convert the whole folder with one command, and back."""
+def use(folder, items):
+    """What a user would do: convert each concert with one command, and back.
+
+    The result is deleted after each concert, because all of them together take over 20 GB."""
     result = {"runs": [], "files": []}
-    for preset in PRESETS:
-        encoded, decoded = WORK / f"crab-{preset}", WORK / "decoded"
+    encoded, decoded = WORK / "encoded", WORK / "decoded"
+    for concert in sorted({item["concert"] for item in items}):
         for path in [encoded, decoded]:
             shutil.rmtree(path, ignore_errors=True)
             path.mkdir(parents=True)
         times = {
-            "encode": timed([str(CRAB), "encode", "-r", str(folder), "-p", preset, "-o", str(encoded)]),
-            "decode": timed([str(CRAB), "decode", "-r", str(encoded), "-o", str(decoded)]),
+            "encode": timed([str(CRAB), "encode", "-r", str(folder / concert), "-o", str(encoded / concert)]),
+            "decode": timed([str(CRAB), "decode", "-r", str(encoded / concert), "-o", str(decoded / concert)]),
         }
-        result["runs"].append({"preset": preset, **times})
-        print(preset, times, flush=True)
-        jobs = [(folder, str(p.relative_to(folder)), preset, decoded, encoded) for p in sorted(folder.rglob("*.flac"))]
+        result["runs"].append({"concert": concert, **times})
+        print(concert, times, flush=True)
+        jobs = [(folder, item["file"], decoded, encoded) for item in items if item["concert"] == concert]
         with ProcessPoolExecutor(WORKERS) as pool:
             result["files"] += pool.map(check_use, jobs)
-        shutil.rmtree(decoded)
-        shutil.rmtree(encoded)
+    shutil.rmtree(decoded)
+    shutil.rmtree(encoded)
     return result
 
 
@@ -193,15 +193,28 @@ def size_of(job):
         output.unlink()
         back.unlink()
     shutil.rmtree(work)
-    print("measured", item["file"], flush=True)
     return result
 
 
 def sizes(folder, items):
+    """Continues where an interrupted run stopped. Delete sizes.jsonl to measure everything again."""
+    log = WORK / "sizes.jsonl"
+    done = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    known = {row["file"] for row in done}
     # Starting with the largest files keeps all cores busy until the end.
-    order = sorted(items, key=lambda item: -item["bytes"])
+    order = sorted((item for item in items if item["file"] not in known), key=lambda item: -item["bytes"])
+    total = sum(item["bytes"] for item in order)
+    start, ready = time.time(), 0
     with ProcessPoolExecutor(WORKERS) as pool:
-        return list(pool.map(size_of, [(folder, item, n) for n, item in enumerate(order)]))
+        jobs = {pool.submit(size_of, (folder, item, n)): item for n, item in enumerate(order)}
+        for job in as_completed(jobs):
+            done.append(job.result())
+            with open(log, "a") as file:
+                file.write(json.dumps(done[-1]) + "\n")
+            ready += jobs[job]["bytes"]
+            end = time.strftime("%H:%M", time.localtime(start + (time.time() - start) * total / ready))
+            print(f"{time.strftime('%H:%M')} {len(done)}/{len(items)}, {100 * ready / total:.0f}%, ready around {end}", flush=True)
+    return done
 
 
 def typical(items):
@@ -285,75 +298,60 @@ def memory(folder, items):
     return result
 
 
-def fft(values):
-    n = len(values)
-    if n == 1:
-        return values
-    even, odd = fft(values[::2]), fft(values[1::2])
-    turned = [cmath.rect(1, -2 * math.pi * k / n) * odd[k] for k in range(n // 2)]
-    return [a + b for a, b in zip(even, turned, strict=True)] + [a - b for a, b in zip(even, turned, strict=True)]
-
-
 def signal_of(job):
-    """Properties of the audio that may explain the sizes. Levels are relative to full scale."""
-    folder, item, number = job
-    raw = run(["ffmpeg", "-v", "error", "-i", str(folder / item["file"]), "-map", "0:a", "-f", "s32le", "-"])
-    samples = array.array("i", raw)
-    del raw
-    unused = 0
-    combined = 0
-    for value in samples:
-        combined |= value
-    while combined and not combined >> unused & 1:
-        unused += 1
-    left, right = samples[::2], samples[1::2]
-    full = float(1 << 31)
-    count = len(left)
-    ll = sum(v * v for v in left) / count
-    rr = sum(v * v for v in right) / count
-    lr = sum(a * b for a, b in zip(left, right, strict=True)) / count
-    size, windows = 2048, 150
-    shape = [0.5 - 0.5 * math.cos(2 * math.pi * k / size) for k in range(size)]
-    power = [0.0] * (size // 2)
-    for w in range(windows):
-        start = (count - size) * w // windows
-        values = [complex(left[start + k] / full * shape[k]) for k in range(size)]
-        for k, value in enumerate(fft(values)[: size // 2]):
-            power[k] += abs(value) ** 2
-    bands = {}
-    for k, value in enumerate(power):
-        band = int(k * item["rate"] / size // 500)
-        bands.setdefault(band, []).append(value / windows / size**2)
-    return {
-        "file": item["file"],
-        "used_bits": 32 - unused,
-        "peak": max(max(samples), -min(samples)) / full,
-        "rms": math.sqrt((ll + rr) / 2) / full,
-        "correlation": lr / math.sqrt(ll * rr) if ll and rr else 1.0,
-        "same_channels": left == right,
-        "clipped": sum(1 for v in samples if v >= full - (1 << unused) or v == -(1 << 31)) / len(samples),
-        # In steps of 500 Hz.
-        "spectrum": [sum(v) / len(v) for _, v in sorted(bands.items())],
-    }
+    folder, item = job
+    raw = ["flac", "-d", "-s", "-c", "--force-raw-format", "--endian=little", "--sign=signed", str(folder / item["file"])]
+    decoder = subprocess.Popen(raw, stdout=subprocess.PIPE)
+    result = subprocess.run([str(SIGNAL), str(item["bits"]), str(item["channels"])], stdin=decoder.stdout, capture_output=True, check=True)
+    decoder.stdout.close()
+    if decoder.wait() != 0:
+        raise RuntimeError(f"cannot decode {item['file']}")
+    # The other properties are for scan.py, and would make the results several times larger.
+    channels = [{key: channel[key] for key in ("rms", "quiet_used")} for channel in json.loads(result.stdout)["channels"]]
+    return {"file": item["file"], "channels": channels}
 
 
 def signal(folder, items):
-    order = sorted(items, key=lambda item: -item["bytes"])
-    with ProcessPoolExecutor(3) as pool:
-        return list(pool.map(signal_of, [(folder, item, n) for n, item in enumerate(order)]))
+    run(["rustc", "--edition", "2024", "-O", "-o", str(SIGNAL), str(ROOT / "tools/recordings/signal.rs")])
+    with ProcessPoolExecutor(WORKERS) as pool:
+        return list(pool.map(signal_of, [(folder, item) for item in items]))
+
+
+def combine(steps):
+    parts = {name: WORK / f"{name}.json" for name in ["recordings", *steps]}
+    missing = [name for name, path in parts.items() if not path.exists()]
+    if missing:
+        print("still to measure:", *missing)
+        return
+    data = {"date": time.strftime("%Y-%m-%d"), "version": text(CRAB, "--version").split()[1]}
+    data |= {name: json.loads(path.read_text()) for name, path in parts.items()}
+    files = {item["file"] for item in data["recordings"]}
+    for name in ["sizes", "signal"]:
+        if {row["file"] for row in data[name]} != files:
+            raise SystemExit(f"{name} was measured with other files")
+    (ROOT / "benchmarks/concerts/results.json").write_text(json.dumps(data, indent=1) + "\n")
 
 
 def main():
-    folder = Path(sys.argv[1]).resolve()
     steps = {"use": use, "sizes": sizes, "speed": speed, "memory": memory, "signal": signal}
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("steps", nargs="*", metavar="STEP", help=", ".join(steps))
+    parser.add_argument("--folder", type=Path, default=ROOT / "corpus/concerts")
+    args = parser.parse_args()
+    if unknown := set(args.steps) - set(steps):
+        parser.error(f"unknown step: {', '.join(unknown)}")
+    folder = args.folder.resolve()
     items = recordings(folder)
+    if not items:
+        parser.error(f"no FLAC files in {folder}")
     WORK.mkdir(parents=True, exist_ok=True)
     (WORK / "recordings.json").write_text(json.dumps(items, indent=1))
-    for name in sys.argv[2:] or steps:
+    for name in args.steps or steps:
         start = time.time()
         print(time.strftime("%H:%M:%S"), "starting", name, flush=True)
         (WORK / f"{name}.json").write_text(json.dumps(steps[name](folder, items), indent=1))
         print(time.strftime("%H:%M:%S"), f"{name} took {time.time() - start:.0f} s", flush=True)
+    combine(steps)
 
 
 if __name__ == "__main__":

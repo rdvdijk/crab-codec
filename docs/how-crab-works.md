@@ -118,7 +118,7 @@ If nothing helps, as with pure noise, the samples are stored as they are. This i
 
 > **Similar:** all of these codecs cut the audio into pieces. FLAC also has constant and verbatim frames, and removes unused bits. Sac also renumbers unused values. FLAC can store the difference between two channels, which takes almost no space if they are equal.
 >
-> **Different:** the length. FLAC usually takes about 0.1 seconds and WavPack about 0.5. Monkey's Audio goes up to about 27 seconds. FLAC has nothing for unused values or amplification. In [our test](../benchmarks/concerts/report.html) with an amplified concert, none of the other codecs came close to the size that CRAB reaches by undoing it.
+> **Different:** the length. FLAC usually takes about 0.1 seconds and WavPack about 0.5. Monkey's Audio goes up to about 27 seconds. FLAC has nothing for unused values or amplification. In our test with an amplified concert, none of the other codecs came close to the size that CRAB reaches by undoing it.
 
 ## Prediction
 

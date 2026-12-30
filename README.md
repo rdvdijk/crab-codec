@@ -14,13 +14,13 @@
 
 CRAB:
 
-- makes smaller files than FLAC: 5.6 to 10.2% smaller in total on our two sets of recordings, and 7.0% on average for 2,574 recordings of concerts
+- makes smaller files than FLAC: 5.6 to 10.2% smaller in total on our two sets of recordings, and 4.8% on ten public concert recordings
 - uses all CPU cores for both encoding and decoding
 - supports tags and pictures the way FLAC does
 - restores original WAV files byte for byte
 - keeps damage local: a damaged file loses only the parts that were hit
 
-In exchange, decoding takes more work than for FLAC: an hour of music takes about 20 seconds on a laptop with 20 threads, and about 75 seconds on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are still 3.0 to 7.4% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, or 45 MB with the preset `max`, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. Download it to view it in a browser.
+In exchange, decoding takes more work than for FLAC: an hour of music takes about 20 seconds on a laptop with 20 threads, and about 75 seconds on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are still 3.0 to 7.4% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, or 45 MB with the preset `max`, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. [benchmarks/concerts/report.html](benchmarks/concerts/report.html) does the same for ten complete concerts from [archive.org](https://archive.org/details/etree). Download them to view them in a browser.
 
 See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
 
@@ -151,6 +151,18 @@ cargo run --release -p crab-bench -- --record tuning heldout
 ```
 
 It takes about an hour, and other work on the computer would distort the speeds. Each run is saved in [benchmarks/runs](benchmarks/runs), and the page shows what changed since an earlier run. To see the effect of a change, leave out `heldout`: those recordings are only for milestones, so that they never influence the settings. ALAC is measured with `ffmpeg`.
+
+CRAB is mainly meant for live recordings, so there is a separate benchmark with ten concerts: two each by Grateful Dead, Drive-By Truckers, Billy Strings, Elliott Smith and Godspeed You! Black Emperor. These commands download 10 GB, measure for about four hours, and write [benchmarks/concerts/report.html](benchmarks/concerts/report.html):
+
+```bash
+tools/corpus/fetch.sh concerts
+```
+
+```bash
+python3 tools/recordings/measure.py && python3 tools/recordings/report.py
+```
+
+The artists allow fans to share these recordings, but not to sell them.
 
 The recordings are not part of this project and keep their own licences, listed in [tools/corpus/manifest.tsv](tools/corpus/manifest.tsv). The same goes for the excerpts in [testdata](testdata/README.md).
 

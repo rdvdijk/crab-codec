@@ -199,12 +199,13 @@ Each milestone ends with its "Done when" condition met.
 
 #### Test corpus
 
-Open recordings only, listed with licence, creator and checksum in `tools/corpus/manifest.tsv`. Run `tools/corpus/fetch.sh` to download them.
+Open recordings, and concerts that the artists allow fans to share without selling them, listed with licence, creator and checksum in `tools/corpus/manifest.tsv`. Run `tools/corpus/fetch.sh` to download them.
 
 | Set | Contents | Size |
 | --- | --- | --- |
 | `tuning` | 24 recordings from 9 releases, 134 minutes | 1.05 GB |
 | `heldout` | 23 recordings from 10 releases, 123 minutes | 0.90 GB |
+| `concerts` | 207 recordings of 10 concerts by 5 artists, downloaded only on request | 10.2 GB |
 | `testbench` | 50 FLAC decoder test files, for checking FLAC import only | 47 MB |
 
 - Use `heldout` only to check goals at milestones, never to choose settings.
@@ -395,6 +396,7 @@ Milestones 9 and 10 were planned before version 1.0, because they can change the
 | 2026-12-30 | The command starts with its version, names a source and output folder only once, and shows the compression of all files together |
 | 2026-12-30 | CRAB stays an experiment: no release, no final format, and no support in audio players. The README starts with this, and says that the project is fully vibe-coded with Claude Opus 5.6 |
 | 2026-12-30 | The version is `0.8.0` instead of `1.0.0-rc.1`. The second number is always the version of the format, and a test checks that |
+| 2026-12-30 | The concerts benchmark uses ten public concerts from archive.org instead of private recordings, so that anybody can repeat it. See [Results](#public-concerts-2026-12-30) |
 
 ## Results
 
@@ -776,7 +778,7 @@ The four open points of this review were decided and carried out on the same day
 
 ### Amplified audio, 2026-12-29
 
-A test with 89 recordings of six concerts, in `benchmarks/concerts/report.html`, showed that one concert had been made 10 dB louder after it had its final 24 bits. Only 1 in 3.16 sample values occurs in it. CRAB now finds such a factor in each channel of each frame, and stores the smaller samples from before.
+A test with 89 private recordings of six concerts showed that one concert had been made 10 dB louder after it had its final 24 bits. Only 1 in 3.16 sample values occurs in it. CRAB now finds such a factor in each channel of each frame, and stores the smaller samples from before.
 
 Size compared with `flac -8 -e -p`:
 
@@ -964,3 +966,19 @@ CRAB 8 (0.8.0) | normal | 44100 Hz, 16 bits, 2 channels | 0m05s, 220500 samples 
 - **The compression is only known at the end,** so the encoder goes back to the start of the file. It cannot do that when it writes to another program, and then this part is missing.
 - **The numbers stay right when tags change,** because metadata does not count.
 - **Size:** 128 bytes more for each file. The coded audio is the same as in versions 6 and 7.
+
+### Public concerts, 2026-12-30
+
+[benchmarks/concerts/report.html](benchmarks/concerts/report.html) now measures 207 recordings of ten concerts from archive.org, 22.7 hours. Total size compared with `flac -8 -e -p`:
+
+| Codec | Size | Smallest and largest gain of a concert |
+| --- | ---: | ---: |
+| `fast` | -2.5% | -1.2% to -11.7% |
+| `normal` | -4.8% | -2.9% to -15.1% |
+| `max` | -5.2% | -3.3% to -15.6% |
+| OptimFROG preset 10 | -4.6% | -2.3% to -15.4% |
+
+- **Every track is smaller than FLAC** with `normal`, and everything came back exactly.
+- **One concert was made about 3.3 dB louder** after it had its final 16 bits. CRAB undoes that, and OptimFROG seems to use it as well.
+- **Encoding is much slower for some recordings.** On one thread, `fast` reaches about 200× for four concerts, 137× for one, and only 34× to 83× for five: the three with 24 bits, the amplified one and the old cassette. Decoding differs much less. The search for an amplification is the likely cause, but this was not examined.
+- **The settings were not chosen with these recordings,** so they can be used to check later changes. They should not be used for tuning.
