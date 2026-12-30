@@ -292,7 +292,8 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [ ] Try the command on macOS. The code was reviewed for it, but never compiled or run there
 - [x] README and API documentation
 - [x] Lower the memory use without changing the files. See [Results](#memory-use-2026-12-28)
-- [ ] Measure `benchmarks/report.html` again. It still describes format version 3, so it leaves out the smaller sizes of amplified audio
+- [x] Measure `benchmarks/report.html` again, with format version 5
+- [ ] Decide about new settings for `normal` and `max`. See [Results](#settings-for-concert-recordings-2026-12-30)
 - [ ] Version 1.0. The version is now `1.0.0-rc.1`, until macOS is tested or released as untested
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
@@ -786,7 +787,7 @@ In the open corpus, the three tracks of one album became 34 to 44% smaller with 
 
 A private collection of 2,574 recordings of concerts, 264 hours, each a single song. It is what CRAB is mainly for, so it may be used for choosing settings. Results are anonymous, and the recordings are only read where they are. `tools/recordings/scan.py` measures each one, and `tools/recordings/split.py` divides them into 1,258 for tuning and 1,316 that are kept aside. All recordings of one show are in the same half.
 
-The first 1,600 recordings showed where files were larger than necessary, which led to version 5 of the format:
+The first 1,600 recordings of the scan showed where files were larger than necessary, which led to version 5 of the format:
 
 - **Copies:** almost all files that were larger than with FLAC were mono recordings stored as stereo. A channel that is the same as the one before it is now stored once.
 - **Offsets:** many amplified recordings were also shifted by a constant. The gain can now have an offset, and the search looks for it.
@@ -804,3 +805,48 @@ Change in size compared with version 4, on excerpts of 20 seconds for `fast` and
 No excerpt became more than 0.01% larger. Encoding ordinary audio takes about as long as before, and audio with gaps up to three times as long with `fast` and twice with `normal`.
 
 **Checked:** all tests on Linux and Windows and as ARM64 code, the test with files over 4 GB, and the Python decoder on all 31 reference files. Fuzzing found no problems. An input that claims the largest header takes 13 seconds in the fuzzing build, so it can pass the limit of 30 seconds on a busy computer.
+
+**All 2,574 recordings,** compared with `flac -8`. Every recording counts equally, and all came back exactly with both versions:
+
+| Recordings | Number | `fast`, version 4 → 5 | `normal`, version 4 → 5 |
+| --- | ---: | ---: | ---: |
+| All | 2,574 | -3.57% → -4.05% | -6.16% → -6.49% |
+| Mono as stereo | 18 | +28.57% → -5.46% | +1.80% → -9.82% |
+| 24-bit with gaps | 80 | -6.74% → -8.94% | -8.08% → -10.31% |
+| 16-bit with gaps | 202 | -10.45% → -11.70% | -13.12% → -14.47% |
+| Other 16-bit | 2,182 | -3.21% → -3.29% | -5.63% → -5.71% |
+| Other 24-bit | 91 | -1.83% → -2.08% | -3.19% → -3.43% |
+| 8-bit | 1 | +113.5% | -17.05% |
+
+- **Larger than FLAC:** none with `normal` (was 16), and 11 with `fast` (was 27).
+- **Larger than with version 4:** at most 0.05% with `fast` and 0.26% with `normal`.
+- **What is left for `fast`:** the 8-bit recording repeats each sample about four times, and two others have channels that are almost equal. The stored coefficients cannot use either well. The other eight are at most 5.3% larger than with FLAC.
+
+### Benchmark with format version 5, 2026-12-30
+
+Total sizes compared with `flac -8 -e -p`. The two sets of open recordings did not change since version 3:
+
+| Preset | Tuning, version 3 → 5 | Held-out, version 3 → 5 | One thread | 20 threads |
+| --- | ---: | ---: | ---: | ---: |
+| `fast` | -1.61% → -7.36% | -2.85% → -2.99% | 120× / 297× | 434× / 1001× |
+| `normal` | -3.97% → -9.73% | -5.12% → -5.28% | 52× / 64× | 202× / 261× |
+| `max` | -4.55% → -10.31% | -5.64% → -5.80% | 19× / 22× | 67× / 73× |
+| OptimFROG preset 10 | -4.66% | -5.79% | 10× / 18× | 10× / 19× |
+
+Most of the gain in the tuning set comes from the three tracks of one amplified album. All 47 files are smaller than with FLAC.
+
+### Settings for concert recordings, 2026-12-30
+
+About 50 combinations of settings were tried on 12 seconds of 150 recordings from the tuning half of the live music corpus. The best were then measured once on 100 recordings that were kept aside, and on 40 excerpts of the open tuning set. Average size compared with the current `normal`:
+
+| Settings | Kept aside | Open set | Time |
+| --- | ---: | ---: | ---: |
+| `normal`: 512 + 128, 256 + 32 and 16 taps | -0.76% | -0.62% | ×1.35 |
+| The same, with 32 + 16 taps before the last | -0.79% | -0.68% | ×1.42 |
+| Current `max` | -0.96% | -0.95% | ×3.0 |
+| `max`: 1,024 + 256, 512 + 32, 256 + 32, 32 + 16 and 16 taps | -1.08% | -0.97% | ×3.1 |
+
+- **The settings:** both long filters of the new `normal` learn at 5,500 and the last one at 2,949, and the second solver has a memory of 2 instead of 1. The filters of the new `max` learn at 3,671, 3,671, 5,506, 4,128 and 4,128.
+- **Time** was measured while other work was running, so it is not exact.
+- **Not everything gets smaller** with the new `normal`: 4 of the 100 kept-aside excerpts became at most 0.13% larger, and 8 of the 40 open ones at most 1.2%.
+- **The presets have not changed.** This is a choice between size and speed.
