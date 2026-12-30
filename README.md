@@ -4,7 +4,7 @@
 
 CRAB:
 
-- makes smaller files than FLAC: 5.6 to 10.2% smaller in total on our two sets of recordings. For 2,574 recordings of concerts it was 6.5% on average, with earlier settings that compressed slightly less
+- makes smaller files than FLAC: 5.6 to 10.2% smaller in total on our two sets of recordings, and 7.0% on average for 2,574 recordings of concerts
 - uses all CPU cores for both encoding and decoding
 - supports tags and pictures the way FLAC does
 - restores original WAV files byte for byte

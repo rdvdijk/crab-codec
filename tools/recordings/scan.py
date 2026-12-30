@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Encodes every FLAC file in a folder with CRAB, checks the result, and collects properties.
 
-Usage: scan.py FOLDER [--workers N] [--limit FILES] [--disk GB] [--compare NAME]
+Usage: scan.py FOLDER [--workers N] [--limit FILES] [--disk GB] [--compare NAME] [--presets A,B]
 
 The folder is only read, and may hold more audio than would fit on the disk again. The only audio
 that is written are the .crab files of the recordings that are being measured. Each is deleted right
@@ -10,8 +10,8 @@ after that, and all of them together stay below the disk limit, 2 GB unless give
 Results go to target/scan/results.jsonl, with a number for each recording. Only names.json, in the
 same folder, says which file that is. A scan that was stopped continues where it was.
 
-With --compare, a finished scan is repeated with the current program. That is much quicker, because
-only the preset `fast` is used for recordings where nothing changes. Results go to NAME.jsonl.
+With --compare, a finished scan is repeated with the current program, without the parts that do not
+depend on it. Add --presets to leave out a preset that did not change. Results go to NAME.jsonl.
 """
 
 import argparse
@@ -154,7 +154,7 @@ def frames_of(path, info):
     return result
 
 
-def scan(number, path, disk, program, before=None):
+def scan(number, path, disk, program, presets, before=None):
     info = facts(path)
     size = path.stat().st_size
     result = {"number": number, "bytes": size, **info, "sizes": {}, "exact": {}}
@@ -163,10 +163,7 @@ def scan(number, path, disk, program, before=None):
     disk.reserve(reserved)
     output = WORK / f"{number}.crab"
     try:
-        for preset in PRESETS:
-            if before and preset != "fast" and is_plain(result, before):
-                result["sizes"][f"crab {preset}"] = before["sizes"][f"crab {preset}"]
-                continue
+        for preset in presets:
             run([program, "encode", "-q", "-f", "--no-verify", "--threads", "1", "-p", preset, path, "-o", output])
             result["sizes"][f"crab {preset}"] = output.stat().st_size
             shown = run([program, "info", "--md5", "--threads", "1", output]).decode()
@@ -188,12 +185,6 @@ def scan(number, path, disk, program, before=None):
     return result
 
 
-def is_plain(result, before):
-    """Whether no version changed a channel before predicting it, so that nothing can differ."""
-    kinds = {*result["frames"]["kinds"], *before["frames"]["kinds"]}
-    return kinds <= {"0"} and result["sizes"]["crab fast"] == before["sizes"]["crab fast"]
-
-
 def group_of(path, folder):
     """The same for all recordings of one show, without telling which one it is."""
     dates = re.findall(r"(?:19|20)\d\d-\d\d-\d\d", str(path.relative_to(folder)))
@@ -207,6 +198,7 @@ def main():
     parser.add_argument("--limit", type=int)
     parser.add_argument("--disk", type=float, default=2)
     parser.add_argument("--compare", metavar="NAME")
+    parser.add_argument("--presets", type=lambda text: text.split(","), default=PRESETS)
     args = parser.parse_args()
 
     # Files that a killed scan left behind.
@@ -256,7 +248,7 @@ def main():
         if stopping.is_set():
             return
         try:
-            result = scan(number, Path(files[number]["path"]), disk, program, before.get(number))
+            result = scan(number, Path(files[number]["path"]), disk, program, args.presets, before.get(number))
         except Exception as error:
             # Ctrl+C also stops the programs that are running.
             if stopping.is_set():

@@ -871,7 +871,7 @@ Total size compared with `flac -8 -e -p`, and speed as encoding / decoding, befo
 - **Slower:** encoding takes 27 to 31% longer. Decoding takes 34% longer on one thread and 46% longer on 20.
 - **Not everything gets smaller:** 8 of the 47 files became larger, one by 1.4% and the others by at most 0.51%. All are still smaller than with FLAC.
 - **`max` is now only 0.3% smaller than `normal`** and takes a bit more than twice as long. One file is 0.6% larger with `max`.
-- **The live music corpus** was not measured again as a whole. The numbers for all 2,574 recordings are from before this change.
+- **The live music corpus** was not measured again as a whole. The numbers for all 2,574 recordings are from before this change. They were [measured again](#live-music-corpus-with-format-version-6-2026-12-30) with version 6.
 
 ### Ideas for `max`, 2026-12-30
 
@@ -906,3 +906,23 @@ Total size compared with `flac -8 -e -p`, version 5 → 6. Both have the new set
 - **`max` compared with OptimFROG 10:** smaller in total in both sets, and on 31 of the 47 files.
 - **Memory** of `max` with 20 threads grew from 30 / 33 to 45 / 46 MiB for encoding / decoding. The other presets stayed the same.
 - **Speed:** `normal` is 2 to 4% slower, and `max` 4 to 10%.
+
+### Live music corpus with format version 6, 2026-12-30
+
+All 2,574 recordings were encoded again with `normal`, which now has longer filters and lets loud errors count less. **All came back exactly.** Average size compared with `flac -8`:
+
+| Recordings | Number | Version 5 | Version 6 |
+| --- | ---: | ---: | ---: |
+| All | 2,574 | -6.49% | -7.05% |
+| Other 16-bit | 2,182 | -5.71% | -6.28% |
+| 16-bit with gaps | 202 | -14.47% | -15.13% |
+| Other 24-bit | 91 | -3.43% | -3.73% |
+| 24-bit with gaps | 80 | -10.31% | -10.62% |
+| Mono as stereo | 18 | -9.82% | -10.23% |
+| 8-bit | 1 | -17.05% | -17.06% |
+
+- **Larger than FLAC:** none. The smallest gain is 1.3%.
+- **The settings are not fitted to the recordings they were chosen with:** the tuning half improved from -6.49% to -7.04%, and the half that was kept aside from -6.50% to -7.05%.
+- **Compared with version 5,** files are 0.60% smaller on average. 54 became larger, two of them by more than 1%: 1.04% and 1.31%.
+- **In total,** all files together went from -6.33% to -6.84%.
+- **Not measured:** `fast` gave the same sizes on 28 recordings, so it was left out. `max` was never part of these scans.
