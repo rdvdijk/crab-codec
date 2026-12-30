@@ -197,7 +197,19 @@ fn folders_keep_their_structure() {
     folder.write("in/notes.txt", b"text");
 
     folder.fail(&["encode", "in", "-o", "out"]);
-    folder.succeed(&["encode", "-r", "in", "-o", "out"]);
+    let output = folder.run(&["encode", "-r", "in", "-o", "out"], b"");
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stderr).unwrap();
+    let version = concat!("CRAB ", env!("CARGO_PKG_VERSION"));
+    assert!(
+        text.starts_with(&format!("{version}\nFrom: in\nTo:   out\n")),
+        "{text}"
+    );
+    let two = Path::new("a").join("deep").join("two.WAV");
+    let line = format!("\n{} -> two.crab: ", two.display());
+    assert!(text.contains(&line), "{text}");
+    assert!(text.contains("\n3 encoded in "), "{text}");
+    assert!(text.trim_end().ends_with('%'), "{text}");
     let encoded = ["out/a/deep/two.crab", "out/a/one.crab", "out/three.crab"];
     let is_output = |file: &String| file.starts_with("out");
     let outputs = || folder.files().into_iter().filter(is_output);

@@ -277,6 +277,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] `encode`, `decode`, `test`, `info` (including `--md5`) and `tag`
 - [x] WAV input through a pipe. The library needs to read the whole file first, so this uses a temporary file
 - [x] Multiple files, recursive folder conversion, pipes, progress display and useful exit codes
+- [x] Progress, compression and time left for each file that is being handled
 - [x] Export of tags, pictures and cue sheets
 - [x] End-to-end tests
 
@@ -390,6 +391,8 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-30 | Format version 6: loud errors count less while the solvers and filters learn, which helps `normal` and `max`. `max` gets new filters and frames of 4 seconds, for more memory. Two filter cascades side by side are left out, because they nearly halve the speed for less than 0.1%. See [Results](#ideas-for-max-2026-12-30) |
 | 2026-12-30 | Format version 7, after a review: a checksum of the audio in each frame, a marker before each metadata block, data that must end where the decoder does, at most 1 MiB of compressed WAV data, and rules for later versions. See [Results](#format-review-2026-12-30) |
 | 2026-12-30 | Format version 8: files start with a line of text for people, which decoders ignore. It has no tags, because those can change and can contain codes for the terminal. See [Results](#readable-summary-2026-12-30) |
+| 2026-12-30 | The command shows progress for each file with its own code, without `indicatif`. Terminals without codes to move the cursor get one line with the total |
+| 2026-12-30 | The command starts with its version, names a source and output folder only once, and shows the compression of all files together |
 
 ## Results
 

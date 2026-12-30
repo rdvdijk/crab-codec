@@ -11,6 +11,7 @@ mod info;
 mod input;
 mod progress;
 mod tag;
+mod terminal;
 
 /// Bytes that are left free for later changes to the tags.
 const DEFAULT_PADDING: u32 = 4096;
@@ -37,6 +38,18 @@ enum Command {
     Info(InfoArgs),
     /// Show, change or export tags and pictures
     Tag(tag::TagArgs),
+}
+
+impl Command {
+    fn is_quiet(&self) -> bool {
+        match self {
+            Self::Encode(args) => args.inputs.quiet,
+            Self::Decode(args) => args.inputs.quiet,
+            Self::Test(args) => args.inputs.quiet,
+            Self::Info(args) => args.inputs.quiet,
+            Self::Tag(_) => false,
+        }
+    }
 }
 
 #[derive(Args)]
@@ -119,6 +132,15 @@ impl Preset {
             Self::Max => Settings::max(),
         }
     }
+
+    /// The part of the time that encoding takes if the result is checked.
+    fn encoding_part(self) -> f64 {
+        match self {
+            // Here, reading and checking the FLAC file takes most of the time.
+            Self::Fast => 0.8,
+            Self::Normal | Self::Max => 0.55,
+        }
+    }
 }
 
 #[derive(Args)]
@@ -171,6 +193,10 @@ fn parse_raw_format(text: &str) -> std::result::Result<AudioFormat, String> {
 fn main() -> ExitCode {
     let command = Cli::parse().command;
     files::remove_temporary_files_when_interrupted();
+    if !command.is_quiet() {
+        // Standard output is only for results, which can go to another program.
+        eprintln!("CRAB {}", env!("CARGO_PKG_VERSION"));
+    }
     let result = match command {
         Command::Encode(args) => convert::encode(&args),
         Command::Decode(args) => convert::decode(&args),

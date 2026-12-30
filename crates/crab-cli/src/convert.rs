@@ -13,8 +13,6 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 
 pub const CRAB: &[&str] = &["crab"];
 const AUDIO: &[&str] = &["wav", "wave", "flac"];
-/// The part of the time that encoding takes if the result is checked.
-const ENCODING_PART: f64 = 0.55;
 
 pub fn encode(args: &EncodeArgs) -> Result<bool> {
     let plan = files::plan(&args.inputs, &args.output, AUDIO, "crab");
@@ -46,7 +44,12 @@ fn encode_file(
 
     let mut output = OutputFile::create(&job.output, args.output.force)?;
     let verify = !args.no_verify && !is_pipe(&job.output);
-    let part = if verify { ENCODING_PART } else { 1.0 };
+    let part = if verify {
+        args.preset.encoding_part()
+    } else {
+        1.0
+    };
+    progress.stage("encoding");
     let total_values = reader.total_samples().unwrap_or(0) * u64::from(format.channels);
     let mut values = 0;
     let written = Cell::new(0);
@@ -55,6 +58,9 @@ fn encode_file(
     while let Some(samples) = reader.read()? {
         encoder.write(&samples)?;
         values += samples.len() as u64;
+        if let Some(compression) = encoder.compression() {
+            progress.compression(compression, values * sample_bytes(format));
+        }
         progress.set(part * values as f64 / total_values.max(1) as f64);
     }
     if is_pipe(&job.output) {
@@ -68,12 +74,16 @@ fn encode_file(
     {
         progress.reporter().note(&format!(
             "{}: left out data of other programs ({} blocks)",
-            job.input.display(),
+            job.shown_input.display(),
             flac.skipped_blocks()
         ));
     }
     drop(reader);
+    let audio_bytes = values * sample_bytes(format);
+    let compression = written.get() as f64 / audio_bytes.max(1) as f64;
+    progress.compression(compression, audio_bytes);
     if verify && let OutputFile::File { file, .. } = &mut output {
+        progress.stage("checking");
         file.rewind()?;
         let mut decoder = open(file, pool)?;
         check(&mut decoder, |done| {
@@ -83,13 +93,12 @@ fn encode_file(
     }
     output.finish((!is_pipe(&job.input)).then_some(&input.file))?;
 
-    let audio_bytes = values * sample_bytes(format);
     progress.reporter().note(&format!(
-        "{} -> {}: {}, {:.1}% of the audio",
-        job.input.display(),
-        job.output.display(),
+        "{} -> {}: {}, {:.1}%",
+        job.shown_input.display(),
+        job.shown_output.display(),
         size(written.get()),
-        100.0 * written.get() as f64 / audio_bytes.max(1) as f64
+        100.0 * compression
     ));
     Ok(())
 }
@@ -114,6 +123,7 @@ fn decode_file(
     let mut damaged = None;
     let mut checked = 0.0;
     if args.salvage {
+        progress.stage("checking");
         checked = 0.5;
         damaged = find_damage(&input.file, pool.clone(), |done| {
             progress.set(done * checked);
@@ -123,8 +133,11 @@ fn decode_file(
     if let Some(damaged) = damaged {
         return salvage(job, args, damaged, &input.file, progress);
     }
+    progress.stage("decoding");
     let mut decoder = open(&input.file, pool)?;
-    let total = audio_bytes(&mut decoder)?.max(1) as f64;
+    let bytes = audio_bytes(&mut decoder)?;
+    let total = bytes.max(1) as f64;
+    progress.compression(input.file.metadata()?.len() as f64 / total, bytes);
     let done = |written| progress.set(checked + (1.0 - checked) * written as f64 / total);
     let written = Cell::new(0);
     let mut output = OutputFile::create(&job.output, args.output.force)?;
@@ -143,8 +156,8 @@ fn decode_file(
     }
     output.finish((!is_pipe(&job.input)).then_some(&input.file))?;
 
-    let shown = job.output.display();
-    let input = job.input.display();
+    let shown = job.shown_output.display();
+    let input = job.shown_input.display();
     let size = size(written.get());
     progress
         .reporter()
@@ -160,6 +173,7 @@ fn salvage(
     input: &File,
     progress: &FileProgress,
 ) -> Result<()> {
+    progress.stage("decoding");
     let total = audio_bytes(&mut damaged.decoder)?.max(1) as f64;
     let done = |written| progress.set(0.5 + 0.5 * written as f64 / total);
     let written = Cell::new(0);
@@ -190,6 +204,7 @@ pub fn test(args: &TestArgs) -> Result<bool> {
     let plan = files::find_inputs(&args.inputs, CRAB);
     let pool = args.inputs.pool();
     let went_well = progress::run(&plan, &args.inputs, "intact", |job, progress| {
+        progress.stage("checking");
         let input = InputFile::open(&job.input)?;
         let problems = find_problems(&input.file, pool.clone(), |done| progress.set(done))?;
         if !problems.is_empty() {
@@ -197,7 +212,7 @@ pub fn test(args: &TestArgs) -> Result<bool> {
         }
         progress
             .reporter()
-            .note(&format!("{}: ok", job.input.display()));
+            .note(&format!("{}: ok", job.shown_input.display()));
         Ok(())
     });
     Ok(went_well)

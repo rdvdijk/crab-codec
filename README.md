@@ -57,6 +57,20 @@ crab decode song.crab && flac song.wav
 crab tag song.crab --export-tags - | metaflac --import-tags-from=- song.flac
 ```
 
+While it works, `crab` shows a line for each file, with the progress, the size and the time left:
+
+```text
+CRAB 1.0.0
+From: music
+To:   crab-music
+cd1/01 First song.flac -> 01 First song.crab: 29.8 MB, 42.4%
+cd1/02 Second song.flac  checking   80%  size 45.0%   0m03s left
+cd2/01 Third song.flac   encoding   31%  size 58.1%   0m09s left
+Total: 1 of 12 files   28%  size 48.4%   0m31s left
+```
+
+Sizes in percent are compared with the audio without compression. They can still change a little while a file is being encoded. `--quiet` only leaves the problems. All of this goes to standard error, so standard output can go to another program.
+
 ### What it supports
 
 - **Audio:** 8 to 24 bits, 1 to 8 channels, up to 768 kHz. 32-bit integer and floating-point audio is refused.

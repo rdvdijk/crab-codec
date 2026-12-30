@@ -68,10 +68,7 @@ fn describe(job: &Job, with_md5: bool, pool: Option<ThreadPool>) -> Result<Strin
     line("Length", format!("{} ({samples} samples)", clock(seconds)));
     let percentage = 100.0 * file_bytes as f64 / audio_bytes.max(1) as f64;
     let file_size = size(file_bytes);
-    line(
-        "Size",
-        format!("{file_size}, {percentage:.1}% of the audio"),
-    );
+    line("Size", format!("{file_size}, {percentage:.1}%"));
     match hash {
         Some(hash) => line("BLAKE3", hex(&hash)),
         None => line(

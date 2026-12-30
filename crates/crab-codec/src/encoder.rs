@@ -49,6 +49,8 @@ pub struct Encoder<W: Write> {
     hasher: AudioHasher,
     samples: u64,
     frame_bytes: Vec<u32>,
+    /// The sum of `frame_bytes`.
+    all_frame_bytes: u64,
 }
 
 impl<W: Write> Encoder<W> {
@@ -103,6 +105,7 @@ impl<W: Write> Encoder<W> {
             hasher: AudioHasher::default(),
             samples: 0,
             frame_bytes: Vec::new(),
+            all_frame_bytes: 0,
         })
     }
 
@@ -130,6 +133,18 @@ impl<W: Write> Encoder<W> {
             }
         }
         Ok(())
+    }
+
+    /// The size of the frames that were written so far, as a part of the size of their audio. `None`
+    /// before the first frame.
+    ///
+    /// With a pool, this is less than the audio that the encoder got, because frames are written once
+    /// they are ready.
+    pub fn compression(&self) -> Option<f64> {
+        // Only the last frame can be shorter, and that is not written before the end.
+        let moments = self.frame_bytes.len() as f64 * f64::from(self.header.frame_length);
+        let audio_bytes = moments * self.packing.moment_bytes() as f64;
+        (audio_bytes > 0.0).then_some(self.all_frame_bytes as f64 / audio_bytes)
     }
 
     /// Completes the file and returns the output.
@@ -166,7 +181,6 @@ impl<W: Write> Encoder<W> {
         while !self.frames.is_empty() {
             self.write_frame()?;
         }
-        let frame_bytes = self.frame_bytes.iter().map(|&bytes| u64::from(bytes)).sum();
         let footer = Footer {
             header: self.header,
             samples: self.samples,
@@ -178,11 +192,11 @@ impl<W: Write> Encoder<W> {
         self.output.flush()?;
         let summary = Summary {
             samples: Some(self.samples),
-            frame_bytes: Some(frame_bytes),
+            frame_bytes: Some(self.all_frame_bytes),
             ..self.summary
         };
         let around_frames = METADATA_START + self.metadata_bytes + footer.len();
-        let size = around_frames as u64 + frame_bytes;
+        let size = around_frames as u64 + self.all_frame_bytes;
         Ok((self.output, summary, size as i64))
     }
 
@@ -220,6 +234,7 @@ impl<W: Write> Encoder<W> {
             self.output.write_all(&header.to_bytes())?;
             self.output.write_all(&payload)?;
             self.frame_bytes.push(header.total_bytes() as u32);
+            self.all_frame_bytes += header.total_bytes() as u64;
         }
         Ok(())
     }

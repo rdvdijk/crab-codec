@@ -17,6 +17,10 @@ pub struct Job {
     pub input: PathBuf,
     /// The same as `input` if nothing is written.
     pub output: PathBuf,
+    /// The input for messages, without the folder in `Plan::from`.
+    pub shown_input: PathBuf,
+    /// The output for messages, without a folder that is clear from the other messages.
+    pub shown_output: PathBuf,
     pub input_bytes: u64,
 }
 
@@ -26,6 +30,10 @@ pub struct Plan {
     /// Files in folders whose output already exists.
     pub skipped: usize,
     pub problems: Vec<String>,
+    /// The folder with all inputs, if only one was given.
+    pub from: Option<PathBuf>,
+    /// The folder for all outputs, if one was given.
+    pub to: Option<PathBuf>,
 }
 
 struct Found {
@@ -35,11 +43,34 @@ struct Found {
     in_folder: bool,
 }
 
+impl Found {
+    fn shown(&self, from: Option<&PathBuf>) -> PathBuf {
+        if from.is_some() {
+            self.relative.clone()
+        } else {
+            self.path.clone()
+        }
+    }
+}
+
+fn only_folder(inputs: &Inputs) -> Option<PathBuf> {
+    match &inputs.files[..] {
+        [folder] if inputs.recursive && !is_pipe(folder) && folder.is_dir() => Some(folder.clone()),
+        _ => None,
+    }
+}
+
 /// The files to read, without output.
 pub fn find_inputs(inputs: &Inputs, extensions: &[&str]) -> Plan {
-    let mut plan = Plan::default();
+    let mut plan = Plan {
+        from: only_folder(inputs),
+        ..Plan::default()
+    };
     for found in find(inputs, extensions, &mut plan.problems) {
+        let shown = found.shown(plan.from.as_ref());
         plan.jobs.push(Job {
+            shown_output: shown.clone(),
+            shown_input: shown,
             input_bytes: size(&found.path),
             output: found.path.clone(),
             input: found.path,
@@ -50,7 +81,10 @@ pub fn find_inputs(inputs: &Inputs, extensions: &[&str]) -> Plan {
 
 /// The files to convert, with the files to write.
 pub fn plan(inputs: &Inputs, output: &Output, extensions: &[&str], new_extension: &str) -> Plan {
-    let mut plan = Plan::default();
+    let mut plan = Plan {
+        from: only_folder(inputs),
+        ..Plan::default()
+    };
     let found = find(inputs, extensions, &mut plan.problems);
     let target = output.output.as_deref();
     let to_folder = target.is_some_and(|target| {
@@ -69,6 +103,9 @@ pub fn plan(inputs: &Inputs, output: &Output, extensions: &[&str], new_extension
         return plan;
     }
 
+    if to_folder {
+        plan.to = target.map(Path::to_owned);
+    }
     let mut outputs = HashSet::new();
     for found in found {
         let output_path = match target {
@@ -100,7 +137,13 @@ pub fn plan(inputs: &Inputs, output: &Output, extensions: &[&str], new_extension
                 continue;
             }
         }
+        let shown_output = match output_path.file_name() {
+            Some(name) if to_folder || target.is_none() => name.into(),
+            _ => output_path.clone(),
+        };
         plan.jobs.push(Job {
+            shown_input: found.shown(plan.from.as_ref()),
+            shown_output,
             input_bytes: size(&found.path),
             input: found.path,
             output: output_path,
