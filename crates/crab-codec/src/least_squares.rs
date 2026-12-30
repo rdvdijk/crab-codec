@@ -26,6 +26,8 @@ pub struct LeastSquares {
     solvers: Vec<(Solver, Record)>,
     schedules: Vec<Schedule>,
     products: Box<Products>,
+    /// The average of all solvers.
+    prediction: i64,
     /// 1 if the current sample of the other channel is already known.
     ahead: usize,
     /// Samples before the current window.
@@ -45,6 +47,8 @@ struct Record {
 struct Schedule {
     block: usize,
     block_start: usize,
+    /// Sum of the squared errors in the block.
+    errors: f64,
     /// The most inputs that any of the solvers takes from the predicted channel.
     own: usize,
 }
@@ -59,6 +63,7 @@ impl LeastSquares {
                 None => schedules.push(Schedule {
                     block,
                     block_start: PADDING,
+                    errors: 0.0,
                     own,
                 }),
             }
@@ -75,6 +80,7 @@ impl LeastSquares {
                 .collect(),
             schedules,
             products: Box::new(Products::new()),
+            prediction: 0,
             ahead: usize::from(other_is_ahead),
             earlier: 0,
         }
@@ -103,16 +109,18 @@ impl LeastSquares {
             };
             record.prediction = prediction.clamp(-limit, limit);
         }
-        if let [(_, only)] = &self.solvers[..] {
-            return only.prediction;
-        }
-        let (mut sum, mut weights) = (0.0, 0.0);
-        for (_, record) in &self.solvers {
-            let weight = 1.0 / (record.square * record.square);
-            sum += weight * record.prediction as f64;
-            weights += weight;
-        }
-        ((sum / weights) as i64).clamp(-limit, limit)
+        self.prediction = if let [(_, only)] = &self.solvers[..] {
+            only.prediction
+        } else {
+            let (mut sum, mut weights) = (0.0, 0.0);
+            for (_, record) in &self.solvers {
+                let weight = 1.0 / (record.square * record.square);
+                sum += weight * record.prediction as f64;
+                weights += weight;
+            }
+            ((sum / weights) as i64).clamp(-limit, limit)
+        };
+        self.prediction
     }
 
     /// Must be called after each sample, once `own[at]` is known.
@@ -121,8 +129,15 @@ impl LeastSquares {
         /// Keeps the weights finite when a prediction is perfect.
         const LEAST: f64 = 4_096.0;
         const RATE: f64 = 1.0 / 64.0;
+        /// The square of one sample step, so that silence does not count for much more than quiet
+        /// sound.
+        const LEAST_ERROR: f64 = 65_536.0;
+        let sample = i64::from(own[at]) << PREDICTION_BITS;
+        let error = (sample - self.prediction) as f64;
+        for schedule in &mut self.schedules {
+            schedule.errors += error * error;
+        }
         if self.solvers.len() > 1 {
-            let sample = i64::from(own[at]) << PREDICTION_BITS;
             for (_, record) in &mut self.solvers {
                 let error = (sample - record.prediction) as f64;
                 record.square += (error * error + LEAST - record.square) * RATE;
@@ -142,12 +157,16 @@ impl LeastSquares {
             }
             let time = schedule.block_start..end;
             schedule.block_start = end;
+            // The least squares would otherwise mostly follow the few blocks with large errors.
+            let average = schedule.errors / time.len() as f64;
+            let weight = 1.0 / (average + LEAST_ERROR).sqrt();
+            schedule.errors = 0.0;
             self.products
                 .add_up(own, other, time, self.ahead, schedule.own);
             let stereo = other.is_some();
             for (solver, record) in &mut self.solvers {
                 if record.block == schedule.block {
-                    solver.learn(&self.products, stereo);
+                    solver.learn(&self.products, stereo, weight);
                 }
             }
         }
@@ -172,11 +191,11 @@ impl Solver {
     }
 
     #[inline(always)]
-    fn learn(&mut self, products: &Products, stereo: bool) {
+    fn learn(&mut self, products: &Products, stereo: bool, weight: f64) {
         match self {
-            Self::Small(system) => system.learn(products, stereo),
-            Self::Medium(system) => system.learn(products, stereo),
-            Self::Large(system) => system.learn(products, stereo),
+            Self::Small(system) => system.learn(products, stereo, weight),
+            Self::Medium(system) => system.learn(products, stereo, weight),
+            Self::Large(system) => system.learn(products, stereo, weight),
         }
     }
 }
@@ -192,13 +211,15 @@ struct System<
     const EQUATIONS: usize,
 > {
     /// Covariances of the inputs, with the sample to predict as the last row and column.
-    own: [[i64; ROWS]; ROWS],
-    cross: [[i64; OTHER]; ROWS],
-    other: [[i64; OTHER]; OTHER],
+    own: [[f64; ROWS]; ROWS],
+    cross: [[f64; OTHER]; ROWS],
+    other: [[f64; OTHER]; OTHER],
+    /// The weights of all blocks together.
+    weights: f64,
     for_own: [i32; OWN],
     for_other: [i32; OTHER],
-    /// Older blocks lose this part of their weight with every new block, as a power of two.
-    memory: u32,
+    /// Older blocks lose this part of their weight with every new block.
+    forgotten: f64,
 }
 
 impl<
@@ -217,12 +238,13 @@ impl<
             assert!(OWN <= MAX_OWN && OTHER <= MAX_OTHER);
         }
         Self {
-            own: [[0; ROWS]; ROWS],
-            cross: [[0; OTHER]; ROWS],
-            other: [[0; OTHER]; OTHER],
+            own: [[0.0; ROWS]; ROWS],
+            cross: [[0.0; OTHER]; ROWS],
+            other: [[0.0; OTHER]; OTHER],
+            weights: 0.0,
             for_own: [0; OWN],
             for_other: [0; OTHER],
-            memory: u32::from(settings.memory),
+            forgotten: 1.0 / f64::from(1_u32 << settings.memory),
         }
     }
 
@@ -237,11 +259,13 @@ impl<
     }
 
     #[inline(always)]
-    fn learn(&mut self, products: &Products, stereo: bool) {
-        age(&mut self.own, &products.own, self.memory);
+    fn learn(&mut self, products: &Products, stereo: bool, weight: f64) {
+        let kept = 1.0 - self.forgotten;
+        self.weights = self.weights * kept + weight;
+        age(&mut self.own, &products.own, kept, weight);
         if stereo {
-            age(&mut self.cross, &products.cross, self.memory);
-            age(&mut self.other, &products.other, self.memory);
+            age(&mut self.cross, &products.cross, kept, weight);
+            age(&mut self.other, &products.other, kept, weight);
         }
         self.solve(stereo);
     }
@@ -273,7 +297,7 @@ impl<
                 }
             }
         }
-        if let Some(solution) = equations.solve(self.own[OWN][OWN]) {
+        if let Some(solution) = equations.solve(self.own[OWN][OWN], self.weights * self.forgotten) {
             let coefficient = |i: usize| solution[i / 4][i % 4];
             self.for_own = std::array::from_fn(coefficient);
             self.for_other = std::array::from_fn(|i| coefficient(OWN + i));
@@ -383,15 +407,21 @@ fn multiply<const SYMMETRIC: bool, const ROWS: usize, const COLUMNS: usize>(
 }
 
 /// Reduces the weight of older blocks and adds the last rows and columns of a new one.
+///
+/// Sums that fade away in silence become 0, before they are so small that some programs make the
+/// processor round them to 0.
 #[inline(always)]
 fn age<const R: usize, const C: usize, const ROWS: usize, const COLUMNS: usize>(
-    sums: &mut [[i64; C]; R],
+    sums: &mut [[f64; C]; R],
     block: &[[i64; COLUMNS]; ROWS],
-    memory: u32,
+    kept: f64,
+    weight: f64,
 ) {
+    const LEAST: f64 = 1.0 / (1_u64 << 63) as f64;
     for (sums, block) in sums.iter_mut().zip(&block[ROWS - R..]) {
         for (sum, block) in sums.iter_mut().zip(&block[COLUMNS - C..]) {
-            *sum += block - (*sum >> memory);
+            let new = *sum * kept + *block as f64 * weight;
+            *sum = if new.abs() < LEAST { 0.0 } else { new };
         }
     }
 }
@@ -422,16 +452,17 @@ impl<const PARTS: usize, const ROWS: usize> Equations<PARTS, ROWS> {
     }
 
     #[inline(always)]
-    fn set(&mut self, row: usize, column: usize, value: i64) {
-        self.rows[row][column / 4].0[column % 4] = value as f64;
+    fn set(&mut self, row: usize, column: usize, value: f64) {
+        self.rows[row][column / 4].0[column % 4] = value;
     }
 
     /// Cholesky decomposition, which needs no sums along the rows. Such sums would be slow, or
     /// depend on the size of the vectors.
     ///
-    /// `energy` is the sum of squares of the predicted samples.
+    /// `energy` is the sum of squares of the predicted samples, and `weight` the average weight of
+    /// a block.
     #[inline(always)]
-    fn solve(mut self, energy: i64) -> Option<[[i32; 4]; PARTS]> {
+    fn solve(mut self, energy: f64, weight: f64) -> Option<[[i32; 4]; PARTS]> {
         /// Added to the diagonal, for inputs that are silent or depend on each other. The part
         /// that depends on the energy outweighs the rounding errors of the decomposition.
         const REGULARIZATION: f64 = 512.0;
@@ -439,8 +470,8 @@ impl<const PARTS: usize, const ROWS: usize> Equations<PARTS, ROWS> {
 
         let inputs = self.inputs;
         let diagonal = (0..inputs).map(|i| self.get(i, i));
-        let largest = diagonal.fold(energy as f64, f64::max);
-        let regularization = REGULARIZATION + largest * RELATIVE_REGULARIZATION;
+        let largest = diagonal.fold(energy, f64::max);
+        let regularization = REGULARIZATION * weight + largest * RELATIVE_REGULARIZATION;
         for i in 0..inputs {
             self.rows[i][i / 4].0[i % 4] += regularization;
         }
@@ -519,7 +550,7 @@ mod tests {
     }
 
     #[test]
-    fn solvers_do_not_affect_each_other() {
+    fn solvers_do_not_mix_up_their_sums() {
         let own = noise(4, 16, 3_000);
         let other = noise(5, 16, 3_000);
         let all = SIZES.map(solver);
@@ -527,6 +558,8 @@ mod tests {
             let mut model = LeastSquares::new(solvers, true);
             for at in PADDING..own.len() {
                 model.predict(&own, Some(&other), at, 1 << 24);
+                // Their average sets the weight of each block, which has to be the same for all.
+                model.prediction = 0;
                 model.update(&own, Some(&other), at);
             }
             let records = model.solvers.into_iter();

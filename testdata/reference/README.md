@@ -17,6 +17,7 @@ Small `.crab` files for testing decoders. Together they use every frame type and
 | `gaps-in-one-channel`, `gaps-fast` | One renumbered channel and one normal channel |
 | `amplified`, `amplified-fast` | Three channels with an amplification that is undone, each calculated in another way, with corrections |
 | `silence-in-one-channel` | One channel without sound, except at the end |
+| `fade-to-silence` | Sound, and then silence for so long that the sums of the solvers become 0 |
 | `unused-bits` | 16-bit audio stored as 24-bit |
 | `violin-fast`, `speech-mono`, `violin-normal`, `piano-max` | Recordings, with each preset |
 | `8-bit-3-channels`, `12-bit-5-channels`, `20-bit-8-channels`, `24-bit-6-channels` | Other bit depths and channel counts |

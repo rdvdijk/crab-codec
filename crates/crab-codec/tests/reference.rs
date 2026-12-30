@@ -232,6 +232,18 @@ fn cases() -> Vec<Case> {
             random(6, 16, 2, 1_500),
         ),
         case(
+            "fade-to-silence",
+            cd,
+            solvers(&[(8, 16, 1), (16, 128, 1)]),
+            12_000,
+            [
+                random(21, 16, 2, 300),
+                vec![0; 22_000],
+                random(22, 8, 2, 300),
+            ]
+            .concat(),
+        ),
+        case(
             "four-solvers",
             (44_100, 1, 16),
             solvers(&[(8, 16, 10), (32, 128, 7), (8, 64, 1), (16, 32, 4)]),

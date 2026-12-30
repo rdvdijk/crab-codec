@@ -8,6 +8,10 @@ use crate::simd::{Kernels, Weights};
 const MAX_PREDICTION: f32 = 4_294_967_296.0;
 /// Added to the power for each tap, to keep the steps small while the history is nearly empty.
 const POWER_PER_TAP: f64 = 65_536.0;
+/// The filter learns no more from an error than from one of this many times the average.
+const LARGEST_ERROR: f32 = 4.0;
+const SQUARE_RATE: f32 = 1.0 / 512.0;
+const LEAST_SQUARE: f32 = 4_096.0;
 const SPARE_HISTORY: usize = 4096;
 
 /// All its inputs and predictions are whole numbers. This keeps every other number far above the
@@ -19,6 +23,8 @@ pub struct Filter {
     own: Weighted,
     /// For inputs from the other channel.
     other: Option<Weighted>,
+    /// Average of the squared errors.
+    square: f32,
     /// What the filter still has to learn from the previous error.
     step: f32,
     prediction: f32,
@@ -33,6 +39,7 @@ impl Filter {
             least_power: POWER_PER_TAP * f64::from(taps),
             own: Weighted::new(filter.taps),
             other: (other_taps > 0).then(|| Weighted::new(other_taps)),
+            square: LEAST_SQUARE,
             step: 0.0,
             prediction: 0.0,
         }
@@ -72,7 +79,10 @@ impl Filter {
             power += other.power;
             other.adapt(kernels, step);
         }
-        self.step = self.rate * error / power as f32;
+        // A few very large errors would undo much of what the filter has learned.
+        let limit = LARGEST_ERROR * self.square.sqrt();
+        self.square += (error * error + LEAST_SQUARE - self.square) * SQUARE_RATE;
+        self.step = self.rate * error.clamp(-limit, limit) / power as f32;
         self.own.adapt(kernels, step);
         self.own.push(input);
         error

@@ -2,7 +2,7 @@
 
 **CRAB: Completely Reversible Audio Bitstream** stores integer audio without loss. This document describes everything that is needed to write a decoder. Files use the extension `.crab`.
 
-**Status:** version 5, not final yet. It becomes final with the first release of CRAB. Versions 1 to 4 were used during development and were never released. A decoder for one version cannot read the others.
+**Status:** version 6, not final yet. It becomes final with the first release of CRAB. Versions 1 to 5 were used during development and were never released. A decoder for one version cannot read the others.
 
 [tools/reference-decoder/crab_decode.py](tools/reference-decoder/crab_decode.py) is a slow decoder that follows this document step by step. The files in [testdata/reference](testdata/reference) are for testing other decoders.
 
@@ -46,7 +46,7 @@ A **sample** is one number for one channel. "Samples per channel" counts moments
 | Offset | Type | Contents |
 | ---: | --- | --- |
 | 0 | 4 bytes | `CRAB` in ASCII |
-| 4 | `u8` | Format version: 4. Development versions used 0 to 3 |
+| 4 | `u8` | Format version: 6. Development versions used 0 to 5 |
 | 5 | `u8` | Sample type: 0 for signed integers. Other values are reserved |
 | 6 | `u8` | Bits per sample, 8 to 24 |
 | 7 | `u8` | Channels, 1 to 8 |
@@ -390,10 +390,22 @@ square = square + (error * error + 4096 - square) * (1 / 64)
 
 The coefficients of a solver change after samples 16, 32 and 64 of the frame, counting from 1, and after every multiple of its block length. A **block** is the samples since the previous change.
 
-There is a sum `S[i][j]` for each pair of inputs, a sum `T[i]` for each input, and one sum `E`. All are integers and start at 0. At each change, first update every sum `X` with the block, where `y` is the sample at `t`:
+Blocks that were hard to predict count for less. The `weight` of a block follows from the errors of `first` (section 6.1), which is the prediction of all solvers together. These numbers and the sums below are `f64`:
 
 ```text
-X = X - (X >> memory) + (sum of the products over all t in the block)
+errors = sum(f64(sample * 256 - first) * f64(sample * 256 - first) over all samples in the block)
+weight = 1 / sqrt(errors / (number of samples in the block) + 65536)
+kept = 1 - 2^-memory
+weights = weights * kept + weight
+```
+
+`weights` belongs to the solver and starts at 0.
+
+There is a sum `S[i][j]` for each pair of inputs, a sum `T[i]` for each input, and one sum `E`. All start at 0. At each change, first update every sum `X` with the block, where `y` is the sample at `t`. The sum of the products is a 64-bit integer:
+
+```text
+X = X * kept + f64(sum of the products over all t in the block) * weight
+if abs(X) < 2^-63: X = 0
 ```
 
 The products are `z[i] * z[j]` for `S[i][j]`, `z[i] * y` for `T[i]`, and `y * y` for `E`.
@@ -401,10 +413,10 @@ The products are `z[i] * z[j]` for `S[i][j]`, `z[i] * y` for `T[i]`, and `y * y`
 Then solve for the new coefficients. All numbers here are `f64`, except the coefficients `c`, which are integers. If the calculation **fails**, all coefficients keep their old values.
 
 ```text
-M[i][j] = f64(S[i][j]) for all i and all j <= i
-v[i] = f64(T[i]) for all i
-largest = max(f64(E), M[0][0], M[1][1], …, M[N-1][N-1])
-extra = 512 + largest * 2^-20
+M[i][j] = S[i][j] for all i and all j <= i
+v[i] = T[i] for all i
+largest = max(E, M[0][0], M[1][1], …, M[N-1][N-1])
+extra = 512 * (weights * 2^-memory) + largest * 2^-20
 for i in 0..N:
     M[i][i] = M[i][i] + extra
 
@@ -437,6 +449,7 @@ All numbers in this section are `f32`, except `power`, which is `f64`. The filte
 
 Each filter also has:
 
+- `square`, the average of its squared errors, which starts at 4096
 - `step`, which starts at 0
 - `p`, its prediction, which starts at 0. It is always a whole number
 - `m`, its share in the mix, which starts at 1
@@ -487,11 +500,14 @@ Then update the filters in order. The first one has `actual` as its input. The i
 
 ```text
 error = input - p
+limit = 4 * sqrt(square)
+square = square + (error * error + 4096 - square) * (1 / 512)
+limited = min(max(error, -limit), limit)
 old_step = step
 total = 65536 * (taps of all parts together) + power of the first part       (f64)
 if there is a second part:
     total = total + power of the second part
-step = (rate / 65536) * error / f32(total)
+step = (rate / 65536) * limited / f32(total)
 
 for each part:
     for i in 0..taps:
@@ -796,7 +812,7 @@ Each row has `end[0]` to `end[15]`: the probability of each symbol together with
 
 An encoder may make any choice that a decoder can follow. This section describes the current one.
 
-- **Frame length:** 2 seconds, but at least 16,384 samples per channel.
+- **Frame length:** 2 seconds, or 4 seconds for the preset `max`, but at least 16,384 samples per channel.
 - **Frame type:** constant if possible. Verbatim if that is smaller. Otherwise stored for the preset `fast`, and adaptive for the others.
 - **Unused bits:** the largest number that fits all samples of the frame.
 - **Solvers and filters** for each preset. Solvers are written as samples/block/memory, and filters as taps + taps for the other channel:
@@ -804,9 +820,9 @@ An encoder may make any choice that a decoder can follow. This section describes
 | Preset | Solvers | Filters |
 | --- | --- | --- |
 | `normal` | 16/128/4, 8/128/2 | 512 + 128, 256 + 32, 16 |
-| `max` | 32/128/6, 16/128/4, 16/128/2, 8/32/2 | 1,024 + 256, 512 + 32, 128, 32, 16 |
+| `max` | 32/128/6, 16/128/4, 16/128/2, 8/32/2 | 1,024 + 256, 512 + 32, 256 + 32, 32 + 16, 16 |
 
-- **Learning rates:** for `normal`, 5,500 for the two longest filters and 2,949 for the last. For `max`, 2,949 for 16 and 32 taps, 3,933 for 128 taps, and 2,622 for 512 and 1,024 taps.
+- **Learning rates:** for `normal`, 5,500 for the two longest filters and 2,949 for the last. For `max`, 3,671 for the two longest, 5,506 for the third and 4,128 for the last two.
 - **Stored coefficients:** calculated with least squares from the sums of products over each block. One solution shows how much every number of coefficients would leave over. Together with the estimated size of the coefficients, this gives the number of coefficients, the shift and the division into blocks. The number of coefficients is a multiple of 4, and the shift is 4 to 14.
 - **Amplification:** the spacing of the sample values shows as a peak in the spectrum of a histogram of the quiet ones. A peak can stand for two different factors. Each is tried if it saves at least about 0.1 bits per sample.
 - **Renumbering:** tried if there are more samples in the frame than values between the lowest and highest one, and fewer than 95% of the values that are no louder than the average magnitude are used.

@@ -76,7 +76,7 @@ For a lossless codec, the bitrate says nothing about the quality, because the qu
 - WAV files are restored byte for byte, including everything in the file that is not audio.
 - FLAC files are accepted as input. The audio and the tags are kept, but the FLAC file itself can't be restored.
 
-The violin recording needs 882,000 bytes without compression, 470,511 bytes as the FLAC file in this project, and 418,343 bytes with CRAB's normal preset.
+The violin recording needs 882,000 bytes without compression, 470,511 bytes as the FLAC file in this project, and 418,017 bytes with CRAB's normal preset.
 
 > **Similar:** WavPack, Monkey's Audio, OptimFROG and Sac also restore a WAV file byte for byte. FLAC does so with the option `--keep-foreign-metadata`.
 >
@@ -94,13 +94,13 @@ Most codecs cut the audio into pieces and compress each one on its own. Such a p
 
 There is a price. At the start of a frame, the codec knows nothing about the audio yet, so the first predictions are poor. Short frames cost more space for that reason. Long frames take more memory, and seeking is slower.
 
-### CRAB: frames of two seconds
+### CRAB: frames of two or four seconds
 
 ![Five seconds of audio, cut into frames that each go to another processor core](figures/frames.svg)
 
-*The recording gets three frames. The last one is shorter.*
+*With frames of two seconds, the recording gets three frames. The last one is shorter.*
 
-- A frame has **2 seconds** of audio, but at least 16,384 samples per channel. That is long for a codec: FLAC frames usually have about 0.1 seconds. CRAB learns while it works, so it needs the length to make learning worthwhile.
+- A frame has **2 seconds** of audio, or **4 seconds** with the preset `max`, but at least 16,384 samples per channel. That is long for a codec: FLAC frames usually have about 0.1 seconds. CRAB learns while it works, so it needs the length to make learning worthwhile. The long filters of `max` learn most slowly, so they gain most from longer frames.
 - Frames don't depend on each other in any way. Both encoding and decoding use all cores of the computer.
 - All frames have the same length, except the last one.
 
@@ -239,6 +239,8 @@ Music changes, so old audio should count less than new audio. Before a solver ad
 
 *The two solvers of the preset `normal`. The height of each bar shows how much that block counts.*
 
+Loud and unpredictable moments would have too much influence on the sums, because large errors weigh so much in least squares. So a block that was hard to predict counts for less.
+
 No single memory is right for all music, so CRAB runs several solvers side by side:
 
 - `normal` has two, and `max` has four. They differ in the number of coefficients, in memory, and in how often they calculate.
@@ -261,6 +263,7 @@ Its filters look back much further: up to 512 samples for `normal`, and 1,024 fo
 *A sketch of an adaptive filter with 8 taps.*
 
 - **How large is a step?** That is the **learning rate**. If it is too small, the filter learns slowly. If it is too large, the filter becomes nervous and makes errors of its own. CRAB divides the step by the loudness of the input, so that quiet and loud music learn equally fast. This is called **normalized** LMS, or NLMS.
+- **A few very large errors must not spoil what a filter has learned.** So it learns no more from an error than from one of four times the recent average.
 - **The filters form a cascade.** The longest one comes first, and each filter predicts what the one before it left over. `normal` has three filters and `max` has five.
 - **The longest filters also see the other channel:** what the solvers left over there. These are the first two, both in `normal` and in `max`.
 - **Learning is one sample late.** The weights learn from the error of the sample before the last one. That makes the prediction hardly worse. In return, the processor can work on two steps at the same time.
@@ -282,13 +285,13 @@ This is a real sample from the recording, with the preset `normal`:
 
 | Step | Value |
 | --- | ---: |
-| First solver | 383.7 |
-| Second solver | 390.3 |
-| Average, where the solver with the smallest errors counts most | 386.5 |
-| The three filters together add | 88.4 |
-| Prediction, rounded up to a whole number | 475 |
+| First solver | 383.3 |
+| Second solver | 390.5 |
+| Average, where the solver with the smallest errors counts most | 386.4 |
+| The three filters together add | 90.4 |
+| Prediction, rounded up to a whole number | 477 |
 | The real sample | 520 |
-| **Error that is stored** | **45** |
+| **Error that is stored** | **43** |
 
 ### CRAB: the same result on every computer
 
@@ -373,7 +376,7 @@ Errors can be large, and it isn't practical to learn a probability for each poss
 
 ![A prediction error becomes a number whose highest bits are modelled and whose low bits are not](figures/split.svg)
 
-*The error of 45 from the example above, with the number of bits that it really took.*
+*The error of 43 from the example above, with the number of bits that it really took.*
 
 1. **Remove the sign.** The errors 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4. Small errors stay small numbers. This is often called **zigzag** coding.
 2. **Split off the low bits.** CRAB looks at the size of the latest errors to choose how many. Low bits are practically random, so they are stored as they are.
@@ -561,7 +564,7 @@ python3 tools/documentation/build.py --trace
 The script calculates the figures with real data, and takes the last figure from the latest folder in `benchmarks/runs`. **It does not change numbers in this text.** Check these by hand:
 
 - The sizes of the violin recording, in [Digital audio](#crab-what-it-accepts)
-- The [example of one sample](#crab-one-sample-from-start-to-end), and the 45 and 46% in captions
+- The [example of one sample](#crab-one-sample-from-start-to-end), and the 43 and 46% in captions
 - The average errors of 78 and 62, in [Pairs of channels](#crab-pairs-of-channels)
 - The two entropies, in [Common things get short codes](#general-common-things-get-short-codes)
 - The comparisons with other codecs, because those change too. [Where this comes from](#crab-where-this-comes-from) lists the sources
@@ -593,7 +596,7 @@ The script calculates the figures with real data, and takes the last figure from
 | Filter | A calculation where each output is a weighted sum of recent inputs |
 | Format | The description of what a file looks like, byte by byte |
 | Forward adaptation | Calculating coefficients in advance and storing them in the file |
-| Frame | A piece of audio that is compressed on its own. In CRAB, 2 seconds |
+| Frame | A piece of audio that is compressed on its own. In CRAB, 2 or 4 seconds |
 | Hash | A long checksum that is different for every recording in practice |
 | Index | The part of a file that says where each frame starts |
 | Lane | One of several ANS states that share the same bytes |

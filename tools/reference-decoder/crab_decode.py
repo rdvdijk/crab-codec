@@ -89,7 +89,7 @@ class Reader:
 class FileHeader:
     def __init__(self, data):
         require(data[:4] == b"CRAB", "not a CRAB file")
-        require(data[4] == 5, "unknown format version")
+        require(data[4] == 6, "unknown format version")
         fields = Reader(data).checked(24)
         fields.take(5)
         require(fields.number(1) == 0, "unknown sample type")
@@ -472,11 +472,14 @@ class FirstStage:
     def __init__(self, solvers, has_other, limit):
         self.solvers = [Solver(*solver, has_other, limit) for solver in solvers]
         self.limit = limit
+        self.prediction = 0
 
     def predict(self, own, other):
         predictions = [solver.predict(own, other) for solver in self.solvers]
-        if len(predictions) == 1:
-            return predictions[0]
+        self.prediction = predictions[0] if len(predictions) == 1 else self.average()
+        return self.prediction
+
+    def average(self):
         total = weights = 0.0
         for solver in self.solvers:
             weight = 1 / (solver.square * solver.square)
@@ -485,10 +488,11 @@ class FirstStage:
         return clamp(math.trunc(total / weights), -self.limit * 256, self.limit * 256)
 
     def update(self, sample):
+        first_error = float(sample * 256 - self.prediction)
         for solver in self.solvers:
             error = float(sample * 256 - solver.prediction)
             solver.square += (error * error + 4096 - solver.square) * (1 / 64)
-            solver.update(sample)
+            solver.update(sample, first_error)
 
 
 class Solver:
@@ -501,9 +505,11 @@ class Solver:
         self.n = samples + samples // 2 if has_other else samples
         self.limit = limit
         self.c = [0] * self.n
-        self.s = [[0] * self.n for _ in range(self.n)]
-        self.t = [0] * self.n
-        self.e = 0
+        self.s = [[0.0] * self.n for _ in range(self.n)]
+        self.t = [0.0] * self.n
+        self.e = 0.0
+        self.weights = 0.0
+        self.errors = 0.0
         self.block = []
         self.count = 0
 
@@ -515,8 +521,9 @@ class Solver:
         self.prediction = clamp(total >> 16, -self.limit * 256, self.limit * 256)
         return self.prediction
 
-    def update(self, y):
+    def update(self, y, first_error):
         self.block.append((self.z, y))
+        self.errors += first_error * first_error
         self.count += 1
         if self.count in (16, 32, 64) or self.count % self.block_length == 0:
             self.add_block()
@@ -524,10 +531,16 @@ class Solver:
             if solution is not None:
                 self.c = solution
             self.block = []
+            self.errors = 0.0
 
     def add_block(self):
+        kept = 1 - 2**-self.memory
+        weight = 1 / math.sqrt(self.errors / len(self.block) + 65_536)
+        self.weights = self.weights * kept + weight
+
         def age(x, products):
-            return int64(x - (x >> self.memory) + sum(products))
+            x = x * kept + float(int64(sum(products))) * weight
+            return 0.0 if abs(x) < 2**-63 else x
 
         columns = list(zip(*(z for z, _ in self.block), strict=True))
         targets = [y for _, y in self.block]
@@ -541,10 +554,10 @@ class Solver:
     def solve(self):
         # Python's own floating-point numbers have 64 bits.
         n = self.n
-        m = [[float(x) for x in row] for row in self.s]
-        v = [float(x) for x in self.t]
-        largest = max(float(self.e), *(m[i][i] for i in range(n)))
-        extra = 512 + largest * 2**-20
+        m = [list(row) for row in self.s]
+        v = list(self.t)
+        largest = max(self.e, *(m[i][i] for i in range(n)))
+        extra = 512 * (self.weights * 2**-self.memory) + largest * 2**-20
         for i in range(n):
             m[i][i] += extra
 
@@ -611,6 +624,7 @@ class Filter:
         self.parts = [Part(count) for count in taps]
         self.extra = 65_536 * sum(taps)
         self.rate = rate / 65_536
+        self.square = 4096.0
         self.step = 0.0
         self.p = 0.0
         self.m = 1.0
@@ -629,7 +643,11 @@ class Filter:
         total = self.extra + self.parts[0].power
         if len(self.parts) == 2:
             total += self.parts[1].power
-        self.step = f32(f32(self.rate * error) / f32(total))
+        limit = f32(4 * f32(math.sqrt(self.square)))
+        change = f32(f32(f32(error * error) + 4096) - self.square)
+        self.square = f32(self.square + f32(change * (1 / 512)))
+        limited = min(max(error, -limit), limit)
+        self.step = f32(f32(self.rate * limited) / f32(total))
         for part in self.parts:
             part.learn(old_step)
         self.parts[0].add(value)

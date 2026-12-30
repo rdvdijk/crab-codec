@@ -73,11 +73,11 @@ impl Settings {
         Self::new(
             &[(32, 128, 6), (16, 128, 4), (16, 128, 2), (8, 32, 2)],
             &[
-                (1024, 256, 2622),
-                (512, 32, 2622),
-                (128, 0, 3933),
-                (32, 0, 2949),
-                (16, 0, 2949),
+                (1024, 256, 3671),
+                (512, 32, 3671),
+                (256, 32, 5506),
+                (32, 16, 4128),
+                (16, 0, 4128),
             ],
         )
     }
@@ -89,6 +89,18 @@ impl Settings {
             solvers.iter().map(solver).collect(),
             filters.iter().map(filter).collect(),
         ))
+    }
+
+    /// The longest filters need the most time to learn. Longer frames also use more memory.
+    pub(crate) fn frame_seconds(&self) -> u32 {
+        match self {
+            Self::Adaptive(adaptive)
+                if adaptive.filters.iter().any(|filter| filter.taps >= 1024) =>
+            {
+                4
+            }
+            _ => 2,
+        }
     }
 
     pub(crate) fn is_valid(&self) -> bool {
@@ -137,7 +149,6 @@ impl Solver {
         }
     }
 
-    /// The longest memory keeps the sums of products within 64 bits.
     fn is_valid(&self) -> bool {
         matches!(self.samples, 8 | 16 | 32)
             && matches!(self.block, 16 | 32 | 64 | 128)

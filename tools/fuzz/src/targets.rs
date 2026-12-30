@@ -62,7 +62,7 @@ fn with_checksum(mut bytes: Vec<u8>) -> Vec<u8> {
 }
 
 fn file_header(bits: u8, channels: u8, frame_length: u32) -> Vec<u8> {
-    let mut header = Vec::from(*b"CRAB\x05\0");
+    let mut header = Vec::from(*b"CRAB\x06\0");
     header.extend([bits, channels]);
     for field in [48_000, 0, frame_length] {
         header.extend(field.to_le_bytes());

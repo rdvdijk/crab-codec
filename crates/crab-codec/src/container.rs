@@ -16,7 +16,7 @@ use crate::metadata::length;
 use std::io::{self, Read, Seek, SeekFrom};
 
 const MAGIC: [u8; 4] = *b"CRAB";
-const VERSION: u8 = 5;
+const VERSION: u8 = 6;
 const INTEGER_SAMPLES: u8 = 0;
 
 /// Both markers start with the same bytes, so that one search finds either.

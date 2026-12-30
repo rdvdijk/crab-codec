@@ -50,7 +50,7 @@ PCM → split into frames → per frame, in parallel:
 ### Frames
 
 - Each frame decodes without any other frame.
-- About 2 seconds per frame. Frames of 4 seconds save 0.1% more but take almost twice as much memory, and frames of 1 second cost 0.2%.
+- About 2 seconds per frame, or 4 seconds for `max`. When this was chosen, frames of 4 seconds saved 0.1% more but took almost twice as much memory, and frames of 1 second cost 0.2%.
 - Frame types: silence/constant, compressed, and raw PCM. The raw fallback means incompressible audio grows only by the size of the headers.
 - Detect unused low bits, for example 16-bit audio stored as 24-bit.
 - Renumber the samples of a channel when it skips many values, which digital gain can cause. The encoder keeps this only if the frame gets smaller.
@@ -82,7 +82,7 @@ A range coder with adaptive probabilities. A power of two that follows the recen
 | --- | --- | ---: | --- |
 | `fast` | Much faster decoding, still smaller than FLAC | none, stored coefficients | none |
 | `normal` | Default; must meet the FLAC size goal | 2 | 512 + 128 of the other channel, 256 + 32, 16 |
-| `max` | Smallest files, slowest in both directions | 4 | 1024 + 256 of the other channel, 512 + 32, 128, 32, 16 |
+| `max` | Smallest files, slowest in both directions | 4 | 1024 + 256 of the other channel, 512 + 32, 256 + 32, 32 + 16, 16 |
 
 These settings are stored in each frame, so the decoder does not need to know about presets.
 
@@ -294,7 +294,8 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] Lower the memory use without changing the files. See [Results](#memory-use-2026-12-28)
 - [x] Measure `benchmarks/report.html` again, with format version 5
 - [x] New settings for `normal`. See [Results](#new-settings-for-normal-2026-12-30)
-- [ ] Decide about new settings for `max`, which would save about 0.1%. See [Results](#settings-for-concert-recordings-2026-12-30)
+- [x] Improve `max` further, with format version 6. See [Results](#ideas-for-max-2026-12-30)
+- [ ] Measure `benchmarks/report.html` again, with format version 6
 - [ ] Version 1.0. The version is now `1.0.0-rc.1`, until macOS is tested or released as untested
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
@@ -384,6 +385,7 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-29 | Format version 4: a channel that was amplified after it had its final number of bits is stored as it was before. The file says how the program calculated, and has corrections for samples that still differ. See [Results](#amplified-audio-2026-12-29) |
 | 2026-12-29 | Format version 5: an amplified channel can also have a constant offset, and a channel that is the same as the one before it is stored only once. The encoder no longer estimates whether such a change helps, but compares the sizes. See [Results](#live-music-corpus-2026-12-29) |
 | 2026-12-30 | `normal` gets longer filters, chosen with the live music corpus: concert recordings become about 0.8% smaller, for about a third more time |
+| 2026-12-30 | Format version 6: loud errors count less while the solvers and filters learn, which helps `normal` and `max`. `max` gets new filters and frames of 4 seconds, for more memory. Two filter cascades side by side are left out, because they nearly halve the speed for less than 0.1%. See [Results](#ideas-for-max-2026-12-30) |
 
 ## Results
 
@@ -870,3 +872,19 @@ Total size compared with `flac -8 -e -p`, and speed as encoding / decoding, befo
 - **Not everything gets smaller:** 8 of the 47 files became larger, one by 1.4% and the others by at most 0.51%. All are still smaller than with FLAC.
 - **`max` is now only 0.3% smaller than `normal`** and takes a bit more than twice as long. One file is 0.6% larger with `max`.
 - **The live music corpus** was not measured again as a whole. The numbers for all 2,574 recordings are from before this change.
+
+### Ideas for `max`, 2026-12-30
+
+An experimental copy of the codec was tried on 12 seconds of tuning recordings from the live music corpus. The best ideas were then measured on 100 recordings that were kept aside and 40 excerpts of the open tuning set. Average size compared with the current `max`, where each row adds to the one before it:
+
+| | Kept aside | Open set | Time |
+| --- | ---: | ---: | ---: |
+| New filter settings | -0.12% | -0.02% | ×1.13 to 1.25 |
+| Loud errors count less while learning | -0.18% | -0.16% | ×1.17 to 1.26 |
+| Frames of 4 seconds instead of 2 | -0.32% | -0.24% | ×1.10 to 1.16 |
+| Two filter cascades side by side, one slow and one quick | -0.39% | -0.32% | ×1.7 to 1.9 |
+
+- **Loud errors count less** in two places. The solvers give a block less weight if it was hard to predict, and the filters limit the size of an error to four times the average. This also makes `normal` smaller, by 0.07% (kept aside) and 0.19% (open set), without measurable extra time. It changes the format.
+- **Longer frames** need more memory, and make a file with many changes in volume up to 4% larger, probably because a frame can undo only one amplification per channel. Everything else gets smaller. They do not change the format.
+- **No gain:** higher learning rates at the start of a frame, going through the start of a frame twice, a filter of 2,048 taps, weighting the solvers in another way, a second cascade with fewer filters. Other solvers gave at most 0.03% for 25% more time.
+- **Built:** the first three rows, as format version 6. The codec gives the same sizes as the experiment, and the Python decoder reads all 32 reference files.

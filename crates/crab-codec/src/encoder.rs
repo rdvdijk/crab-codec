@@ -11,7 +11,6 @@ use crate::settings::Settings;
 use std::io::Write;
 use std::sync::Arc;
 
-const FRAME_SECONDS: u32 = 2;
 /// Keeps very low sample rates from spending most of the file on frame headers.
 const MIN_DEFAULT_FRAME_LENGTH: u32 = 1 << 14;
 
@@ -19,7 +18,8 @@ const MIN_DEFAULT_FRAME_LENGTH: u32 = 1 << 14;
 #[non_exhaustive]
 pub struct EncoderOptions {
     pub settings: Settings,
-    /// Samples per channel in each frame. About 2 seconds if this is `None`.
+    /// Samples per channel in each frame. If this is `None`, about 4 seconds for settings with a filter
+    /// of 1,024 taps or more, and 2 seconds for others.
     pub frame_length: Option<u32>,
     pub metadata: Vec<MetadataBlock>,
     /// Encodes on these threads instead of the calling one. The memory in use grows with their number.
@@ -63,9 +63,9 @@ impl<W: Write> Encoder<W> {
         if !options.settings.is_valid() {
             return Err(Error::InvalidInput("the settings are invalid"));
         }
-        let frame_length = options
-            .frame_length
-            .unwrap_or_else(|| (format.sample_rate * FRAME_SECONDS).max(MIN_DEFAULT_FRAME_LENGTH));
+        let frame_length = options.frame_length.unwrap_or_else(|| {
+            (format.sample_rate * options.settings.frame_seconds()).max(MIN_DEFAULT_FRAME_LENGTH)
+        });
         if !(1..=MAX_FRAME_LENGTH).contains(&frame_length) {
             return Err(Error::InvalidInput("the frame length is out of range"));
         }
