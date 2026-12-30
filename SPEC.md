@@ -803,10 +803,10 @@ An encoder may make any choice that a decoder can follow. This section describes
 
 | Preset | Solvers | Filters |
 | --- | --- | --- |
-| `normal` | 16/128/4, 8/128/1 | 256 + 32, 32, 16 |
+| `normal` | 16/128/4, 8/128/2 | 512 + 128, 256 + 32, 16 |
 | `max` | 32/128/6, 16/128/4, 16/128/2, 8/32/2 | 1,024 + 256, 512 + 32, 128, 32, 16 |
 
-- **Learning rates:** 2,949 for 16 and 32 taps, 3,933 for 128 and 256 taps, and 2,622 for 512 and 1,024 taps.
+- **Learning rates:** for `normal`, 5,500 for the two longest filters and 2,949 for the last. For `max`, 2,949 for 16 and 32 taps, 3,933 for 128 taps, and 2,622 for 512 and 1,024 taps.
 - **Stored coefficients:** calculated with least squares from the sums of products over each block. One solution shows how much every number of coefficients would leave over. Together with the estimated size of the coefficients, this gives the number of coefficients, the shift and the division into blocks. The number of coefficients is a multiple of 4, and the shift is 4 to 14.
 - **Amplification:** the spacing of the sample values shows as a peak in the spectrum of a histogram of the quiet ones. A peak can stand for two different factors. Each is tried if it saves at least about 0.1 bits per sample.
 - **Renumbering:** tried if there are more samples in the frame than values between the lowest and highest one, and fewer than 95% of the values that are no louder than the average magnitude are used.

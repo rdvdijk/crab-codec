@@ -81,7 +81,7 @@ A range coder with adaptive probabilities. A power of two that follows the recen
 | Preset | Purpose | Solvers | Adaptive filters (taps) |
 | --- | --- | ---: | --- |
 | `fast` | Much faster decoding, still smaller than FLAC | none, stored coefficients | none |
-| `normal` | Default; must meet the FLAC size goal | 2 | 256 + 32 of the other channel, 32, 16 |
+| `normal` | Default; must meet the FLAC size goal | 2 | 512 + 128 of the other channel, 256 + 32, 16 |
 | `max` | Smallest files, slowest in both directions | 4 | 1024 + 256 of the other channel, 512 + 32, 128, 32, 16 |
 
 These settings are stored in each frame, so the decoder does not need to know about presets.
@@ -293,7 +293,8 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] README and API documentation
 - [x] Lower the memory use without changing the files. See [Results](#memory-use-2026-12-28)
 - [x] Measure `benchmarks/report.html` again, with format version 5
-- [ ] Decide about new settings for `normal` and `max`. See [Results](#settings-for-concert-recordings-2026-12-30)
+- [x] New settings for `normal`. See [Results](#new-settings-for-normal-2026-12-30)
+- [ ] Decide about new settings for `max`, which would save about 0.1%. See [Results](#settings-for-concert-recordings-2026-12-30)
 - [ ] Version 1.0. The version is now `1.0.0-rc.1`, until macOS is tested or released as untested
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
@@ -382,6 +383,7 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-29 | Damage in the last 8 bytes of a file is reported too, as the specification asks. No audio is lost then, and `--salvage` still restores the original WAV file |
 | 2026-12-29 | Format version 4: a channel that was amplified after it had its final number of bits is stored as it was before. The file says how the program calculated, and has corrections for samples that still differ. See [Results](#amplified-audio-2026-12-29) |
 | 2026-12-29 | Format version 5: an amplified channel can also have a constant offset, and a channel that is the same as the one before it is stored only once. The encoder no longer estimates whether such a change helps, but compares the sizes. See [Results](#live-music-corpus-2026-12-29) |
+| 2026-12-30 | `normal` gets longer filters, chosen with the live music corpus: concert recordings become about 0.8% smaller, for about a third more time |
 
 ## Results
 
@@ -837,7 +839,7 @@ Most of the gain in the tuning set comes from the three tracks of one amplified 
 
 ### Settings for concert recordings, 2026-12-30
 
-About 50 combinations of settings were tried on 12 seconds of 150 recordings from the tuning half of the live music corpus. The best were then measured once on 100 recordings that were kept aside, and on 40 excerpts of the open tuning set. Average size compared with the current `normal`:
+About 50 combinations of settings were tried on 12 seconds of 150 recordings from the tuning half of the live music corpus. The best were then measured once on 100 recordings that were kept aside, and on 40 excerpts of the open tuning set. Average size compared with `normal` as it was then:
 
 | Settings | Kept aside | Open set | Time |
 | --- | ---: | ---: | ---: |
@@ -849,4 +851,22 @@ About 50 combinations of settings were tried on 12 seconds of 150 recordings fro
 - **The settings:** both long filters of the new `normal` learn at 5,500 and the last one at 2,949, and the second solver has a memory of 2 instead of 1. The filters of the new `max` learn at 3,671, 3,671, 5,506, 4,128 and 4,128.
 - **Time** was measured while other work was running, so it is not exact.
 - **Not everything gets smaller** with the new `normal`: 4 of the 100 kept-aside excerpts became at most 0.13% larger, and 8 of the 40 open ones at most 1.2%.
-- **The presets have not changed.** This is a choice between size and speed.
+- **Decision:** `normal` gets the new settings. `max` stays as it is for now.
+
+### New settings for `normal`, 2026-12-30
+
+Total size compared with `flac -8 -e -p`, and speed as encoding / decoding, before and after:
+
+| | Before | After |
+| --- | ---: | ---: |
+| Tuning set | -9.73% | -10.08% |
+| Held-out set | -5.28% | -5.51% |
+| One thread | 52× / 64× | 41× / 48× |
+| 20 threads | 202× / 261× | 154× / 178× |
+| Memory with 20 threads | 26 / 29 MiB | 28 / 30 MiB |
+
+- **Smaller gain than for concerts:** the files of the open sets became 0.39% and 0.24% smaller in total.
+- **Slower:** encoding takes 27 to 31% longer. Decoding takes 34% longer on one thread and 46% longer on 20.
+- **Not everything gets smaller:** 8 of the 47 files became larger, one by 1.4% and the others by at most 0.51%. All are still smaller than with FLAC.
+- **`max` is now only 0.3% smaller than `normal`** and takes a bit more than twice as long. One file is 0.6% larger with `max`.
+- **The live music corpus** was not measured again as a whole. The numbers for all 2,574 recordings are from before this change.

@@ -267,7 +267,7 @@ def pair(_):
 def memory(_):
     d = Drawing(290, "How much older blocks count for a solver with a long memory and one with a short memory")
     for row, (name, shift, css) in enumerate(
-        (("16 + 8 coefficients, long memory", 4, "a"), ("8 + 4 coefficients, short memory", 1, "c"))
+        (("16 + 8 coefficients, long memory", 4, "a"), ("8 + 4 coefficients, short memory", 2, "c"))
     ):
         base = 125 + row * 125
         d.text(10, base - 98, name, f"{css} bold")
@@ -517,7 +517,7 @@ def trade_off(folder):
         d.text(x(math.log2(v)), 345, f"{v}×", "dim small", "middle")
     names = {
         "crab fast": ("CRAB fast", 0, 20),
-        "crab normal": ("CRAB normal", 0, 20),
+        "crab normal": ("CRAB normal", 24, 20),
         "crab max": ("CRAB max", 28, -11),
         "flac -8 -e -p": ("FLAC, smallest", 0, 20),
         "flac -5 (default)": ("FLAC, default", 0, -11),

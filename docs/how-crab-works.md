@@ -76,7 +76,7 @@ For a lossless codec, the bitrate says nothing about the quality, because the qu
 - WAV files are restored byte for byte, including everything in the file that is not audio.
 - FLAC files are accepted as input. The audio and the tags are kept, but the FLAC file itself can't be restored.
 
-The violin recording needs 882,000 bytes without compression, 470,511 bytes as the FLAC file in this project, and 425,330 bytes with CRAB's normal preset.
+The violin recording needs 882,000 bytes without compression, 470,511 bytes as the FLAC file in this project, and 418,343 bytes with CRAB's normal preset.
 
 > **Similar:** WavPack, Monkey's Audio, OptimFROG and Sac also restore a WAV file byte for byte. FLAC does so with the option `--keep-foreign-metadata`.
 >
@@ -254,7 +254,7 @@ No single memory is right for all music, so CRAB runs several solvers side by si
 
 The solvers look back at most 32 samples, less than a millisecond. But a tone of a violin or a piano goes on much longer. The second step finds such patterns, in what the solvers left over.
 
-Its filters look back much further: up to 256 samples for `normal`, and 1,024 for `max`. Least squares would be far too slow for that many. An **adaptive filter** uses a simpler method, known as **LMS**, for "least mean squares". It never calculates the best answer. After every sample, it moves each of its coefficients a small step in the right direction. Here the coefficients are called **weights**, and each place in the filter is a **tap**.
+Its filters look back much further: up to 512 samples for `normal`, and 1,024 for `max`. Least squares would be far too slow for that many. An **adaptive filter** uses a simpler method, known as **LMS**, for "least mean squares". It never calculates the best answer. After every sample, it moves each of its coefficients a small step in the right direction. Here the coefficients are called **weights**, and each place in the filter is a **tap**.
 
 ![A filter multiplies recent inputs by weights and adds them, and its error adjusts the weights](figures/filter.svg)
 
@@ -262,13 +262,13 @@ Its filters look back much further: up to 256 samples for `normal`, and 1,024 fo
 
 - **How large is a step?** That is the **learning rate**. If it is too small, the filter learns slowly. If it is too large, the filter becomes nervous and makes errors of its own. CRAB divides the step by the loudness of the input, so that quiet and loud music learn equally fast. This is called **normalized** LMS, or NLMS.
 - **The filters form a cascade.** The longest one comes first, and each filter predicts what the one before it left over. `normal` has three filters and `max` has five.
-- **The longest filters also see the other channel:** what the solvers left over there. This is one filter in `normal`, and two in `max`.
+- **The longest filters also see the other channel:** what the solvers left over there. These are the first two, both in `normal` and in `max`.
 - **Learning is one sample late.** The weights learn from the error of the sample before the last one. That makes the prediction hardly worse. In return, the processor can work on two steps at the same time.
 - **The filters don't count equally.** Each has its own factor between 0 and 2 that says how much its prediction counts. These factors adapt as well.
 
 ![The average size of what is left after each step](figures/cascade.svg)
 
-*The average size of the numbers in the right channel, with the preset `normal`. The solvers do most of the work, and the filters take away another 39%.*
+*The average size of the numbers in the right channel, with the preset `normal`. The solvers do most of the work, and the filters take away another 46%.*
 
 > **Similar:** this is the best-known part of strong lossless codecs. Sac and MPEG-4 ALS also put a cascade of NLMS filters after least squares, and also learn how much each filter counts. Monkey's Audio has a cascade of up to three long filters. Sac's second step also sees the other channel.
 >
@@ -283,12 +283,12 @@ This is a real sample from the recording, with the preset `normal`:
 | Step | Value |
 | --- | ---: |
 | First solver | 383.7 |
-| Second solver | 390.8 |
-| Average, where the solver with the smallest errors counts most | 386.8 |
-| The three filters together add | 110.0 |
-| Prediction, rounded up to a whole number | 497 |
+| Second solver | 390.3 |
+| Average, where the solver with the smallest errors counts most | 386.5 |
+| The three filters together add | 88.4 |
+| Prediction, rounded up to a whole number | 475 |
 | The real sample | 520 |
-| **Error that is stored** | **23** |
+| **Error that is stored** | **45** |
 
 ### CRAB: the same result on every computer
 
@@ -347,7 +347,7 @@ How short can the codes be? That depends on the **probability**, which says how 
 | 1 in 256 | One of 256 equal values | 8 bits |
 | 99 in 100 | Something almost certain | 0.014 bits |
 
-Each time something is half as likely, it costs one bit more. The average length over all values is the **entropy**. It measures how unpredictable the numbers are, and no code can do better on average with those probabilities. In this recording, the entropy is about 12.6 bits for a sample and 7.8 bits for a prediction error. That difference is the gain of the prediction.
+Each time something is half as likely, it costs one bit more. The average length over all values is the **entropy**. It measures how unpredictable the numbers are, and no code can do better on average with those probabilities. In this recording, the entropy is about 12.6 bits for a sample and 7.7 bits for a prediction error. That difference is the gain of the prediction.
 
 A codec therefore needs two things: good probabilities, called the **model**, and a **coder** that turns them into bits.
 
@@ -373,7 +373,7 @@ Errors can be large, and it isn't practical to learn a probability for each poss
 
 ![A prediction error becomes a number whose highest bits are modelled and whose low bits are not](figures/split.svg)
 
-*The error of 23 from the example above, with the number of bits that it really took.*
+*The error of 45 from the example above, with the number of bits that it really took.*
 
 1. **Remove the sign.** The errors 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4. Small errors stay small numbers. This is often called **zigzag** coding.
 2. **Split off the low bits.** CRAB looks at the size of the latest errors to choose how many. Low bits are practically random, so they are stored as they are.
@@ -476,11 +476,11 @@ A **preset** is a set of choices with a name. More calculations give better pred
 | | `fast` | `normal` | `max` |
 | --- | --- | --- | --- |
 | Prediction | Stored coefficients | 2 solvers, 3 filters | 4 solvers, 5 filters |
-| Past samples used | 32 + 16 | 256 + 32 | 1,024 + 256 |
-| Size compared with the smallest FLAC files | -2.85% | -5.12% | -5.64% |
-| Encoding on one core | 157 × | 61 × | 20 × |
-| Decoding on one core | 314 × | 63 × | 21 × |
-| Decoding on 20 threads | 862 × | 258 × | 71 × |
+| Past samples used | 32 + 16 | 512 + 128 | 1,024 + 256 |
+| Size compared with the smallest FLAC files | -2.99% | -5.51% | -5.80% |
+| Encoding on one core | 120 × | 41 × | 19 × |
+| Decoding on one core | 299 × | 48 × | 21 × |
+| Decoding on 20 threads | 1,026 × | 178 × | 75 × |
 
 The past samples are those of the channel itself plus those of the other channel, for the longest part of the predictor. The speeds are multiples of the playing speed: at 60 ×, one minute of music takes one second. They were measured on a laptop with an Intel i7-12700H. The sizes are for recordings that were not used while CRAB was designed.
 
@@ -561,7 +561,7 @@ python3 tools/documentation/build.py --trace
 The script calculates the figures with real data, and takes the last figure from the latest folder in `benchmarks/runs`. **It does not change numbers in this text.** Check these by hand:
 
 - The sizes of the violin recording, in [Digital audio](#crab-what-it-accepts)
-- The [example of one sample](#crab-one-sample-from-start-to-end), and the 23 and 39% in captions
+- The [example of one sample](#crab-one-sample-from-start-to-end), and the 45 and 46% in captions
 - The average errors of 78 and 62, in [Pairs of channels](#crab-pairs-of-channels)
 - The two entropies, in [Common things get short codes](#general-common-things-get-short-codes)
 - The comparisons with other codecs, because those change too. [Where this comes from](#crab-where-this-comes-from) lists the sources

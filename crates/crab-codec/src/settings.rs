@@ -54,8 +54,8 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// Files are about 2.5% larger than with [`Settings::normal`]. Encoding is about 2.5 times as fast,
-    /// and decoding about 5 times.
+    /// Files are about 3% larger than with [`Settings::normal`]. Encoding is about 3 times as fast,
+    /// and decoding about 6 times.
     pub fn fast() -> Self {
         Self::Stored
     }
@@ -63,12 +63,12 @@ impl Settings {
     /// The default.
     pub fn normal() -> Self {
         Self::new(
-            &[(16, 128, 4), (8, 128, 1)],
-            &[(256, 32, 3933), (32, 0, 2949), (16, 0, 2949)],
+            &[(16, 128, 4), (8, 128, 2)],
+            &[(512, 128, 5500), (256, 32, 5500), (16, 0, 2949)],
         )
     }
 
-    /// Files are about 0.6% smaller than with [`Settings::normal`], in about 3 times the time.
+    /// Files are about 0.3% smaller than with [`Settings::normal`], in about twice the time.
     pub fn max() -> Self {
         Self::new(
             &[(32, 128, 6), (16, 128, 4), (16, 128, 2), (8, 32, 2)],

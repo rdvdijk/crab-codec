@@ -4,13 +4,13 @@
 
 CRAB:
 
-- makes smaller files than FLAC: 5.3 to 9.7% smaller in total on our two sets of recordings, and 6.5% on average for 2,574 recordings of concerts
+- makes smaller files than FLAC: 5.5 to 10.1% smaller in total on our two sets of recordings. For 2,574 recordings of concerts it was 6.5% on average, with earlier settings that compressed slightly less
 - uses all CPU cores for both encoding and decoding
 - supports tags and pictures the way FLAC does
 - restores original WAV files byte for byte
 - keeps damage local: a damaged file loses only the parts that were hit
 
-In exchange, decoding takes more work than for FLAC: an hour of music takes about 14 seconds on a laptop with 20 threads, and about a minute on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are still 3.0 to 7.4% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. Download it to view it in a browser.
+In exchange, decoding takes more work than for FLAC: an hour of music takes about 20 seconds on a laptop with 20 threads, and about 75 seconds on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are still 3.0 to 7.4% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. Download it to view it in a browser.
 
 **CRAB is new, so keep your originals for now.** Everything below works, but the format can still change before version 1.0. Then new versions of CRAB might not read your older files. See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
 

@@ -11,9 +11,9 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <rect class="a" x="162" y="16" width="500.0" height="38" rx="4"></rect>
 <text class="ink bold" x="672.0" y="40" text-anchor="start">1,498</text>
 <text class="ink" x="150" y="96" text-anchor="end">After the solvers</text>
-<rect class="c" x="162" y="72" width="23.7" height="38" rx="4"></rect>
-<text class="ink bold" x="195.7" y="96" text-anchor="start">71</text>
+<rect class="c" x="162" y="72" width="23.96" height="38" rx="4"></rect>
+<text class="ink bold" x="195.96" y="96" text-anchor="start">72</text>
 <text class="ink" x="150" y="152" text-anchor="end">After the filters</text>
-<rect class="b" x="162" y="128" width="14.48" height="38" rx="4"></rect>
-<text class="ink bold" x="186.48" y="152" text-anchor="start">43</text>
+<rect class="b" x="162" y="128" width="12.93" height="38" rx="4"></rect>
+<text class="ink bold" x="184.93" y="152" text-anchor="start">39</text>
 <text class="dim small" x="162" y="192" text-anchor="start">average distance from zero, in steps of a 16-bit sample</text></svg>

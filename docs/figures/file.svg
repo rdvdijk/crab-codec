@@ -46,4 +46,4 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="dim small" x="498.0" y="165.0" text-anchor="middle">coded audio</text>
 <text class="ink bold" x="580" y="148" text-anchor="start">Inside each frame</text>
 <text class="dim small" x="580" y="167" text-anchor="start">24 bytes, then the audio</text>
-<text class="dim small" x="10" y="214" text-anchor="start">Not to scale: a payload of this recording takes about 170 kB.</text></svg>
+<text class="dim small" x="10" y="214" text-anchor="start">Not to scale: a payload of this recording takes about 167 kB.</text></svg>
