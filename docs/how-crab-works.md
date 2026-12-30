@@ -461,7 +461,7 @@ There are three checks:
 ### CRAB: in practice
 
 - One thread reads, the others each work on a frame, and the results are written in the right order.
-- Only a few frames are in memory at the same time, however long the recording is. With 20 threads, CRAB needs about 20 to 35 MiB.
+- Only a few frames are in memory at the same time, however long the recording is. With 20 threads, CRAB needs about 20 to 30 MiB, or 45 MiB with the preset `max`.
 - The result doesn't depend on the number of threads. The file is the same, byte for byte.
 
 > **Similar:** WavPack and Monkey's Audio also encode and decode with several threads.
@@ -480,10 +480,10 @@ A **preset** is a set of choices with a name. More calculations give better pred
 | --- | --- | --- | --- |
 | Prediction | Stored coefficients | 2 solvers, 3 filters | 4 solvers, 5 filters |
 | Past samples used | 32 + 16 | 512 + 128 | 1,024 + 256 |
-| Size compared with the smallest FLAC files | -2.99% | -5.51% | -5.80% |
-| Encoding on one core | 120 × | 41 × | 19 × |
-| Decoding on one core | 299 × | 48 × | 21 × |
-| Decoding on 20 threads | 1,026 × | 178 × | 75 × |
+| Size compared with the smallest FLAC files | -2.99% | -5.61% | -5.98% |
+| Encoding on one core | 121 × | 39 × | 18 × |
+| Decoding on one core | 299 × | 46 × | 20 × |
+| Decoding on 20 threads | 1,018 × | 175 × | 67 × |
 
 The past samples are those of the channel itself plus those of the other channel, for the longest part of the predictor. The speeds are multiples of the playing speed: at 60 ×, one minute of music takes one second. They were measured on a laptop with an Intel i7-12700H. The sizes are for recordings that were not used while CRAB was designed.
 

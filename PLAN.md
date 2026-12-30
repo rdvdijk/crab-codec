@@ -295,7 +295,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] Measure `benchmarks/report.html` again, with format version 5
 - [x] New settings for `normal`. See [Results](#new-settings-for-normal-2026-12-30)
 - [x] Improve `max` further, with format version 6. See [Results](#ideas-for-max-2026-12-30)
-- [ ] Measure `benchmarks/report.html` again, with format version 6
+- [x] Measure `benchmarks/report.html` again, with format version 6. See [Results](#benchmark-with-format-version-6-2026-12-30)
 - [ ] Version 1.0. The version is now `1.0.0-rc.1`, until macOS is tested or released as untested
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
@@ -888,3 +888,21 @@ An experimental copy of the codec was tried on 12 seconds of tuning recordings f
 - **Longer frames** need more memory, and make a file with many changes in volume up to 4% larger, probably because a frame can undo only one amplification per channel. Everything else gets smaller. They do not change the format.
 - **No gain:** higher learning rates at the start of a frame, going through the start of a frame twice, a filter of 2,048 taps, weighting the solvers in another way, a second cascade with fewer filters. Other solvers gave at most 0.03% for 25% more time.
 - **Built:** the first three rows, as format version 6. The codec gives the same sizes as the experiment, and the Python decoder reads all 32 reference files.
+
+### Benchmark with format version 6, 2026-12-30
+
+Total size compared with `flac -8 -e -p`, version 5 → 6. Both have the new settings for `normal`:
+
+| Preset | Tuning | Held-out | One thread, version 6 | 20 threads, version 6 |
+| --- | ---: | ---: | ---: | ---: |
+| `fast` | -7.36% → -7.36% | -2.99% → -2.99% | 121× / 299× | 440× / 1018× |
+| `normal` | -10.08% → -10.17% | -5.51% → -5.61% | 39× / 46× | 151× / 175× |
+| `max` | -10.31% → -10.40% | -5.80% → -5.98% | 18× / 20× | 62× / 67× |
+| OptimFROG preset 10 | -4.66% | -5.79% | 10× / 18× | 10× / 19× |
+
+- **Smaller gain than in the experiment:** `max` became 0.10% and 0.19% smaller in total, and `normal` 0.10% in both sets. The experiment gave 0.24% to 0.32% for `max`, as an average over excerpts.
+- **Six files became larger with `max`**, five of them by at most 0.32%. The sixth grew by 1.9%. It is from the amplified album, where longer frames can hurt. Without it, the tuning set would be 0.17% smaller.
+- **`max` compared with `normal`:** 0.26% and 0.39% smaller, for a bit more than twice the time. Three files are larger with `max`, one of them by 1.7%.
+- **`max` compared with OptimFROG 10:** smaller in total in both sets, and on 31 of the 47 files.
+- **Memory** of `max` with 20 threads grew from 30 / 33 to 45 / 46 MiB for encoding / decoding. The other presets stayed the same.
+- **Speed:** `normal` is 2 to 4% slower, and `max` 4 to 10%.
