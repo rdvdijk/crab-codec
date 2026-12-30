@@ -75,6 +75,13 @@ fn duration(seconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::container::VERSION;
+
+    #[test]
+    fn the_library_version_names_the_format() {
+        assert_eq!(env!("CARGO_PKG_VERSION_MAJOR"), "0");
+        assert_eq!(env!("CARGO_PKG_VERSION_MINOR"), VERSION.to_string());
+    }
 
     fn text(samples: Option<u64>, frame_bytes: Option<u64>, format: AudioFormat) -> String {
         let summary = Summary {
@@ -113,7 +120,7 @@ mod tests {
     #[test]
     fn a_part_without_room_is_left_out() {
         let format = AudioFormat::new(768_000, 8, 24);
-        let line = text(Some(1 << 60), Some(1 << 63), format);
-        assert!(line.ends_with(" samples"), "{line}");
+        let line = text(Some(1), Some(u64::MAX), format);
+        assert_eq!(line, "768000 Hz, 24 bits, 8 channels | 0m00s, 1 samples");
     }
 }

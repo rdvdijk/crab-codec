@@ -1,6 +1,16 @@
 # CRAB
 
-**CRAB: Completely Reversible Audio Bitstream** is a lossless audio codec in development, written in Rust. Its files use the `.crab` extension.
+> [!WARNING]
+> **This is an experiment, and it is fully vibe-coded with Claude Opus 5.6.**
+>
+> - **Written by AI:** Claude Opus 5.6, an AI model by Anthropic, wrote all of the code, the tests, the file format and the documentation, including this page. A human gave the directions and made the choices.
+> - **No release:** CRAB will not be released. There is no stable version, and none is planned.
+> - **The format can change at any time:** a newer version of CRAB may not be able to read your older `.crab` files. The second number of the version is the format: CRAB 0.8.0 uses format 8.
+> - **No audio player supports it:** you have to convert `.crab` files back to WAV to listen to them.
+>
+> Do not use CRAB as the only copy of audio that you want to keep. Use [FLAC](https://xiph.org/flac/) for that.
+
+**CRAB: Completely Reversible Audio Bitstream** is an experimental lossless audio codec, written in Rust. Its files use the `.crab` extension.
 
 CRAB:
 
@@ -12,7 +22,7 @@ CRAB:
 
 In exchange, decoding takes more work than for FLAC: an hour of music takes about 20 seconds on a laptop with 20 threads, and about 75 seconds on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are still 3.0 to 7.4% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, or 45 MB with the preset `max`, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. Download it to view it in a browser.
 
-**CRAB is new, so keep your originals for now.** Everything below works, but the format can still change before version 1.0. Then new versions of CRAB might not read your older files. See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
+See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
 
 [How CRAB works](docs/how-crab-works.md) explains the compression step by step, with diagrams, for readers who are new to it. The same text is also a [web page](docs/how-crab-works.html).
 
@@ -42,7 +52,7 @@ head -n 1 song.crab
 ```
 
 ```text
-CRAB 8 (1.0.0) | normal | 44100 Hz, 16 bits, 2 channels | 4m05s, 10804500 samples | 62.3%, 879 kbit/s
+CRAB 8 (0.8.0) | normal | 44100 Hz, 16 bits, 2 channels | 4m05s, 10804500 samples | 62.3%, 879 kbit/s
 ```
 
 The numbers say the version of the format and of the program, then the preset, the audio, its length, and its size compared with the audio without compression. Tags and pictures don't count.
@@ -60,7 +70,7 @@ crab tag song.crab --export-tags - | metaflac --import-tags-from=- song.flac
 While it works, `crab` shows a line for each file, with the progress, the size and the time left:
 
 ```text
-CRAB 1.0.0
+CRAB 0.8.0
 From: music
 To:   crab-music
 cd1/01 First song.flac -> 01 First song.crab: 29.8 MB, 42.4%

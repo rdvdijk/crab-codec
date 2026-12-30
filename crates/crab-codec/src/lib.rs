@@ -3,7 +3,8 @@
 //! [`Encoder`] writes a `.crab` file and [`Decoder`] reads one, both as a stream. Samples are
 //! interleaved: one for each channel, then the next one for each channel, and so on.
 //!
-//! Files use version 8 of the format, which can still change before version 1.0 of this library.
+//! This is an experiment that will not be released. Files use version 8 of the format, which can
+//! change at any time, and then newer versions of this library cannot read older files.
 //! `SPEC.md` in the repository describes it.
 //!
 //! ```

@@ -15,7 +15,7 @@ workspace = true
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
-crab-codec = { version = "1.0.0-rc.1", path = "../crab-codec" }
+crab-codec = { version = "0.8.0", path = "../crab-codec" }
 ctrlc = "3.5.4"
 md5 = "0.8.1"
 

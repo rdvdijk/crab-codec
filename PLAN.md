@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and milestone 8 is in progress. Version 5 of the [format](SPEC.md) becomes final with the first release.
+**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and so is milestone 8 apart from a test on macOS. CRAB is an experiment that will not be released, so the [format](SPEC.md), now version 8, can change at any time.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -258,7 +258,7 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] Replace that with version 3, for better compression
 - [x] Replace that with version 4, which can undo an amplification
 - [x] Replace that with version 5, with offsets and copied channels
-- [ ] Freeze the format with the first release
+- Dropped: freeze the format with the first release. CRAB stays an experiment
 
 **Done when** the reference files decode correctly and you have approved the specification.
 
@@ -299,11 +299,11 @@ Open recordings only, listed with licence, creator and checksum in `tools/corpus
 - [x] Measure `benchmarks/report.html` again, with format version 6. See [Results](#benchmark-with-format-version-6-2026-12-30)
 - [x] Review the format before it becomes final, with format version 7. See [Results](#format-review-2026-12-30)
 - [x] A readable line of text at the start of each file, with format version 8. See [Results](#readable-summary-2026-12-30)
-- [ ] Version 1.0. The version is now `1.0.0-rc.1`, until macOS is tested or released as untested
+- Dropped: version 1.0. CRAB stays an experiment, so the version went from `1.0.0-rc.1` to `0.8.0`
 
 **Done when** fuzzing runs clean and all goals above are met or revised.
 
-Milestones 9 and 10 come before version 1.0, because they can change the format.
+Milestones 9 and 10 were planned before version 1.0, because they can change the format.
 
 ### 9. Better compression for `max`
 
@@ -393,6 +393,8 @@ Milestones 9 and 10 come before version 1.0, because they can change the format.
 | 2026-12-30 | Format version 8: files start with a line of text for people, which decoders ignore. It has no tags, because those can change and can contain codes for the terminal. See [Results](#readable-summary-2026-12-30) |
 | 2026-12-30 | The command shows progress for each file with its own code, without `indicatif`. Terminals without codes to move the cursor get one line with the total |
 | 2026-12-30 | The command starts with its version, names a source and output folder only once, and shows the compression of all files together |
+| 2026-12-30 | CRAB stays an experiment: no release, no final format, and no support in audio players. The README starts with this, and says that the project is fully vibe-coded with Claude Opus 5.6 |
+| 2026-12-30 | The version is `0.8.0` instead of `1.0.0-rc.1`. The second number is always the version of the format, and a test checks that |
 
 ## Results
 
@@ -955,7 +957,7 @@ All 2,574 recordings were encoded again with `normal`, which now has longer filt
 With format version 8, a file starts with 128 bytes of text, before the header:
 
 ```text
-CRAB 8 (1.0.0-rc.1) | normal | 44100 Hz, 16 bits, 2 channels | 0m05s, 220500 samples | 46.9%, 662 kbit/s
+CRAB 8 (0.8.0) | normal | 44100 Hz, 16 bits, 2 channels | 0m05s, 220500 samples | 46.9%, 662 kbit/s
 ```
 
 - **`head -n 1` and `less` show it well.** `cat` shows it too, but a file of 5 seconds already gives 2,687 more rows of garbage, so the line scrolls away. A control character to end the text did not stop `type` on Windows.

@@ -2,7 +2,7 @@
 
 **CRAB: Completely Reversible Audio Bitstream** stores integer audio without loss. This document describes everything that is needed to write a decoder. Files use the extension `.crab`.
 
-**Status:** version 8, not final yet. It becomes final with the first release of CRAB. Versions 1 to 7 were used during development and were never released. A decoder for one of them cannot read the others. Section 2.6 says what happens to the version after that.
+**Status:** version 8 of an experimental format, which can change at any time. No release of CRAB is planned, so no version is final. Versions 1 to 7 were used earlier in development. A decoder for one of them cannot read the others. Section 2.6 has the rules for later versions.
 
 [tools/reference-decoder/crab_decode.py](tools/reference-decoder/crab_decode.py) is a slow decoder that follows this document step by step. The files in [testdata/reference](testdata/reference) are for testing other decoders.
 
@@ -145,7 +145,7 @@ A decoder must report damage. It should still decode the frames that are intact:
 
 ### 2.6 Later versions
 
-These rules apply from the first release:
+These rules would apply from a first release, which is not planned. Until then, every change to the format gets a new version, and decoders only read their own:
 
 - **The version changes** if a decoder for the previous version could not decode the audio of every new file, for example because of a new type of frame. Every decoder must also read all released versions before its own.
 - **An encoder writes the lowest version** that has everything the file uses.
@@ -832,7 +832,7 @@ Each row has `end[0]` to `end[15]`: the probability of each symbol together with
 An encoder may make any choice that a decoder can follow. This section describes the current one.
 
 - **Summary:** `CRAB`, the format version and the version of the program, the preset, the audio format, the length, and the size of all frames compared with the audio. For example:
-  `CRAB 8 (1.0.0) | normal | 44100 Hz, 16 bits, 2 channels | 0m10s, 441000 samples | 50.0%, 706 kbit/s`
+  `CRAB 8 (0.8.0) | normal | 44100 Hz, 16 bits, 2 channels | 0m10s, 441000 samples | 50.0%, 706 kbit/s`
   What is not known, or does not fit, is left out. The size is only known after the audio, so it is missing if the encoder cannot go back to the start of its output. Text from tags does not belong in the summary: tags can change later, and can contain codes that do something to a terminal.
 - **Frame length:** 2 seconds, or 4 seconds for the preset `max`, but at least 16,384 samples per channel.
 - **Frame type:** constant if possible. Verbatim if that is smaller. Otherwise stored for the preset `fast`, and adaptive for the others.

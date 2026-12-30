@@ -180,14 +180,14 @@ dependencies = [
 
 [[package]]
 name = "crab-bench"
-version = "1.0.0-rc.1"
+version = "0.8.0"
 dependencies = [
  "crab-codec",
 ]
 
 [[package]]
 name = "crab-cli"
-version = "1.0.0-rc.1"
+version = "0.8.0"
 dependencies = [
  "clap",
  "crab-codec",
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "crab-codec"
-version = "1.0.0-rc.1"
+version = "0.8.0"
 dependencies = [
  "blake3",
  "claxon",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "crab-fuzz"
-version = "1.0.0-rc.1"
+version = "0.8.0"
 dependencies = [
  "crab-codec",
  "crc32fast",
@@ -217,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "crab-test-signals"
-version = "1.0.0-rc.1"
+version = "0.8.0"
 
 [[package]]
 name = "crc32fast"
