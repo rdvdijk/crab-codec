@@ -20,7 +20,7 @@ CRAB:
 - restores original WAV files byte for byte
 - keeps damage local: a damaged file loses only the parts that were hit
 
-In exchange, decoding takes more work than for FLAC: an hour of music takes about 20 seconds on a laptop with 20 threads, and about 75 seconds on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are still 3.0 to 7.4% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, or 45 MB with the preset `max`, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. [benchmarks/concerts/report.html](benchmarks/concerts/report.html) does the same for ten complete concerts from [archive.org](https://archive.org/details/etree). Download them to view them in a browser.
+In exchange, decoding takes more work than for FLAC: an hour of music takes about 20 seconds on a laptop with 20 threads, and about 75 seconds on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are still 3.0 to 7.4% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, or 45 MB with the preset `max`, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. [benchmarks/concerts/report.html](benchmarks/concerts/report.html) does the same for ten complete concerts from [archive.org](https://archive.org/details/etree). The website of this repository shows both, and the results of all earlier measurements. Without it, download the files to view them in a browser.
 
 See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
 
@@ -124,6 +124,12 @@ The fuzzer changes files at random to find input that breaks the decoder or the 
 
 ```bash
 tools/fuzz/run.sh
+```
+
+GitHub runs the tests on Linux, Windows and macOS for every change to `main`, and publishes the documentation and the benchmark results as a website. In a new copy of the repository, first choose **GitHub Actions** as the source under **Settings → Pages**. This command makes the same website in `target/site`:
+
+```bash
+tools/site/build.py
 ```
 
 Benchmarks compare CRAB with FLAC, WavPack, Monkey's Audio and OptimFROG. FLAC and WavPack are available from most package managers. These scripts install the other two in `tools/codecs/bin`, inside this project only:

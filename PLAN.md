@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done apart from CI, which is postponed while the project stays local. Milestones 1 to 7 are done, and so is milestone 8 apart from a test on macOS. CRAB is an experiment that will not be released, so the [format](SPEC.md), now version 8, can change at any time.
+**Status:** milestone 0 is done, except that the CI workflow has not run yet, because the project is not on GitHub so far. Milestones 1 to 7 are done, and so is milestone 8 apart from a test on macOS. CRAB is an experiment that will not be released, so the [format](SPEC.md), now version 8, can change at any time.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -177,7 +177,9 @@ Each milestone ends with its "Done when" condition met.
 - [x] Choose a licence: `MIT OR Apache-2.0`
 - [x] Add `LICENSE-MIT`, `LICENSE-APACHE`, the `Cargo.toml` licence field and a contribution note in the README
 - [x] Write the CI workflow: formatting, Clippy, documentation, tests on x86-64 and ARM64
-- [ ] Push to GitHub and see CI pass on both architectures (postponed; until then, run the same checks locally before each commit)
+- [ ] Push to GitHub and see CI pass on both architectures (everything is ready; until then, run the same checks locally before each commit)
+- [x] Publish the documentation and all benchmark results as a website with GitHub Pages: `tools/site/build.py` makes it, and `.github/workflows/site.yml` publishes it
+- [ ] Choose **GitHub Actions** as the source under **Settings → Pages**, and see the website work
 - [x] Check that the names are free on crates.io: `crab-codec` and `crab-cli` were free on 2026-12-27. `crab` is taken, so only the command uses that name
 
 **Done when** CI passes on an empty workspace.
@@ -398,6 +400,7 @@ Milestones 9 and 10 were planned before version 1.0, because they can change the
 | 2026-12-30 | The version is `0.8.0` instead of `1.0.0-rc.1`. The second number is always the version of the format, and a test checks that |
 | 2026-12-30 | The concerts benchmark uses ten public concerts from archive.org instead of private recordings, so that anybody can repeat it. See [Results](#public-concerts-2026-12-30) |
 | 2026-12-31 | The encoder compares candidates for amplified audio on a quarter of each frame, and skips the comparison if there is no doubt. Affected recordings encode about 1.5 times as fast, and are 0.005% larger on average. See [Results](#faster-search-2026-12-31) |
+| 2026-12-31 | The project goes to GitHub, still as an experiment. GitHub Actions runs the tests on Linux, Windows and macOS, and publishes the documentation and all benchmark results as a website |
 
 ## Results
 

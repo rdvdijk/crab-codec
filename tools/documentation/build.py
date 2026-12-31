@@ -93,9 +93,10 @@ def table(rows):
 
 
 def convert(text, drawn):
-    """Handles only the parts of Markdown that the document uses."""
+    """Handles only the parts of Markdown that the documents use."""
     out, section = [], False
-    for block in re.split(r"\n\s*\n", text.strip()):
+    # Code can have empty lines, which are not the end of the block.
+    for block in re.findall(r"^```.*?^```$|^(?!```)\S.*?(?=\n\s*\n|\Z)", text.strip(), re.M | re.S):
         lines = block.strip().splitlines()
         first = lines[0]
         if heading := re.fullmatch(r"(#+) (.+)", first):

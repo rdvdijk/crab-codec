@@ -24,6 +24,8 @@ jobs:
       - run: cargo clippy -p crab-codec --no-default-features --locked
       - run: cargo doc --workspace --no-deps --locked
       - run: shellcheck --severity=warning tools/*/*.sh
+      # Also finds links to pages that do not exist.
+      - run: python3 tools/site/build.py
 
   test:
     strategy:
@@ -41,4 +43,4 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo test --release -p crab-codec --test files --locked -- --ignored
       - if: runner.os == 'Linux'
-        run: ls testdata/reference/*.crab | xargs -n 1 python3 tools/reference-decoder/crab_decode.py
+        run: for file in testdata/reference/*.crab; do python3 tools/reference-decoder/crab_decode.py "$file"; done
