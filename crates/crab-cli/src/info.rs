@@ -11,6 +11,30 @@ use crab_codec::{MetadataBlock, Picture, Tags, ThreadPool};
 use std::fmt::Write as _;
 use std::io::{self, Write as _};
 
+/// The speakers in the order of the bits of `AudioFormat::channel_mask`.
+const SPEAKERS: [&str; 18] = [
+    "front left",
+    "front right",
+    "front center",
+    "low frequencies",
+    "back left",
+    "back right",
+    "front left of center",
+    "front right of center",
+    "back center",
+    "side left",
+    "side right",
+    "top center",
+    "top front left",
+    "top front center",
+    "top front right",
+    "top back left",
+    "top back center",
+    "top back right",
+];
+const FRONT_LEFT_AND_RIGHT: u32 = 0x3;
+const FRONT_CENTER: u32 = 0x4;
+
 pub fn info(args: &InfoArgs) -> Result<bool> {
     let plan = files::find_inputs(&args.inputs, CRAB);
     let pool = args.inputs.pool()?.filter(|_| args.md5);
@@ -57,9 +81,9 @@ fn describe(job: &Job, args: &InfoArgs, pool: Option<ThreadPool>) -> Result<Stri
         1 => "1 channel".into(),
         count => format!("{count} channels"),
     };
-    let speakers = match format.channel_mask {
-        0 => String::new(),
-        mask => format!(" (speakers {mask:#x})"),
+    let speakers = match (format.channels, format.channel_mask) {
+        (_, 0) | (1, FRONT_CENTER) | (2, FRONT_LEFT_AND_RIGHT) => String::new(),
+        (_, mask) => format!(" ({})", speakers(mask)),
     };
     let (rate, bits) = (format.sample_rate, format.bits);
     line(
@@ -115,6 +139,15 @@ fn describe(job: &Job, args: &InfoArgs, pool: Option<ThreadPool>) -> Result<Stri
     Ok(format!("{}\n{out}", printable(&job.input.to_string())))
 }
 
+fn speakers(mask: u32) -> String {
+    let is_used = |bit: &usize| mask >> bit & 1 == 1;
+    let names = (0..32).filter(is_used).map(|bit| match SPEAKERS.get(bit) {
+        Some(name) => (*name).to_owned(),
+        None => format!("unknown speaker {:#x}", 1_u32 << bit),
+    });
+    names.collect::<Vec<_>>().join(", ")
+}
+
 fn describe_picture(data: &[u8]) -> String {
     let Some(picture) = Picture::parse(data) else {
         return "invalid".into();
@@ -133,4 +166,22 @@ fn describe_picture(data: &[u8]) -> String {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn speakers_have_names() {
+        assert_eq!(
+            speakers(0x3F),
+            "front left, front right, front center, low frequencies, back left, back right"
+        );
+        assert_eq!(speakers(0x600), "side left, side right");
+        assert_eq!(
+            speakers(0x8002_0000),
+            "top back right, unknown speaker 0x80000000"
+        );
+    }
 }
