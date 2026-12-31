@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 690" role="img" aria-label="The path of a frame through the encoder, with the function that does each step"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pn" x="28" y="246" width="716" height="356" rx="10"></rect>
+<text class="dim small" x="734" y="264" text-anchor="end">for every sample of both channels</text>
+<rect class="pn" x="60" y="10" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="36" text-anchor="start">1</text>
+<text class="ink bold" x="100" y="36" text-anchor="start">Fill a frame</text>
+<text class="mono ink" x="310" y="36" text-anchor="start">Encoder::write</text>
+<text class="dim small" x="530" y="36" text-anchor="start">2 s of packed samples</text>
+<rect class="pn" x="60" y="67" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="93" text-anchor="start">2</text>
+<text class="ink bold" x="100" y="93" text-anchor="start">Look for easy frames</text>
+<text class="mono ink" x="310" y="93" text-anchor="start">encode_frame</text>
+<text class="dim small" x="530" y="93" text-anchor="start">constant? then stop here</text>
+<rect class="pn" x="60" y="124" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="150" text-anchor="start">3</text>
+<text class="ink bold" x="100" y="150" text-anchor="start">Find changes</text>
+<text class="mono ink" x="310" y="150" text-anchor="start">find_changes</text>
+<text class="dim small" x="530" y="150" text-anchor="start">Changes: gaps, copies, gain</text>
+<rect class="pn" x="60" y="181" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="207" text-anchor="start">4</text>
+<text class="ink bold" x="100" y="207" text-anchor="start">Write the settings</text>
+<text class="mono ink" x="310" y="207" text-anchor="start">encode_adaptive</text>
+<text class="dim small" x="530" y="207" text-anchor="start">4,096 samples at a time</text>
+<rect class="pa" x="60" y="264" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="290" text-anchor="start">5</text>
+<text class="ink bold" x="100" y="290" text-anchor="start">Predict with solvers</text>
+<text class="mono ink" x="310" y="290" text-anchor="start">LeastSquares::predict</text>
+<text class="dim small" x="530" y="290" text-anchor="start">first prediction, 1/256 steps</text>
+<rect class="pa" x="60" y="321" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="347" text-anchor="start">6</text>
+<text class="ink bold" x="100" y="347" text-anchor="start">Predict with filters</text>
+<text class="mono ink" x="310" y="347" text-anchor="start">Cascade::predict</text>
+<text class="dim small" x="530" y="347" text-anchor="start">what the solvers will miss</text>
+<rect class="pb" x="60" y="378" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="404" text-anchor="start">7</text>
+<text class="ink bold" x="100" y="404" text-anchor="start">Round and subtract</text>
+<text class="mono ink" x="310" y="404" text-anchor="start">CodeWindows::run</text>
+<text class="dim small" x="530" y="404" text-anchor="start">residual, a whole number</text>
+<rect class="pc" x="60" y="435" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="461" text-anchor="start">8</text>
+<text class="ink bold" x="100" y="461" text-anchor="start">Choose probabilities</text>
+<text class="mono ink" x="310" y="461" text-anchor="start">ResidualModel::code</text>
+<text class="dim small" x="530" y="461" text-anchor="start">a symbol and low bits</text>
+<rect class="pc" x="60" y="492" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="518" text-anchor="start">9</text>
+<text class="ink bold" x="100" y="518" text-anchor="start">Write bits</text>
+<text class="mono ink" x="310" y="518" text-anchor="start">RangeEncoder::symbol</text>
+<text class="dim small" x="530" y="518" text-anchor="start">bytes of the payload</text>
+<rect class="pa" x="60" y="549" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="575" text-anchor="start">10</text>
+<text class="ink bold" x="100" y="575" text-anchor="start">Learn</text>
+<text class="mono ink" x="310" y="575" text-anchor="start">Predictor::update</text>
+<text class="dim small" x="530" y="575" text-anchor="start">new weights and coefficients</text>
+<rect class="pn" x="60" y="628" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="654" text-anchor="start">11</text>
+<text class="ink bold" x="100" y="654" text-anchor="start">Finish</text>
+<text class="mono ink" x="310" y="654" text-anchor="start">FrameHeader::new</text>
+<text class="dim small" x="530" y="654" text-anchor="start">header, checksums, payload</text>
+<polyline class="none sn" points="175.0,52.0 175.0,60.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,66.0 171.5,58.8 178.5,58.8"></polygon>
+<polyline class="none sn" points="175.0,109.0 175.0,117.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,123.0 171.5,115.8 178.5,115.8"></polygon>
+<polyline class="none sn" points="175.0,166.0 175.0,174.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,180.0 171.5,172.8 178.5,172.8"></polygon>
+<polyline class="none sn" points="175.0,223.0 175.0,257.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,263.0 171.5,255.8 178.5,255.8"></polygon>
+<polyline class="none sn" points="175.0,306.0 175.0,314.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,320.0 171.5,312.8 178.5,312.8"></polygon>
+<polyline class="none sn" points="175.0,363.0 175.0,371.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,377.0 171.5,369.8 178.5,369.8"></polygon>
+<polyline class="none sn" points="175.0,420.0 175.0,428.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,434.0 171.5,426.8 178.5,426.8"></polygon>
+<polyline class="none sn" points="175.0,477.0 175.0,485.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,491.0 171.5,483.8 178.5,483.8"></polygon>
+<polyline class="none sn" points="175.0,534.0 175.0,542.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,548.0 171.5,540.8 178.5,540.8"></polygon>
+<polyline class="none sn" points="175.0,591.0 175.0,621.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,627.0 171.5,619.8 178.5,619.8"></polygon>
+<polyline class="none sa" points="60.0,570.0 42.0,570.0 42.0,285.0" stroke-width="1.5"></polyline>
+<polyline class="none sa" points="42.0,285.0 52.0,285.0" stroke-width="1.5"></polyline>
+<polygon class="a" points="58.0,285.0 50.8,288.5 50.8,281.5"></polygon></svg>

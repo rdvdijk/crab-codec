@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 268" role="img" aria-label="The order in which the samples of two channels are coded, and what the newest one can use"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="65" text-anchor="start">left</text>
+<text class="ink bold" x="10" y="157" text-anchor="start">right</text>
+<rect class="pc" x="106" y="40" width="48" height="40" rx="6"></rect>
+<text class="ink" x="130" y="65" text-anchor="middle">1</text>
+<rect class="pa" x="106" y="132" width="48" height="40" rx="6"></rect>
+<text class="ink" x="130" y="157" text-anchor="middle">2</text>
+<text class="dim small" x="130" y="204" text-anchor="middle">t − 3</text>
+<polyline class="none sn" points="130.0,82.0 130.0,126.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="130.0,122.0 130.0,124.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="130.0,130.0 126.5,122.8 133.5,122.8"></polygon>
+<polyline class="none sn" points="155.0,140.0 230.4,77.8" stroke-width="1.5"></polyline>
+<polygon class="dim" points="235.0,74.0 231.7,81.3 227.2,75.9"></polygon>
+<rect class="pc" x="236" y="40" width="48" height="40" rx="6"></rect>
+<text class="ink" x="260" y="65" text-anchor="middle">3</text>
+<rect class="pa" x="236" y="132" width="48" height="40" rx="6"></rect>
+<text class="ink" x="260" y="157" text-anchor="middle">4</text>
+<text class="dim small" x="260" y="204" text-anchor="middle">t − 2</text>
+<polyline class="none sn" points="260.0,82.0 260.0,126.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="260.0,122.0 260.0,124.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="260.0,130.0 256.5,122.8 263.5,122.8"></polygon>
+<polyline class="none sn" points="285.0,140.0 360.4,77.8" stroke-width="1.5"></polyline>
+<polygon class="dim" points="365.0,74.0 361.7,81.3 357.2,75.9"></polygon>
+<rect class="pc" x="366" y="40" width="48" height="40" rx="6"></rect>
+<text class="ink" x="390" y="65" text-anchor="middle">5</text>
+<rect class="pa" x="366" y="132" width="48" height="40" rx="6"></rect>
+<text class="ink" x="390" y="157" text-anchor="middle">6</text>
+<text class="dim small" x="390" y="204" text-anchor="middle">t − 1</text>
+<polyline class="none sn" points="390.0,82.0 390.0,126.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="390.0,122.0 390.0,124.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="390.0,130.0 386.5,122.8 393.5,122.8"></polygon>
+<polyline class="none sn" points="415.0,140.0 490.4,77.8" stroke-width="1.5"></polyline>
+<polygon class="dim" points="495.0,74.0 491.7,81.3 487.2,75.9"></polygon>
+<rect class="pc" x="496" y="40" width="48" height="40" rx="6"></rect>
+<text class="ink" x="520" y="65" text-anchor="middle">7</text>
+<rect class="pb" x="496" y="132" width="48" height="40" rx="6"></rect>
+<text class="b bold" x="520" y="157" text-anchor="middle">8</text>
+<text class="dim small" x="520" y="204" text-anchor="middle">t</text>
+<polyline class="none sn" points="520.0,82.0 520.0,126.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="520.0,122.0 520.0,124.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="520.0,130.0 516.5,122.8 523.5,122.8"></polygon>
+<polyline class="none sn" points="545.0,140.0 620.4,77.8" stroke-width="1.5"></polyline>
+<polygon class="dim" points="625.0,74.0 621.7,81.3 617.2,75.9"></polygon>
+<rect class="pn" x="626" y="40" width="48" height="40" rx="6"></rect>
+<text class="dim" x="650" y="65" text-anchor="middle">9</text>
+<rect class="pn" x="626" y="132" width="48" height="40" rx="6"></rect>
+<text class="dim" x="650" y="157" text-anchor="middle">10</text>
+<text class="dim small" x="650" y="204" text-anchor="middle">t + 1</text>
+<text class="dim small" x="10" y="236" text-anchor="start">Number 8 is predicted from past samples of the right channel, and from the left one including number 7.</text>
+<text class="dim small" x="10" y="254" text-anchor="start">Number 7 could not use number 8. It had to do with number 6 and older ones of the right channel.</text></svg>

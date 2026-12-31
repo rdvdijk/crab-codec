@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 250" role="img" aria-label="The windows of a channel, and one of them in detail. It starts with the last 33 samples of the one before it"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="22" text-anchor="start">All samples of one channel</text>
+<rect class="pn" x="10" y="32" width="740" height="28" rx="4"></rect>
+<rect class="a" x="422.39" y="32" width="34.37" height="28" rx="1"></rect>
+<polyline class="none sg" points="44.4,32.0 44.4,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="78.7,32.0 78.7,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="113.1,32.0 113.1,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="147.5,32.0 147.5,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="181.8,32.0 181.8,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="216.2,32.0 216.2,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="250.6,32.0 250.6,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="284.9,32.0 284.9,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="319.3,32.0 319.3,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="353.7,32.0 353.7,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="388.0,32.0 388.0,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="422.4,32.0 422.4,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="456.8,32.0 456.8,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="491.1,32.0 491.1,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="525.5,32.0 525.5,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="559.8,32.0 559.8,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="594.2,32.0 594.2,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="628.6,32.0 628.6,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="662.9,32.0 662.9,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="697.3,32.0 697.3,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="731.7,32.0 731.7,60.0" stroke-width="1"></polyline>
+<text class="a bold" x="439.57" y="22" text-anchor="middle">window 13 of 22</text>
+<polyline class="none sg" points="422.4,60.0 100.0,104.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="456.8,60.0 750.0,104.0" stroke-width="1"></polyline>
+<rect class="pn" x="10" y="104" width="90" height="40" rx="4"></rect>
+<rect class="pa" x="100" y="104" width="650" height="40" rx="4"></rect>
+<text class="ink" x="55" y="128" text-anchor="middle">33 old</text>
+<text class="ink bold" x="425" y="128" text-anchor="middle">4,096 new samples</text>
+<text class="dim small" x="10" y="164" text-anchor="start">Windows::advance keeps these</text>
+<text class="dim small" x="425" y="164" text-anchor="middle">Changes::apply adds these, as i32</text>
+<text class="dim small" x="10" y="200" text-anchor="start">Prediction at the first new sample already needs older ones: 16 in normal, and up to 32 in max.</text>
+<text class="dim small" x="10" y="218" text-anchor="start">One more is needed for the shortcut of step 10. Before the start of a frame, all 33 are 0.</text></svg>

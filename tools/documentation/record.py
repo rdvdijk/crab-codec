@@ -183,8 +183,11 @@ def orders(samples):
     return {"alone": alone, "both": left_over(target, mixed)}
 
 
-def record():
+def build():
     subprocess.run(["cargo", "build", "--release", "--quiet", "-p", "crab-cli"], cwd=ROOT, check=True)
+
+
+def record():
     file = run("encode", "-q", RECORDING, "-o", "-")
     raw = run("decode", "-q", "--raw", "-", "-o", "-", data=file)
     samples = struct.unpack(f"<{len(raw) // 2}h", raw)
@@ -199,6 +202,7 @@ def record():
 
 
 if __name__ == "__main__":
+    build()
     target = ROOT / "target/documentation/trace.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(record()))

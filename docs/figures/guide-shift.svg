@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 258" role="img" aria-label="The sum for two inputs one sample further back differs in only two products"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="26" text-anchor="start">Known sum</text>
+<text class="dim small" x="10" y="43" text-anchor="start">inputs −1 and −3</text>
+<text class="ink bold" x="10" y="126" text-anchor="start">Wanted sum</text>
+<text class="dim small" x="10" y="143" text-anchor="start">inputs −2 and −4</text>
+<rect class="pc" x="196" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="217" y="37" text-anchor="middle">p1</text>
+<rect class="pc" x="242" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="263" y="37" text-anchor="middle">p2</text>
+<rect class="pc" x="288" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="309" y="37" text-anchor="middle">p3</text>
+<rect class="pc" x="334" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="355" y="37" text-anchor="middle">p4</text>
+<rect class="pc" x="380" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="401" y="37" text-anchor="middle">p5</text>
+<rect class="pc" x="426" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="447" y="37" text-anchor="middle">p6</text>
+<rect class="pc" x="472" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="493" y="37" text-anchor="middle">p7</text>
+<rect class="pc" x="518" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="539" y="37" text-anchor="middle">p8</text>
+<rect class="pc" x="564" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="585" y="37" text-anchor="middle">p9</text>
+<rect class="pc" x="610" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="631" y="37" text-anchor="middle">p10</text>
+<rect class="pb" x="656" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="677" y="37" text-anchor="middle">p11</text>
+<rect class="pb" x="150" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="171" y="137" text-anchor="middle">p0</text>
+<rect class="pc" x="196" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="217" y="137" text-anchor="middle">p1</text>
+<rect class="pc" x="242" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="263" y="137" text-anchor="middle">p2</text>
+<rect class="pc" x="288" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="309" y="137" text-anchor="middle">p3</text>
+<rect class="pc" x="334" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="355" y="137" text-anchor="middle">p4</text>
+<rect class="pc" x="380" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="401" y="137" text-anchor="middle">p5</text>
+<rect class="pc" x="426" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="447" y="137" text-anchor="middle">p6</text>
+<rect class="pc" x="472" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="493" y="137" text-anchor="middle">p7</text>
+<rect class="pc" x="518" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="539" y="137" text-anchor="middle">p8</text>
+<rect class="pc" x="564" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="585" y="137" text-anchor="middle">p9</text>
+<rect class="pc" x="610" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="631" y="137" text-anchor="middle">p10</text>
+<text class="c bold" x="401" y="82" text-anchor="middle">these products are the same, so they are not calculated again</text>
+<polyline class="none sb" points="171.0,190.0 171.0,162.0" stroke-width="1.5"></polyline>
+<polygon class="b" points="171.0,156.0 174.5,163.2 167.5,163.2"></polygon>
+<text class="b bold" x="150" y="206" text-anchor="start">add this one</text>
+<polyline class="none sb" points="677.0,88.0 677.0,60.0" stroke-width="1.5"></polyline>
+<polygon class="b" points="677.0,54.0 680.5,61.2 673.5,61.2"></polygon>
+<text class="b bold" x="698" y="104" text-anchor="end">subtract this one</text>
+<text class="dim small" x="10" y="246" text-anchor="start">Drawn with 11 products. In the real sums there are 128, so 2 multiplications do the work of 128.</text></svg>

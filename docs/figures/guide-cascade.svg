@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 396" role="img" aria-label="Each filter predicts what is left after the one before it, and its error goes to the next one"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pb" x="10" y="120" width="118" height="56" rx="6"></rect>
+<text class="ink bold" x="69.0" y="135.5" text-anchor="middle">Left over by</text>
+<text class="dim small" x="69.0" y="152.5" text-anchor="middle">the solvers</text>
+<text class="dim small" x="69.0" y="169.5" text-anchor="middle">56.36</text>
+<polyline class="none sn" points="128.0,148.0 166.0,148.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="172.0,148.0 164.8,151.5 164.8,144.5"></polygon>
+<rect class="pa" x="176" y="112" width="118" height="72" rx="6"></rect>
+<text class="ink bold" x="235.0" y="135.5" text-anchor="middle">Filter 1</text>
+<text class="dim small" x="235.0" y="152.5" text-anchor="middle">512 + 128 taps</text>
+<text class="dim small" x="235.0" y="169.5" text-anchor="middle">predicts 23.74</text>
+<text class="b bold" x="333" y="138" text-anchor="middle">32.62</text>
+<polyline class="none sn" points="294.0,148.0 300.0,148.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="235.0,112.0 235.0,80.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="235.0,74.0 238.5,81.2 231.5,81.2"></polygon>
+<text class="dim small" x="242" y="98" text-anchor="start">× 0.953</text>
+<polyline class="none sn" points="235.0,224.0 235.0,194.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="235.0,188.0 238.5,195.2 231.5,195.2"></polygon>
+<polyline class="none sn" points="298.0,148.0 362.0,148.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="368.0,148.0 360.8,151.5 360.8,144.5"></polygon>
+<rect class="pa" x="372" y="112" width="118" height="72" rx="6"></rect>
+<text class="ink bold" x="431.0" y="135.5" text-anchor="middle">Filter 2</text>
+<text class="dim small" x="431.0" y="152.5" text-anchor="middle">256 + 32 taps</text>
+<text class="dim small" x="431.0" y="169.5" text-anchor="middle">predicts 18.57</text>
+<text class="b bold" x="529" y="138" text-anchor="middle">14.05</text>
+<polyline class="none sn" points="490.0,148.0 496.0,148.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="431.0,112.0 431.0,80.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="431.0,74.0 434.5,81.2 427.5,81.2"></polygon>
+<text class="dim small" x="438" y="98" text-anchor="start">× 0.924</text>
+<polyline class="none sn" points="431.0,224.0 431.0,194.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="431.0,188.0 434.5,195.2 427.5,195.2"></polygon>
+<polyline class="none sn" points="494.0,148.0 558.0,148.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="564.0,148.0 556.8,151.5 556.8,144.5"></polygon>
+<rect class="pa" x="568" y="112" width="118" height="72" rx="6"></rect>
+<text class="ink bold" x="627.0" y="135.5" text-anchor="middle">Filter 3</text>
+<text class="dim small" x="627.0" y="152.5" text-anchor="middle">16 taps</text>
+<text class="dim small" x="627.0" y="169.5" text-anchor="middle">predicts 6.18</text>
+<text class="dim small" x="696" y="156" text-anchor="start">is left</text>
+<text class="b bold" x="696" y="138" text-anchor="start">7.88</text>
+<polyline class="none sn" points="627.0,112.0 627.0,80.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="627.0,74.0 630.5,81.2 623.5,81.2"></polygon>
+<text class="dim small" x="634" y="98" text-anchor="start">× 0.655</text>
+<rect class="pc" x="176" y="224" width="314" height="44" rx="6"></rect>
+<text class="ink bold" x="333.0" y="242.0" text-anchor="middle">Errors of the solvers of the left channel</text>
+<text class="dim small" x="333.0" y="259.0" text-anchor="middle">the newest is 11.96</text>
+<rect class="pc" x="176" y="40" width="510" height="32" rx="6"></rect>
+<text class="ink bold" x="431" y="61" text-anchor="middle">Cascade::predict adds them up: 43.83</text>
+<text class="dim small" x="10" y="292" text-anchor="start">While the prediction is made, the numbers in orange don&#x27;t exist yet. The filters predict from older inputs.</text>
+<text class="dim small" x="10" y="310" text-anchor="start">Once the sample is known, Cascade::update passes the numbers in orange from filter to filter, and every filter learns.</text>
+<text class="ink" x="10" y="346" text-anchor="start">The solvers missed by 56.36. The filters expected 43.83 of that, so 12.53 is left.</text>
+<text class="ink" x="10" y="366" text-anchor="start">The prediction can only be a whole number, so the residual becomes 12.</text></svg>

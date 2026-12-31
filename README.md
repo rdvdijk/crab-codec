@@ -28,6 +28,8 @@ See [PLAN.md](PLAN.md) for the design and progress, [RESULTS.md](RESULTS.md) for
 
 [How CRAB works](docs/how-crab-works.md) explains the compression step by step, with diagrams, for readers who are new to it. The same text is also a [web page](docs/how-crab-works.html).
 
+The [implementation guide](docs/implementation-guide.md) follows one frame through the code, with links to every function ([web page](docs/implementation-guide.html)). For now, it covers the encoder with the preset `normal`.
+
 ## Use
 
 Build and install the `crab` command:

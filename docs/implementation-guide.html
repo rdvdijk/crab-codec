@@ -1,0 +1,1767 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>CRAB implementation guide</title>
+<!-- Made by tools/documentation/build.py from implementation-guide.md. Do not edit. -->
+<style>
+:root { color-scheme: light dark; --page: light-dark(#fff, #121212); --ink: light-dark(#191919, #efefef);
+  --dim: light-dark(#666, #a5a5a5); --line: light-dark(#ddd, #383838); --soft: light-dark(#f5f5f5, #1d1d1d);
+  --general: light-dark(#1c7a5e, #37b28c); --crab: light-dark(#1f6fca, #4f9df2); }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 16px; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 800px; margin: 0 auto; padding: 40px 20px 80px; }
+h1 { font-size: 40px; line-height: 1.1; margin: 0 0 20px; }
+h2 { font-size: 28px; line-height: 1.2; margin: 72px 0 12px; padding-top: 20px; border-top: 1px solid var(--line); }
+h3 { font-size: 19px; margin: 32px 0 8px; }
+section.general, section.crab { border-left: 4px solid var(--c); padding-left: 18px; margin: 28px 0; }
+section.general { --c: var(--general); } section.crab { --c: var(--crab); }
+section h3 { margin-top: 0; }
+.label { display: inline-block; background: var(--c); color: light-dark(#fff, #121212); border-radius: 5px; font-size: 13px; padding: 1px 8px; margin-right: 8px; vertical-align: 2px; }
+a { color: var(--crab); }
+figure { margin: 24px 0; } figure svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { color: var(--dim); font-size: 15px; margin-top: 8px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 16px 0; }
+th, td { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); }
+th { color: var(--dim); font-weight: 500; } .right { text-align: right; }
+code { font: 0.88em ui-monospace, "Cascadia Code", Consolas, monospace; background: var(--soft); border-radius: 4px; padding: 1px 4px; }
+blockquote { margin: 20px 0 0; padding: 12px 16px; background: var(--soft); border-radius: 8px; font-size: 15px; }
+blockquote p { margin: 0 0 8px; } blockquote p:last-child { margin: 0; }
+pre { background: var(--soft); border-radius: 8px; padding: 14px; overflow-x: auto; } pre code { padding: 0; }
+</style>
+<main>
+<h1 id="crab-implementation-guide">CRAB implementation guide</h1>
+<p>This guide follows one frame of audio through the code of CRAB. For every step it shows which function does the work, what goes in, what comes out, and why the step can always be undone. At the end you should be able to read the source code without getting lost, and to explain why the decoder gets back exactly the same samples.</p>
+<p>This first part covers the <strong>encoder</strong> with the preset <strong><code>normal</code></strong>. The decoder, and the preset <code>fast</code>, will follow. The preset <code>max</code> does the same as <code>normal</code>, with more solvers and longer filters, and frames of 4 seconds.</p>
+<p><a href="how-crab-works.html">How CRAB works</a> explains the ideas for readers who are new to them. This guide assumes that you know them. <a href="../SPEC.md">SPEC.md</a> has the exact rules of the format, and is right if the documents differ.</p>
+<h2 id="the-example">The example</h2>
+<p>All numbers in this guide are real. They come from the violin recording <code>testdata/audio/violin-live-16bit.flac</code>: five seconds of 16-bit stereo at 44.1 kHz, by Yael Bat-Shimon and Ariel Burger (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>). With <code>normal</code> it becomes a file of 418,169 bytes with three frames.</p>
+<p>We follow the second frame, from 2 to 4 seconds, in the middle of the music:</p>
+<ul><li><strong>In:</strong> 88,200 samples for each of the two channels, 352,800 bytes.</li><li><strong>Out:</strong> a payload of 163,583 bytes, which is 46.4% of that.</li></ul>
+<p>Inside the frame, we look closely at one sample: number 50,047 of the right channel, counted from 0. Its value is -529. It ends a block of 128 samples, so that every part of the encoder has something to do.</p>
+<p>The numbers were recorded with the reference decoder, which is a separate program in Python. It has the same state as the encoder at every sample, as the chapter <a href="#why-this-is-lossless">Why this is lossless</a> explains. To be sure, the recorded symbols were encoded again, and gave the same 163,583 bytes.</p>
+<h2 id="the-route">The route</h2>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 690" role="img" aria-label="The path of a frame through the encoder, with the function that does each step"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pn" x="28" y="246" width="716" height="356" rx="10"></rect>
+<text class="dim small" x="734" y="264" text-anchor="end">for every sample of both channels</text>
+<rect class="pn" x="60" y="10" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="36" text-anchor="start">1</text>
+<text class="ink bold" x="100" y="36" text-anchor="start">Fill a frame</text>
+<text class="mono ink" x="310" y="36" text-anchor="start">Encoder::write</text>
+<text class="dim small" x="530" y="36" text-anchor="start">2 s of packed samples</text>
+<rect class="pn" x="60" y="67" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="93" text-anchor="start">2</text>
+<text class="ink bold" x="100" y="93" text-anchor="start">Look for easy frames</text>
+<text class="mono ink" x="310" y="93" text-anchor="start">encode_frame</text>
+<text class="dim small" x="530" y="93" text-anchor="start">constant? then stop here</text>
+<rect class="pn" x="60" y="124" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="150" text-anchor="start">3</text>
+<text class="ink bold" x="100" y="150" text-anchor="start">Find changes</text>
+<text class="mono ink" x="310" y="150" text-anchor="start">find_changes</text>
+<text class="dim small" x="530" y="150" text-anchor="start">Changes: gaps, copies, gain</text>
+<rect class="pn" x="60" y="181" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="207" text-anchor="start">4</text>
+<text class="ink bold" x="100" y="207" text-anchor="start">Write the settings</text>
+<text class="mono ink" x="310" y="207" text-anchor="start">encode_adaptive</text>
+<text class="dim small" x="530" y="207" text-anchor="start">4,096 samples at a time</text>
+<rect class="pa" x="60" y="264" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="290" text-anchor="start">5</text>
+<text class="ink bold" x="100" y="290" text-anchor="start">Predict with solvers</text>
+<text class="mono ink" x="310" y="290" text-anchor="start">LeastSquares::predict</text>
+<text class="dim small" x="530" y="290" text-anchor="start">first prediction, 1/256 steps</text>
+<rect class="pa" x="60" y="321" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="347" text-anchor="start">6</text>
+<text class="ink bold" x="100" y="347" text-anchor="start">Predict with filters</text>
+<text class="mono ink" x="310" y="347" text-anchor="start">Cascade::predict</text>
+<text class="dim small" x="530" y="347" text-anchor="start">what the solvers will miss</text>
+<rect class="pb" x="60" y="378" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="404" text-anchor="start">7</text>
+<text class="ink bold" x="100" y="404" text-anchor="start">Round and subtract</text>
+<text class="mono ink" x="310" y="404" text-anchor="start">CodeWindows::run</text>
+<text class="dim small" x="530" y="404" text-anchor="start">residual, a whole number</text>
+<rect class="pc" x="60" y="435" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="461" text-anchor="start">8</text>
+<text class="ink bold" x="100" y="461" text-anchor="start">Choose probabilities</text>
+<text class="mono ink" x="310" y="461" text-anchor="start">ResidualModel::code</text>
+<text class="dim small" x="530" y="461" text-anchor="start">a symbol and low bits</text>
+<rect class="pc" x="60" y="492" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="518" text-anchor="start">9</text>
+<text class="ink bold" x="100" y="518" text-anchor="start">Write bits</text>
+<text class="mono ink" x="310" y="518" text-anchor="start">RangeEncoder::symbol</text>
+<text class="dim small" x="530" y="518" text-anchor="start">bytes of the payload</text>
+<rect class="pa" x="60" y="549" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="575" text-anchor="start">10</text>
+<text class="ink bold" x="100" y="575" text-anchor="start">Learn</text>
+<text class="mono ink" x="310" y="575" text-anchor="start">Predictor::update</text>
+<text class="dim small" x="530" y="575" text-anchor="start">new weights and coefficients</text>
+<rect class="pn" x="60" y="628" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="654" text-anchor="start">11</text>
+<text class="ink bold" x="100" y="654" text-anchor="start">Finish</text>
+<text class="mono ink" x="310" y="654" text-anchor="start">FrameHeader::new</text>
+<text class="dim small" x="530" y="654" text-anchor="start">header, checksums, payload</text>
+<polyline class="none sn" points="175.0,52.0 175.0,60.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,66.0 171.5,58.8 178.5,58.8"></polygon>
+<polyline class="none sn" points="175.0,109.0 175.0,117.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,123.0 171.5,115.8 178.5,115.8"></polygon>
+<polyline class="none sn" points="175.0,166.0 175.0,174.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,180.0 171.5,172.8 178.5,172.8"></polygon>
+<polyline class="none sn" points="175.0,223.0 175.0,257.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,263.0 171.5,255.8 178.5,255.8"></polygon>
+<polyline class="none sn" points="175.0,306.0 175.0,314.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,320.0 171.5,312.8 178.5,312.8"></polygon>
+<polyline class="none sn" points="175.0,363.0 175.0,371.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,377.0 171.5,369.8 178.5,369.8"></polygon>
+<polyline class="none sn" points="175.0,420.0 175.0,428.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,434.0 171.5,426.8 178.5,426.8"></polygon>
+<polyline class="none sn" points="175.0,477.0 175.0,485.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,491.0 171.5,483.8 178.5,483.8"></polygon>
+<polyline class="none sn" points="175.0,534.0 175.0,542.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,548.0 171.5,540.8 178.5,540.8"></polygon>
+<polyline class="none sn" points="175.0,591.0 175.0,621.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,627.0 171.5,619.8 178.5,619.8"></polygon>
+<polyline class="none sa" points="60.0,570.0 42.0,570.0 42.0,285.0" stroke-width="1.5"></polyline>
+<polyline class="none sa" points="42.0,285.0 52.0,285.0" stroke-width="1.5"></polyline>
+<polygon class="a" points="58.0,285.0 50.8,288.5 50.8,281.5"></polygon></svg>
+</div><figcaption>The eleven steps. Steps 5 to 10 run 176,400 times for this frame, once for each sample of each channel.</figcaption></figure>
+<p>Each step starts with a table like this:</p>
+<div class=scroll><table><tr><td>Function</td><td>where to find it in the code</td></tr><tr><td>In</td><td>what it gets</td></tr><tr><td>Out</td><td>what it returns</td></tr><tr><td>State</td><td>what it remembers for the next sample, if anything</td></tr><tr><td>Specification</td><td>the section of SPEC.md with the exact rules</td></tr></table></div>
+<p>Three words come back in every chapter. A <strong>prediction</strong> is the encoder's guess of the next sample. The <strong>residual</strong> is the real sample minus that guess. The <strong>quotient</strong> is the residual divided by a power of two, so it tells roughly how large the residual is.</p>
+<p>Four units are used throughout the code:</p>
+<div class=scroll><table><tr><th>Unit</th><th>Used for</th></tr><tr><td>1</td><td>samples and residuals, always whole numbers (<code>i32</code>)</td></tr><tr><td>1/256</td><td>predictions, so that they can be more precise than a sample (<code>i64</code> or <code>f32</code>)</td></tr><tr><td>1/65,536</td><td>average sizes of residuals (<code>u64</code>)</td></tr><tr><td>1/32,768</td><td>probabilities of the quotients (<code>f32</code>, rounded to <code>u16</code>)</td></tr></table></div>
+<h2 id="step-1-fill-a-frame">Step 1: fill a frame</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/encoder.rs#L115"><code>Encoder::write</code></a>, then <a href="../crates/crab-codec/src/encoder.rs#L203"><code>Encoder::start_frame</code></a></td></tr><tr><td>In</td><td><code>samples: &amp;[i32]</code>, interleaved, in pieces of any size</td></tr><tr><td>Out</td><td>a job for the thread pool, for each full frame</td></tr><tr><td>State</td><td>the frame that is being filled, and the hash of all audio so far</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#23-frames">2.3</a></td></tr></table></div>
+<p>Before the first frame, <a href="../crates/crab-codec/src/encoder.rs#L65"><code>Encoder::with_options</code></a> has already written the start of the file: a line of readable text, the file header and the metadata, such as tags. In our file, that takes 4,339 bytes. The length and the compression are not always known yet, so the line of text can still change at the end (step 11).</p>
+<p>The command line program reads pieces of a WAV or FLAC file with <a href="../crates/crab-cli/src/input.rs#L79"><code>AudioReader::read</code></a>, and gives them to <code>Encoder::write</code>. This first checks that every sample fits in the bit depth. Then it packs the samples into the buffer <code>pending</code>, as whole bytes with the lowest byte first (<a href="../crates/crab-codec/src/packed.rs#L30"><code>Packing::pack</code></a>). A 16-bit sample takes 2 bytes there, instead of the 4 of an <code>i32</code>. This matters because many frames can wait at the same time.</p>
+<p>Samples stay interleaved in this form: left, right, left, right. The samples of all channels at one time together are called a <strong>moment</strong>. Here a moment takes 4 bytes.</p>
+<p>A frame is full after 2 seconds, as <a href="../crates/crab-codec/src/settings.rs#L106"><code>Settings::frame_seconds</code></a> says for <code>normal</code>. The last frame of a file is usually shorter.</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 342" role="img" aria-label="Samples fill a buffer, frames are encoded on several threads, and written in order"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pn" x="10" y="40" width="130" height="56" rx="6"></rect>
+<text class="ink bold" x="75.0" y="64.0" text-anchor="middle">Encoder::write</text>
+<text class="dim small" x="75.0" y="81.0" text-anchor="middle">pieces of any size</text>
+<polyline class="none sn" points="140.0,68.0 166.0,68.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="172.0,68.0 164.8,71.5 164.8,64.5"></polygon>
+<rect class="pa" x="176" y="40" width="140" height="56" rx="6"></rect>
+<text class="ink bold" x="246.0" y="64.0" text-anchor="middle">pending</text>
+<text class="dim small" x="246.0" y="81.0" text-anchor="middle">one packed frame</text>
+<polyline class="none sn" points="316.0,68.0 342.0,68.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="348.0,68.0 340.8,71.5 340.8,64.5"></polygon>
+<rect class="pn" x="352" y="40" width="140" height="56" rx="6"></rect>
+<text class="ink bold" x="422.0" y="64.0" text-anchor="middle">start_frame</text>
+<text class="dim small" x="422.0" y="81.0" text-anchor="middle">once it is full</text>
+<polyline class="none sn" points="422.0,96.0 422.0,128.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="422.0,134.0 418.5,126.8 425.5,126.8"></polygon>
+<rect class="pc" x="352" y="138" width="140" height="50" rx="6"></rect>
+<text class="ink bold" x="422.0" y="159.0" text-anchor="middle">AudioHasher</text>
+<text class="dim small" x="422.0" y="176.0" text-anchor="middle">BLAKE3, in order</text>
+<polyline class="none sn" points="492.0,68.0 542.0,68.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="548.0,68.0 540.8,71.5 540.8,64.5"></polygon>
+<text class="ink bold" x="560" y="24" text-anchor="start">ThreadPool</text>
+<rect class="pb" x="552" y="34" width="198" height="46" rx="6"></rect>
+<text class="ink bold" x="564" y="54" text-anchor="start">frame 0</text>
+<text class="dim small" x="564" y="71" text-anchor="start">encode_frame + CRC-32</text>
+<rect class="pb" x="552" y="88" width="198" height="46" rx="6"></rect>
+<text class="ink bold" x="564" y="108" text-anchor="start">frame 1</text>
+<text class="dim small" x="564" y="125" text-anchor="start">encode_frame + CRC-32</text>
+<polyline class="none sn" points="520.0,68.0 520.0,111.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="520.0,111.0 542.0,111.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="548.0,111.0 540.8,114.5 540.8,107.5"></polygon>
+<rect class="pb" x="552" y="142" width="198" height="46" rx="6"></rect>
+<text class="ink bold" x="564" y="162" text-anchor="start">frame 2</text>
+<text class="dim small" x="564" y="179" text-anchor="start">encode_frame + CRC-32</text>
+<polyline class="none sn" points="520.0,68.0 520.0,165.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="520.0,165.0 542.0,165.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="548.0,165.0 540.8,168.5 540.8,161.5"></polygon>
+<rect class="pn" x="552" y="226" width="198" height="50" rx="6"></rect>
+<text class="ink bold" x="651.0" y="247.0" text-anchor="middle">OrderedResults</text>
+<text class="dim small" x="651.0" y="264.0" text-anchor="middle">waits for the oldest frame</text>
+<polyline class="none sn" points="651.0,188.0 651.0,216.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="651.0,222.0 647.5,214.8 654.5,214.8"></polygon>
+<polyline class="none sn" points="552.0,251.0 502.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="496.0,251.0 503.2,247.5 503.2,254.5"></polygon>
+<rect class="pn" x="352" y="226" width="140" height="50" rx="6"></rect>
+<text class="ink bold" x="422.0" y="247.0" text-anchor="middle">write_frame</text>
+<text class="dim small" x="422.0" y="264.0" text-anchor="middle">header, payload</text>
+<polyline class="none sn" points="352.0,251.0 326.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="320.0,251.0 327.2,247.5 327.2,254.5"></polygon>
+<rect class="pa" x="176" y="226" width="140" height="50" rx="6"></rect>
+<text class="ink bold" x="246.0" y="247.0" text-anchor="middle">Output</text>
+<text class="dim small" x="246.0" y="264.0" text-anchor="middle">the .crab file</text>
+<text class="dim small" x="10" y="312" text-anchor="start">The frames don&#x27;t need each other, so they can be encoded at the same time.</text>
+<text class="dim small" x="10" y="330" text-anchor="start">The file does not depend on the number of threads.</text></svg>
+</div><figcaption>Encoding a frame needs nothing from other frames, so each can go to another processor core.</figcaption></figure>
+<p><code>start_frame</code> adds the packed bytes to the BLAKE3 hash of the file, and gives the frame to the pool. The hash has to see the frames in order, so it runs outside of the pool. From here on, everything happens on one thread, in <a href="../crates/crab-codec/src/frame.rs#L25"><code>encode_frame</code></a>.</p>
+<p><strong>Undo:</strong> packing changes only how the samples are stored. <a href="../crates/crab-codec/src/packed.rs#L35"><code>Packing::unpack</code></a> gives the same numbers back.</p>
+<h2 id="step-2-look-for-easy-frames">Step 2: look for easy frames</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/frame.rs#L25"><code>encode_frame</code></a></td></tr><tr><td>In</td><td><code>data: &amp;[u8]</code>, the packed samples; <code>packing</code>, the number of channels and bits; <code>settings</code>, those of the preset</td></tr><tr><td>Out</td><td>the payload of the frame (<code>Vec&lt;u8&gt;</code>)</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#3-frame-payload">3</a></td></tr></table></div>
+<p>This function decides which of the kinds of frames to use. The first byte of the payload says which one it was:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 376" role="img" aria-label="Which questions the encoder asks about a frame, and which kind of frame follows"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pb" x="10" y="14" width="250" height="50" rx="6"></rect>
+<text class="ink bold" x="135.0" y="35.0" text-anchor="middle">Every moment the same?</text>
+<text class="dim small" x="135.0" y="52.0" text-anchor="middle">encode_frame</text>
+<polyline class="none sn" points="260.0,39.0 412.0,39.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="418.0,39.0 410.8,42.5 410.8,35.5"></polygon>
+<text class="dim small" x="338" y="32" text-anchor="middle">yes</text>
+<rect class="pn" x="422" y="14" width="328" height="50" rx="6"></rect>
+<text class="ink bold" x="586.0" y="35.0" text-anchor="middle">CONSTANT</text>
+<text class="dim small" x="586.0" y="52.0" text-anchor="middle">one value for each channel, 3 bytes each</text>
+<polyline class="none sn" points="135.0,64.0 135.0,84.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="135.0,90.0 131.5,82.8 138.5,82.8"></polygon>
+<text class="dim small" x="143" y="82" text-anchor="start">no</text>
+<rect class="pn" x="10" y="94" width="740" height="150" rx="10"></rect>
+<text class="ink bold" x="24" y="114" text-anchor="start">find_changes</text>
+<rect class="pb" x="22" y="126" width="173" height="46" rx="6"></rect>
+<text class="ink bold" x="108.5" y="145.0" text-anchor="middle">Low bits always 0?</text>
+<text class="dim small" x="108.5" y="162.0" text-anchor="middle">all channels together</text>
+<polyline class="none sn" points="108.0,172.0 108.0,184.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="108.0,190.0 104.5,182.8 111.5,182.8"></polygon>
+<text class="ink bold" x="108" y="206" text-anchor="middle">unused_bits</text>
+<text class="dim small" x="108" y="223" text-anchor="middle">shift them out</text>
+<rect class="pb" x="203" y="126" width="173" height="46" rx="6"></rect>
+<text class="ink bold" x="289.5" y="145.0" text-anchor="middle">Copy of the last one?</text>
+<text class="dim small" x="289.5" y="162.0" text-anchor="middle">compare all samples</text>
+<polyline class="none sn" points="289.0,172.0 289.0,184.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="289.0,190.0 285.5,182.8 292.5,182.8"></polygon>
+<text class="ink bold" x="289" y="206" text-anchor="middle">COPIED</text>
+<text class="dim small" x="289" y="223" text-anchor="middle">store nothing</text>
+<rect class="pb" x="384" y="126" width="173" height="46" rx="6"></rect>
+<text class="ink bold" x="470.5" y="145.0" text-anchor="middle">Values never used?</text>
+<text class="dim small" x="470.5" y="162.0" text-anchor="middle">UsedValues::find</text>
+<polyline class="none sn" points="470.0,172.0 470.0,184.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="470.0,190.0 466.5,182.8 473.5,182.8"></polygon>
+<text class="ink bold" x="470" y="206" text-anchor="middle">SPARSE</text>
+<text class="dim small" x="470" y="223" text-anchor="middle">number only used values</text>
+<rect class="pb" x="565" y="126" width="173" height="46" rx="6"></rect>
+<text class="ink bold" x="651.5" y="145.0" text-anchor="middle">Amplified?</text>
+<text class="dim small" x="651.5" y="162.0" text-anchor="middle">amplified::find</text>
+<polyline class="none sn" points="651.0,172.0 651.0,184.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="651.0,190.0 647.5,182.8 654.5,182.8"></polygon>
+<text class="ink bold" x="651" y="206" text-anchor="middle">AMPLIFIED</text>
+<text class="dim small" x="651" y="223" text-anchor="middle">divide by the factor</text>
+<polyline class="none sn" points="135.0,244.0 135.0,264.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="135.0,270.0 131.5,262.8 138.5,262.8"></polygon>
+<text class="dim small" x="143" y="262" text-anchor="start">choose takes the best Changes. In our frame nothing was found: DENSE</text>
+<rect class="pa" x="10" y="274" width="250" height="50" rx="6"></rect>
+<text class="ink bold" x="135.0" y="295.0" text-anchor="middle">encode</text>
+<text class="dim small" x="135.0" y="312.0" text-anchor="middle">steps 4 to 10</text>
+<polyline class="none sn" points="260.0,299.0 412.0,299.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="418.0,299.0 410.8,302.5 410.8,295.5"></polygon>
+<text class="dim small" x="338" y="292" text-anchor="middle">not larger</text>
+<rect class="pa" x="422" y="274" width="328" height="50" rx="6"></rect>
+<text class="ink bold" x="586.0" y="295.0" text-anchor="middle">ADAPTIVE</text>
+<text class="dim small" x="586.0" y="312.0" text-anchor="middle">our frame: 163,583 bytes instead of 352,800</text>
+<polyline class="none sn" points="135.0,324.0 135.0,350.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="135.0,350.0 412.0,350.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="418.0,350.0 410.8,353.5 410.8,346.5"></polygon>
+<text class="dim small" x="338" y="343" text-anchor="middle">larger than the samples</text>
+<text class="ink" x="426" y="354" text-anchor="start">VERBATIM: the samples as they are</text></svg>
+</div><figcaption>The questions of steps 2 and 3. The figure leaves out <code>STORED</code>, which takes the place of <code>ADAPTIVE</code> in the preset <code>fast</code>.</figcaption></figure>
+<p>First it compares every moment with the first one. If all are the same, as in digital silence, one value for each channel is enough:</p>
+<pre><code>let mut moments = data.chunks_exact(packing.moment_bytes());
+let first = moments.next().expect(&quot;frames are not empty&quot;);
+if moments.all(|moment| moment == first) {</code></pre>
+<p>Otherwise it does steps 3 to 10, and compares the size of the result with that of the samples. The result is complete at this point, including the last bytes of the range coder (step 11):</p>
+<pre><code>let changes = find_changes(data, packing, settings);
+let compressed = encode(data, &amp;changes, settings);
+if compressed.len() &lt;= data.len() {
+    return compressed;
+}</code></pre>
+<p>If the result is larger, the samples are stored as they are, in a <code>VERBATIM</code> frame. Noise at full volume ends up there. So a payload is at most 1 byte larger than its audio, or 1 + 3 bytes for each channel in a tiny constant frame (<a href="../crates/crab-codec/src/frame.rs#L150"><code>max_frame_bytes</code></a>).</p>
+<p><strong>In our frame:</strong> the second moment already differs from the first, and 163,583 is less than 352,800. The frame becomes <code>ADAPTIVE</code>.</p>
+<h2 id="step-3-find-changes">Step 3: find changes</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/candidates.rs#L11"><code>find_changes</code></a></td></tr><tr><td>In</td><td><code>data</code>, <code>packing</code> and <code>settings</code>, the same as in step 2</td></tr><tr><td>Out</td><td>the <a href="../crates/crab-codec/src/changes.rs#L59"><code>Changes</code></a>: <code>unused_bits</code>, and a <a href="../crates/crab-codec/src/changes.rs#L18"><code>Numbering</code></a> for each channel</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#5-changed-channels">5</a> for the changes, <a href="../SPEC.md#8-notes-for-encoders">8</a> for finding them</td></tr></table></div>
+<p>Some audio does not use all the values that it could. Then the samples can be made smaller before they are predicted. This function looks for four such cases:</p>
+<ul><li><strong>Unused bits.</strong> Sometimes the lowest bits of all samples are 0, for example in 16-bit audio in a 24-bit file. A bitwise OR of all samples shows how many. It usually stops after a few samples, at the first odd one.</li><li><strong>Copied channel.</strong> If a channel is the same as the one before it, nothing more is stored for it.</li><li><strong>Skipped values.</strong> <a href="../crates/crab-codec/src/sparse.rs#L35"><code>UsedValues::find</code></a> counts which values between minus and plus the average size occur. If more than 5% of them never do, it becomes a candidate to number only the used values. This also needs more samples than there are values between the lowest and the highest one, because otherwise values are skipped by chance.</li><li><strong>Amplification.</strong> <a href="../crates/crab-codec/src/amplified.rs#L293"><code>find</code></a> looks for a factor that explains gaps at regular distances. The samples are then divided by that factor.</li></ul>
+<p>The gaps can also be chance, so the function doesn't trust these signs blindly. It makes a list of candidates, and <a href="../crates/crab-codec/src/candidates.rs#L75"><code>choose</code></a> encodes about a quarter of the frame with each of them, with one solver and no filters. The smallest wins. If every channel was certainly amplified, there is nothing to compare. The first candidate leaves the values as they are, unless it is certain that a channel was amplified.</p>
+<p><strong>In our frame:</strong> the samples use all their bits, and the channels differ. Of the values near zero, 5,236 of 5,237 occur in the left channel, and all 4,737 in the right one. Nothing is found, so both channels are <code>DENSE</code>: they stay as they are.</p>
+<p><strong>Undo:</strong> three of the four changes have an exact opposite. Shifting back, copying a channel and looking up a used value give the same sample. Multiplying by a factor may not, because the program that amplified the audio may have rounded in another way. So <a href="../crates/crab-codec/src/changes.rs#L124"><code>Changes::write_corrections</code></a> stores the difference wherever it isn't 0. Finding a wrong factor costs space, but never changes a sample.</p>
+<h2 id="step-4-write-the-settings-and-make-windows">Step 4: write the settings and make windows</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/frame.rs#L107"><code>Audio::encode_adaptive</code></a></td></tr><tr><td>In</td><td><code>self</code>, with the packed samples and the <code>Changes</code>; <code>settings</code>, those of the solvers and filters</td></tr><tr><td>Out</td><td>the payload</td></tr><tr><td>State</td><td>a <a href="../crates/crab-codec/src/coder.rs#L32"><code>RangeEncoder</code></a> for the whole frame, and a <a href="../crates/crab-codec/src/adaptive.rs#L17"><code>State</code></a> for each channel</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#3-frame-payload">3</a> and <a href="../SPEC.md#6-samples">6</a></td></tr></table></div>
+<p>The payload starts with what the decoder has to know before the first sample:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 146" role="img" aria-label="The 30 bytes at the start of the payload"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pn" x="11" y="10" width="71" height="26" rx="4"></rect>
+<text class="mono ink" x="47.0" y="28" text-anchor="middle">01</text>
+<text class="ink small" x="47.0" y="51" text-anchor="middle">kind</text>
+<text class="dim small" x="47.0" y="65" text-anchor="middle">adaptive</text>
+<rect class="pn" x="85" y="10" width="71" height="26" rx="4"></rect>
+<text class="mono ink" x="121.0" y="28" text-anchor="middle">00</text>
+<text class="ink small" x="121.0" y="51" text-anchor="middle">unused</text>
+<text class="dim small" x="121.0" y="65" text-anchor="middle">0 bits</text>
+<rect class="pa" x="159" y="10" width="71" height="26" rx="4"></rect>
+<text class="mono ink" x="195.0" y="28" text-anchor="middle">02</text>
+<text class="ink small" x="195.0" y="51" text-anchor="middle">solvers</text>
+<text class="dim small" x="195.0" y="65" text-anchor="middle">2</text>
+<rect class="pa" x="233" y="10" width="219" height="26" rx="4"></rect>
+<text class="mono ink" x="269.0" y="28" text-anchor="middle">10</text>
+<text class="mono ink" x="343.0" y="28" text-anchor="middle">80</text>
+<text class="mono ink" x="417.0" y="28" text-anchor="middle">04</text>
+<text class="ink small" x="343.0" y="51" text-anchor="middle">solver A</text>
+<text class="dim small" x="343.0" y="65" text-anchor="middle">16, 128, 4</text>
+<rect class="pa" x="455" y="10" width="219" height="26" rx="4"></rect>
+<text class="mono ink" x="491.0" y="28" text-anchor="middle">08</text>
+<text class="mono ink" x="565.0" y="28" text-anchor="middle">80</text>
+<text class="mono ink" x="639.0" y="28" text-anchor="middle">02</text>
+<text class="ink small" x="565.0" y="51" text-anchor="middle">solver B</text>
+<text class="dim small" x="565.0" y="65" text-anchor="middle">8, 128, 2</text>
+<rect class="pc" x="677" y="10" width="71" height="26" rx="4"></rect>
+<text class="mono ink" x="713.0" y="28" text-anchor="middle">03</text>
+<text class="ink small" x="713.0" y="51" text-anchor="middle">filters</text>
+<text class="dim small" x="713.0" y="65" text-anchor="middle">3</text>
+<rect class="pc" x="11" y="80" width="219" height="26" rx="4"></rect>
+<text class="mono ink" x="28.5" y="98" text-anchor="middle">00</text>
+<text class="mono ink" x="65.5" y="98" text-anchor="middle">02</text>
+<text class="mono ink" x="102.5" y="98" text-anchor="middle">80</text>
+<text class="mono ink" x="139.5" y="98" text-anchor="middle">00</text>
+<text class="mono ink" x="176.5" y="98" text-anchor="middle">7c</text>
+<text class="mono ink" x="213.5" y="98" text-anchor="middle">15</text>
+<text class="ink small" x="121.0" y="121" text-anchor="middle">filter 1</text>
+<text class="dim small" x="121.0" y="135" text-anchor="middle">512, 128, 5500</text>
+<rect class="pc" x="233" y="80" width="219" height="26" rx="4"></rect>
+<text class="mono ink" x="250.5" y="98" text-anchor="middle">00</text>
+<text class="mono ink" x="287.5" y="98" text-anchor="middle">01</text>
+<text class="mono ink" x="324.5" y="98" text-anchor="middle">20</text>
+<text class="mono ink" x="361.5" y="98" text-anchor="middle">00</text>
+<text class="mono ink" x="398.5" y="98" text-anchor="middle">7c</text>
+<text class="mono ink" x="435.5" y="98" text-anchor="middle">15</text>
+<text class="ink small" x="343.0" y="121" text-anchor="middle">filter 2</text>
+<text class="dim small" x="343.0" y="135" text-anchor="middle">256, 32, 5500</text>
+<rect class="pc" x="455" y="80" width="219" height="26" rx="4"></rect>
+<text class="mono ink" x="472.5" y="98" text-anchor="middle">10</text>
+<text class="mono ink" x="509.5" y="98" text-anchor="middle">00</text>
+<text class="mono ink" x="546.5" y="98" text-anchor="middle">00</text>
+<text class="mono ink" x="583.5" y="98" text-anchor="middle">00</text>
+<text class="mono ink" x="620.5" y="98" text-anchor="middle">85</text>
+<text class="mono ink" x="657.5" y="98" text-anchor="middle">0b</text>
+<text class="ink small" x="565.0" y="121" text-anchor="middle">filter 3</text>
+<text class="dim small" x="565.0" y="135" text-anchor="middle">16, 0, 2949</text>
+<rect class="pb" x="677" y="80" width="71" height="26" rx="4"></rect>
+<text class="mono ink" x="694.5" y="98" text-anchor="middle">00</text>
+<text class="mono ink" x="731.5" y="98" text-anchor="middle">00</text>
+<text class="ink small" x="713.0" y="121" text-anchor="middle">channels</text>
+<text class="dim small" x="713.0" y="135" text-anchor="middle">both dense</text></svg>
+</div><figcaption>The start of the payload of our frame, in hexadecimal. Numbers of two bytes have the lowest byte first, so <code>00 02</code> is 512.</figcaption></figure>
+<p>These are the settings of <code>normal</code>. The decoder doesn't know presets, it just does what these bytes say:</p>
+<div class=scroll><table><tr><th>Predictor</th><th class=right>Inputs from the channel</th><th class=right>Inputs from the other one</th><th>Learning</th></tr><tr><td>Solver A</td><td class=right>16</td><td class=right>8</td><td>every 128 samples, old blocks lose 1/16 of their weight</td></tr><tr><td>Solver B</td><td class=right>8</td><td class=right>4</td><td>every 128 samples, old blocks lose 1/4 of their weight</td></tr><tr><td>Filter 1</td><td class=right>512</td><td class=right>128</td><td>every sample, rate 5,500 / 65,536</td></tr><tr><td>Filter 2</td><td class=right>256</td><td class=right>32</td><td>every sample, rate 5,500 / 65,536</td></tr><tr><td>Filter 3</td><td class=right>16</td><td class=right>0</td><td>every sample, rate 2,949 / 65,536</td></tr></table></div>
+<p>If a channel has skipped values or was amplified, the used values or the factor come next. <a href="../crates/crab-codec/src/changes.rs#L82"><code>Changes::write_numberings</code></a> sends them through the range coder. Our frame has none.</p>
+<p>Then the function goes over the channels in pairs (<a href="../crates/crab-codec/src/changes.rs#L93"><code>Changes::pairs</code></a>). Stereo is one pair. In mono, or for the last channel of an odd number, there is no <code>other</code>. The solvers and filters then use only the inputs from the channel itself. Each pair starts with fresh states from <a href="../crates/crab-codec/src/adaptive.rs#L19"><code>states</code></a>, so nothing depends on earlier frames. This is what makes it possible to decode a frame on its own.</p>
+<p>Within a pair, the samples are unpacked in windows of 4,096, so this step never needs the whole frame as <code>i32</code>:</p>
+<pre><code>for start in (0..samples).step_by(adaptive::WINDOW) {
+    windows.advance();
+    let data = &amp;self.data[start * self.changes.packing.moment_bytes()..];
+    self.changes.apply(pair, data, &amp;mut windows);
+    simd::run(CodeWindows {
+        coder: &amp;mut coder,
+        windows: &amp;mut windows.channels,
+        states: &amp;mut states,
+        limit,
+    });
+    self.changes
+        .write_corrections(&amp;mut coder, &amp;mut corrections, pair, &amp;windows, data);
+}</code></pre>
+<p>The last call writes the corrections of step 3 after each window, for amplified channels only.</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 250" role="img" aria-label="The windows of a channel, and one of them in detail. It starts with the last 33 samples of the one before it"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="22" text-anchor="start">All samples of one channel</text>
+<rect class="pn" x="10" y="32" width="740" height="28" rx="4"></rect>
+<rect class="a" x="422.39" y="32" width="34.37" height="28" rx="1"></rect>
+<polyline class="none sg" points="44.4,32.0 44.4,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="78.7,32.0 78.7,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="113.1,32.0 113.1,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="147.5,32.0 147.5,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="181.8,32.0 181.8,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="216.2,32.0 216.2,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="250.6,32.0 250.6,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="284.9,32.0 284.9,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="319.3,32.0 319.3,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="353.7,32.0 353.7,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="388.0,32.0 388.0,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="422.4,32.0 422.4,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="456.8,32.0 456.8,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="491.1,32.0 491.1,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="525.5,32.0 525.5,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="559.8,32.0 559.8,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="594.2,32.0 594.2,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="628.6,32.0 628.6,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="662.9,32.0 662.9,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="697.3,32.0 697.3,60.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="731.7,32.0 731.7,60.0" stroke-width="1"></polyline>
+<text class="a bold" x="439.57" y="22" text-anchor="middle">window 13 of 22</text>
+<polyline class="none sg" points="422.4,60.0 100.0,104.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="456.8,60.0 750.0,104.0" stroke-width="1"></polyline>
+<rect class="pn" x="10" y="104" width="90" height="40" rx="4"></rect>
+<rect class="pa" x="100" y="104" width="650" height="40" rx="4"></rect>
+<text class="ink" x="55" y="128" text-anchor="middle">33 old</text>
+<text class="ink bold" x="425" y="128" text-anchor="middle">4,096 new samples</text>
+<text class="dim small" x="10" y="164" text-anchor="start">Windows::advance keeps these</text>
+<text class="dim small" x="425" y="164" text-anchor="middle">Changes::apply adds these, as i32</text>
+<text class="dim small" x="10" y="200" text-anchor="start">Prediction at the first new sample already needs older ones: 16 in normal, and up to 32 in max.</text>
+<text class="dim small" x="10" y="218" text-anchor="start">One more is needed for the shortcut of step 10. Before the start of a frame, all 33 are 0.</text></svg>
+</div><figcaption>Our sample is in the thirteenth of the 22 windows.</figcaption></figure>
+<p><a href="../crates/crab-codec/src/changes.rs#L155"><code>Changes::apply</code></a> makes the changes of step 3 while it unpacks. <a href="../crates/crab-codec/src/simd.rs#L19"><code>run</code></a> then picks the version of the code that suits the processor. All versions give the same result.</p>
+<h2 id="the-loop-over-the-samples">The loop over the samples</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/adaptive.rs#L41"><code>CodeWindows::run</code></a></td></tr><tr><td>In</td><td><code>windows</code>, one for each channel of the pair; <code>states</code>; <code>coder</code>; <code>limit</code>, which is 32,768 for 16-bit samples; and <code>kernels</code>, the versions of the long sums for this processor</td></tr><tr><td>Out</td><td>nothing: the bits go to the coder, and the states have learned</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#6-samples">6</a></td></tr></table></div>
+<p>This loop is the heart of CRAB. Steps 5 to 10 are all inside it. Without the details, it is short:</p>
+<pre><code>let prediction = predictor.predict(own, other, other_error, at, limit);
+// Rounded up, because the residual model expects as many errors of -1 as of 0.
+let rounded = (prediction + (1 &lt;&lt; PREDICTION_BITS) - 1) &gt;&gt; PREDICTION_BITS;
+let prediction = rounded.clamp(-limit, limit - 1) as i32;
+let residual = residuals.code(coder, own[at].wrapping_sub(prediction));
+// Damaged input can give impossible samples, which must not overflow later sums.
+let sample = i64::from(prediction.wrapping_add(residual));
+own[at] = sample.clamp(-limit, limit - 1) as i32;
+predictor.update(kernels, own, other, at);</code></pre>
+<p>The decoder runs exactly this code too. That is why it adds the residual to the prediction and stores the sample. In the encoder, this changes nothing: step 1 refused samples outside of the bit depth, so the limits never cut anything off.</p>
+<p>The channels take turns:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 268" role="img" aria-label="The order in which the samples of two channels are coded, and what the newest one can use"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="65" text-anchor="start">left</text>
+<text class="ink bold" x="10" y="157" text-anchor="start">right</text>
+<rect class="pc" x="106" y="40" width="48" height="40" rx="6"></rect>
+<text class="ink" x="130" y="65" text-anchor="middle">1</text>
+<rect class="pa" x="106" y="132" width="48" height="40" rx="6"></rect>
+<text class="ink" x="130" y="157" text-anchor="middle">2</text>
+<text class="dim small" x="130" y="204" text-anchor="middle">t − 3</text>
+<polyline class="none sn" points="130.0,82.0 130.0,126.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="130.0,122.0 130.0,124.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="130.0,130.0 126.5,122.8 133.5,122.8"></polygon>
+<polyline class="none sn" points="155.0,140.0 230.4,77.8" stroke-width="1.5"></polyline>
+<polygon class="dim" points="235.0,74.0 231.7,81.3 227.2,75.9"></polygon>
+<rect class="pc" x="236" y="40" width="48" height="40" rx="6"></rect>
+<text class="ink" x="260" y="65" text-anchor="middle">3</text>
+<rect class="pa" x="236" y="132" width="48" height="40" rx="6"></rect>
+<text class="ink" x="260" y="157" text-anchor="middle">4</text>
+<text class="dim small" x="260" y="204" text-anchor="middle">t − 2</text>
+<polyline class="none sn" points="260.0,82.0 260.0,126.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="260.0,122.0 260.0,124.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="260.0,130.0 256.5,122.8 263.5,122.8"></polygon>
+<polyline class="none sn" points="285.0,140.0 360.4,77.8" stroke-width="1.5"></polyline>
+<polygon class="dim" points="365.0,74.0 361.7,81.3 357.2,75.9"></polygon>
+<rect class="pc" x="366" y="40" width="48" height="40" rx="6"></rect>
+<text class="ink" x="390" y="65" text-anchor="middle">5</text>
+<rect class="pa" x="366" y="132" width="48" height="40" rx="6"></rect>
+<text class="ink" x="390" y="157" text-anchor="middle">6</text>
+<text class="dim small" x="390" y="204" text-anchor="middle">t − 1</text>
+<polyline class="none sn" points="390.0,82.0 390.0,126.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="390.0,122.0 390.0,124.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="390.0,130.0 386.5,122.8 393.5,122.8"></polygon>
+<polyline class="none sn" points="415.0,140.0 490.4,77.8" stroke-width="1.5"></polyline>
+<polygon class="dim" points="495.0,74.0 491.7,81.3 487.2,75.9"></polygon>
+<rect class="pc" x="496" y="40" width="48" height="40" rx="6"></rect>
+<text class="ink" x="520" y="65" text-anchor="middle">7</text>
+<rect class="pb" x="496" y="132" width="48" height="40" rx="6"></rect>
+<text class="b bold" x="520" y="157" text-anchor="middle">8</text>
+<text class="dim small" x="520" y="204" text-anchor="middle">t</text>
+<polyline class="none sn" points="520.0,82.0 520.0,126.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="520.0,122.0 520.0,124.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="520.0,130.0 516.5,122.8 523.5,122.8"></polygon>
+<polyline class="none sn" points="545.0,140.0 620.4,77.8" stroke-width="1.5"></polyline>
+<polygon class="dim" points="625.0,74.0 621.7,81.3 617.2,75.9"></polygon>
+<rect class="pn" x="626" y="40" width="48" height="40" rx="6"></rect>
+<text class="dim" x="650" y="65" text-anchor="middle">9</text>
+<rect class="pn" x="626" y="132" width="48" height="40" rx="6"></rect>
+<text class="dim" x="650" y="157" text-anchor="middle">10</text>
+<text class="dim small" x="650" y="204" text-anchor="middle">t + 1</text>
+<text class="dim small" x="10" y="236" text-anchor="start">Number 8 is predicted from past samples of the right channel, and from the left one including number 7.</text>
+<text class="dim small" x="10" y="254" text-anchor="start">Number 7 could not use number 8. It had to do with number 6 and older ones of the right channel.</text></svg>
+</div><figcaption>The second channel of a pair is always one step ahead: it knows what the first one does at the same moment.</figcaption></figure>
+<p><code>at</code> is the place of the sample in the window, not in the frame. The first new sample is at 33, after the old ones. Our sample is at 33 + 50,047 - 12 × 4,096 = 928.</p>
+<p>Here <code>own</code> is the channel that is being predicted, and <code>other</code> the other one. <code>other_error</code> is what the solvers of the other channel left over of its latest sample. For the right channel, that is the sample at the same moment. For the left channel, it is the one before.</p>
+<p>This is everything that happens to our sample:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 560" role="img" aria-label="The numbers of one sample, from the known past to the bits, and back to the predictors"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pa" x="10" y="30" width="170" height="50" rx="6"></rect>
+<text class="ink bold" x="95.0" y="51.0" text-anchor="middle">Right channel</text>
+<text class="dim small" x="95.0" y="68.0" text-anchor="middle">past samples, last −991</text>
+<rect class="pc" x="10" y="92" width="170" height="50" rx="6"></rect>
+<text class="ink bold" x="95.0" y="113.0" text-anchor="middle">Left channel</text>
+<text class="dim small" x="95.0" y="130.0" text-anchor="middle">past samples, last 669</text>
+<rect class="pa" x="240" y="30" width="170" height="50" rx="6"></rect>
+<text class="ink bold" x="325.0" y="51.0" text-anchor="middle">Solver A (16 + 8)</text>
+<text class="dim small" x="325.0" y="68.0" text-anchor="middle">−586.54</text>
+<polyline class="none sn" points="180.0,55.0 232.0,55.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="238.0,55.0 230.8,58.5 230.8,51.5"></polygon>
+<polyline class="none sn" points="180.0,117.0 233.9,59.4" stroke-width="1.5"></polyline>
+<polygon class="dim" points="238.0,55.0 235.6,62.6 230.5,57.9"></polygon>
+<polyline class="none sn" points="410.0,55.0 447.2,82.4" stroke-width="1.5"></polyline>
+<polygon class="dim" points="452.0,86.0 444.1,84.5 448.3,78.9"></polygon>
+<rect class="pa" x="240" y="92" width="170" height="50" rx="6"></rect>
+<text class="ink bold" x="325.0" y="113.0" text-anchor="middle">Solver B (8 + 4)</text>
+<text class="dim small" x="325.0" y="130.0" text-anchor="middle">−583.78</text>
+<polyline class="none sn" points="180.0,55.0 233.9,112.6" stroke-width="1.5"></polyline>
+<polygon class="dim" points="238.0,117.0 230.5,114.1 235.6,109.4"></polygon>
+<polyline class="none sn" points="180.0,117.0 232.0,117.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="238.0,117.0 230.8,120.5 230.8,113.5"></polygon>
+<polyline class="none sn" points="410.0,117.0 447.2,89.6" stroke-width="1.5"></polyline>
+<polygon class="dim" points="452.0,86.0 448.3,93.1 444.1,87.5"></polygon>
+<rect class="pa" x="456" y="60" width="156" height="52" rx="6"></rect>
+<text class="ink bold" x="534.0" y="82.0" text-anchor="middle">Weighted average</text>
+<text class="dim small" x="534.0" y="99.0" text-anchor="middle">−585.36</text>
+<polyline class="none sn" points="612.0,86.0 642.0,86.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="648.0,86.0 640.8,89.5 640.8,82.5"></polygon>
+<rect class="pc" x="10" y="190" width="170" height="50" rx="6"></rect>
+<text class="ink bold" x="95.0" y="211.0" text-anchor="middle">Errors of the solvers</text>
+<text class="dim small" x="95.0" y="228.0" text-anchor="middle">of both channels</text>
+<rect class="pa" x="240" y="184" width="112" height="62" rx="6"></rect>
+<text class="ink bold" x="296.0" y="202.5" text-anchor="middle">Filter 1</text>
+<text class="dim small" x="296.0" y="219.5" text-anchor="middle">23.74</text>
+<text class="dim small" x="296.0" y="236.5" text-anchor="middle">× 0.953</text>
+<polyline class="none sn" points="296.0,246.0 296.0,268.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="296.0,274.0 292.5,266.8 299.5,266.8"></polygon>
+<rect class="pa" x="366" y="184" width="112" height="62" rx="6"></rect>
+<text class="ink bold" x="422.0" y="202.5" text-anchor="middle">Filter 2</text>
+<text class="dim small" x="422.0" y="219.5" text-anchor="middle">18.57</text>
+<text class="dim small" x="422.0" y="236.5" text-anchor="middle">× 0.924</text>
+<polyline class="none sn" points="422.0,246.0 422.0,268.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="422.0,274.0 418.5,266.8 425.5,266.8"></polygon>
+<polyline class="none sn" points="352.0,215.0 359.0,215.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="365.0,215.0 357.8,218.5 357.8,211.5"></polygon>
+<rect class="pa" x="492" y="184" width="112" height="62" rx="6"></rect>
+<text class="ink bold" x="548.0" y="202.5" text-anchor="middle">Filter 3</text>
+<text class="dim small" x="548.0" y="219.5" text-anchor="middle">6.18</text>
+<text class="dim small" x="548.0" y="236.5" text-anchor="middle">× 0.655</text>
+<polyline class="none sn" points="548.0,246.0 548.0,268.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="548.0,274.0 544.5,266.8 551.5,266.8"></polygon>
+<polyline class="none sn" points="478.0,215.0 485.0,215.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="491.0,215.0 483.8,218.5 483.8,211.5"></polygon>
+<polyline class="none sn" points="180.0,207.0 232.0,207.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="238.0,207.0 230.8,210.5 230.8,203.5"></polygon>
+<polyline class="none sn" points="180.0,223.0 210.0,223.0 210.0,172.0 422.0,172.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="422.0,172.0 422.0,176.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="422.0,182.0 418.5,174.8 425.5,174.8"></polygon>
+<rect class="pa" x="240" y="278" width="364" height="34" rx="6"></rect>
+<text class="ink bold" x="422.0" y="299.5" text-anchor="middle">Sum: 43.83</text>
+<rect class="pb" x="652" y="60" width="98" height="52" rx="6"></rect>
+<text class="ink bold" x="701.0" y="82.0" text-anchor="middle">Add</text>
+<text class="dim small" x="701.0" y="99.0" text-anchor="middle">−541.53</text>
+<polyline class="none sn" points="604.0,295.0 701.0,295.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="701.0,295.0 701.0,120.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="701.0,114.0 704.5,121.2 697.5,121.2"></polygon>
+<rect class="pb" x="622" y="0" width="128" height="36" rx="6"></rect>
+<text class="ink bold" x="686.0" y="22.5" text-anchor="middle">Round up: −541</text>
+<polyline class="none sn" points="701.0,60.0 701.0,44.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="701.0,38.0 704.5,45.2 697.5,45.2"></polygon>
+<rect class="pb" x="10" y="350" width="200" height="50" rx="6"></rect>
+<text class="ink bold" x="110.0" y="371.0" text-anchor="middle">Real sample − prediction</text>
+<text class="dim small" x="110.0" y="388.0" text-anchor="middle">−529 − (−541) = 12</text>
+<polyline class="none sn" points="210.0,375.0 240.0,375.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="246.0,375.0 238.8,378.5 238.8,371.5"></polygon>
+<rect class="pc" x="250" y="350" width="220" height="50" rx="6"></rect>
+<text class="ink bold" x="360.0" y="371.0" text-anchor="middle">Number 24 = 1 × 16 + 8</text>
+<text class="dim small" x="360.0" y="388.0" text-anchor="middle">quotient and low bits</text>
+<polyline class="none sn" points="470.0,375.0 500.0,375.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="506.0,375.0 498.8,378.5 498.8,371.5"></polygon>
+<rect class="pc" x="510" y="350" width="240" height="50" rx="6"></rect>
+<text class="ink bold" x="630.0" y="371.0" text-anchor="middle">2.13 + 4 = 6.13 bits</text>
+<text class="dim small" x="630.0" y="388.0" text-anchor="middle">added to the payload</text>
+<text class="ink bold" x="10" y="440" text-anchor="start">Then everything learns from the real sample:</text>
+<rect class="pa" x="10" y="452" width="236" height="62" rx="6"></rect>
+<text class="ink bold" x="128.0" y="479.0" text-anchor="middle">Mix</text>
+<text class="dim small" x="128.0" y="496.0" text-anchor="middle">→ 0.957, 0.926, 0.656</text>
+<rect class="pa" x="256" y="452" width="236" height="62" rx="6"></rect>
+<text class="ink bold" x="374.0" y="479.0" text-anchor="middle">Filter weights</text>
+<text class="dim small" x="374.0" y="496.0" text-anchor="middle">944 small steps</text>
+<rect class="pa" x="502" y="452" width="248" height="62" rx="6"></rect>
+<text class="ink bold" x="626.0" y="479.0" text-anchor="middle">Solver coefficients</text>
+<text class="dim small" x="626.0" y="496.0" text-anchor="middle">24 + 12 new ones, every 128 samples</text>
+<text class="dim small" x="10" y="540" text-anchor="start">Right channel, sample 50,047 of the frame. Predictions are shown in sample steps; the code counts in units of 1/256.</text></svg>
+</div><figcaption>The next chapters explain these numbers one by one.</figcaption></figure>
+<h2 id="step-5-predict-with-solvers">Step 5: predict with solvers</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/least_squares.rs#L100"><code>LeastSquares::predict</code></a></td></tr><tr><td>In</td><td><code>own</code> and <code>other</code>, the windows of both channels; <code>at</code>, the place of the sample; <code>limit</code>, now in units of 1/256</td></tr><tr><td>Out</td><td>the first prediction, in units of 1/256 (<code>i64</code>)</td></tr><tr><td>State</td><td>the coefficients, and how well each solver did lately</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#61-least-squares-prediction">6.1</a></td></tr></table></div>
+<p>The windows also hold samples that the decoder doesn't know yet. So the function first cuts them off:</p>
+<pre><code>let other = other.map(|other| &amp;other[..at + self.ahead]);
+let own = &amp;own[..at];</code></pre>
+<p><code>ahead</code> is 1 for the right channel, which can use the left sample of the same moment, and 0 for the left one.</p>
+<p>A solver multiplies each past sample by a coefficient, and adds up the results. For solver A that is 16 samples of the channel itself, and 8 of the other one:</p>
+<pre><code>let mut sum = dot(&amp;self.for_own, &amp;own[own.len() - OWN..]);
+if let Some(other) = other {
+    sum += dot(&amp;self.for_other, &amp;other[other.len() - OTHER..]);
+}
+sum &gt;&gt; (COEFFICIENT_BITS - PREDICTION_BITS)</code></pre>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="The coefficients of solver A for past samples of both channels"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><polyline class="none sn" points="10.0,140.0 750.0,140.0" stroke-width="1"></polyline>
+<rect class="a" x="12" y="139.39" width="23" height="0.61" rx="2"></rect>
+<text class="dim small" x="23" y="264" text-anchor="middle">−16</text>
+<rect class="a" x="41" y="140" width="23" height="1.39" rx="2"></rect>
+<text class="dim small" x="52" y="264" text-anchor="middle">−15</text>
+<rect class="a" x="70" y="139.49" width="23" height="0.51" rx="2"></rect>
+<text class="dim small" x="81" y="264" text-anchor="middle">−14</text>
+<rect class="a" x="99" y="137.91" width="23" height="2.09" rx="2"></rect>
+<text class="dim small" x="110" y="264" text-anchor="middle">−13</text>
+<rect class="a" x="128" y="140" width="23" height="2.89" rx="2"></rect>
+<text class="dim small" x="139" y="264" text-anchor="middle">−12</text>
+<rect class="a" x="157" y="137.14" width="23" height="2.86" rx="2"></rect>
+<text class="dim small" x="168" y="264" text-anchor="middle">−11</text>
+<rect class="a" x="186" y="140" width="23" height="4.84" rx="2"></rect>
+<text class="dim small" x="197" y="264" text-anchor="middle">−10</text>
+<rect class="a" x="215" y="136.64" width="23" height="3.36" rx="2"></rect>
+<text class="dim small" x="226" y="264" text-anchor="middle">−9</text>
+<rect class="a" x="244" y="138.62" width="23" height="1.38" rx="2"></rect>
+<text class="dim small" x="255" y="264" text-anchor="middle">−8</text>
+<rect class="a" x="273" y="137.35" width="23" height="2.65" rx="2"></rect>
+<text class="dim small" x="284" y="264" text-anchor="middle">−7</text>
+<rect class="a" x="302" y="140" width="23" height="10.65" rx="2"></rect>
+<text class="dim small" x="313" y="264" text-anchor="middle">−6</text>
+<rect class="a" x="331" y="140" width="23" height="6.09" rx="2"></rect>
+<text class="dim small" x="342" y="264" text-anchor="middle">−5</text>
+<rect class="a" x="360" y="105.92" width="23" height="34.08" rx="2"></rect>
+<text class="dim small" x="371" y="264" text-anchor="middle">−4</text>
+<text class="ink small" x="371" y="99.92" text-anchor="middle">0.83</text>
+<rect class="a" x="389" y="140" width="23" height="4.61" rx="2"></rect>
+<text class="dim small" x="400" y="264" text-anchor="middle">−3</text>
+<rect class="a" x="418" y="140" width="23" height="76.75" rx="2"></rect>
+<text class="dim small" x="429" y="264" text-anchor="middle">−2</text>
+<text class="ink small" x="429" y="230.75" text-anchor="middle">−1.87</text>
+<rect class="a" x="447" y="40.0" width="23" height="100.0" rx="2"></rect>
+<text class="dim small" x="458" y="264" text-anchor="middle">−1</text>
+<text class="ink small" x="458" y="34.0" text-anchor="middle">2.44</text>
+<rect class="c" x="516" y="134.67" width="23" height="5.33" rx="2"></rect>
+<text class="dim small" x="527" y="264" text-anchor="middle">−7</text>
+<rect class="c" x="545" y="140" width="23" height="18.68" rx="2"></rect>
+<text class="dim small" x="556" y="264" text-anchor="middle">−6</text>
+<rect class="c" x="574" y="122.34" width="23" height="17.66" rx="2"></rect>
+<text class="dim small" x="585" y="264" text-anchor="middle">−5</text>
+<rect class="c" x="603" y="133.06" width="23" height="6.94" rx="2"></rect>
+<text class="dim small" x="614" y="264" text-anchor="middle">−4</text>
+<rect class="c" x="632" y="140" width="23" height="17.8" rx="2"></rect>
+<text class="dim small" x="643" y="264" text-anchor="middle">−3</text>
+<rect class="c" x="661" y="134.48" width="23" height="5.52" rx="2"></rect>
+<text class="dim small" x="672" y="264" text-anchor="middle">−2</text>
+<rect class="c" x="690" y="140" width="23" height="3.24" rx="2"></rect>
+<text class="dim small" x="701" y="264" text-anchor="middle">−1</text>
+<rect class="c" x="719" y="135.23" width="23" height="4.77" rx="2"></rect>
+<text class="dim small" x="730" y="264" text-anchor="middle">now</text>
+<text class="a bold" x="12" y="20" text-anchor="start">16 past samples of the right channel</text>
+<text class="c bold" x="516" y="20" text-anchor="start">8 samples of the left channel</text>
+<text class="dim small" x="12" y="290" text-anchor="start">how many samples back</text></svg>
+</div><figcaption>The coefficients at our sample. The large ones, 2.44 for the last sample and -1.87 for the one before it, continue the wave roughly in its present direction.</figcaption></figure>
+<p><strong>The arithmetic is exact.</strong> Coefficients are whole numbers in units of 1/16,777,216 (2^24). All products and the sum fit in 64 bits, and the shift at the end always rounds down. No computer can get another result.</p>
+<p><strong>Two solvers are averaged.</strong> Each keeps a running average of its squared errors, and counts for more when that is small:</p>
+<pre><code>let weight = 1.0 / (record.square * record.square);
+sum += weight * record.prediction as f64;
+weights += weight;</code></pre>
+<p><strong>For our sample:</strong> solver A predicts -586.54 and solver B -583.78. Solver A did slightly better lately, and gets 57.2% of the weight. The first prediction is -585.36.</p>
+<p>The real sample is -529, so this is wrong by 56.36. The filters have to find out why.</p>
+<h2 id="step-6-predict-with-filters">Step 6: predict with filters</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/predictor.rs#L85"><code>Cascade::predict</code></a></td></tr><tr><td>In</td><td><code>other_error</code>, the latest one of the other channel</td></tr><tr><td>Out</td><td>how much the solvers will probably miss, in units of 1/256</td></tr><tr><td>State</td><td>the weights and latest inputs of three filters, and how much each counts</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#63-cascade-of-adaptive-filters">6.3</a></td></tr></table></div>
+<p>The filters don't look at samples. They look at what the solvers left over, and search for a pattern in that. Their inputs reach much further back: 512 samples are 11.6 ms, long enough for a complete period of a low tone. The number of inputs of a filter is called its number of <strong>taps</strong>.</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 396" role="img" aria-label="Each filter predicts what is left after the one before it, and its error goes to the next one"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pb" x="10" y="120" width="118" height="56" rx="6"></rect>
+<text class="ink bold" x="69.0" y="135.5" text-anchor="middle">Left over by</text>
+<text class="dim small" x="69.0" y="152.5" text-anchor="middle">the solvers</text>
+<text class="dim small" x="69.0" y="169.5" text-anchor="middle">56.36</text>
+<polyline class="none sn" points="128.0,148.0 166.0,148.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="172.0,148.0 164.8,151.5 164.8,144.5"></polygon>
+<rect class="pa" x="176" y="112" width="118" height="72" rx="6"></rect>
+<text class="ink bold" x="235.0" y="135.5" text-anchor="middle">Filter 1</text>
+<text class="dim small" x="235.0" y="152.5" text-anchor="middle">512 + 128 taps</text>
+<text class="dim small" x="235.0" y="169.5" text-anchor="middle">predicts 23.74</text>
+<text class="b bold" x="333" y="138" text-anchor="middle">32.62</text>
+<polyline class="none sn" points="294.0,148.0 300.0,148.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="235.0,112.0 235.0,80.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="235.0,74.0 238.5,81.2 231.5,81.2"></polygon>
+<text class="dim small" x="242" y="98" text-anchor="start">× 0.953</text>
+<polyline class="none sn" points="235.0,224.0 235.0,194.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="235.0,188.0 238.5,195.2 231.5,195.2"></polygon>
+<polyline class="none sn" points="298.0,148.0 362.0,148.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="368.0,148.0 360.8,151.5 360.8,144.5"></polygon>
+<rect class="pa" x="372" y="112" width="118" height="72" rx="6"></rect>
+<text class="ink bold" x="431.0" y="135.5" text-anchor="middle">Filter 2</text>
+<text class="dim small" x="431.0" y="152.5" text-anchor="middle">256 + 32 taps</text>
+<text class="dim small" x="431.0" y="169.5" text-anchor="middle">predicts 18.57</text>
+<text class="b bold" x="529" y="138" text-anchor="middle">14.05</text>
+<polyline class="none sn" points="490.0,148.0 496.0,148.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="431.0,112.0 431.0,80.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="431.0,74.0 434.5,81.2 427.5,81.2"></polygon>
+<text class="dim small" x="438" y="98" text-anchor="start">× 0.924</text>
+<polyline class="none sn" points="431.0,224.0 431.0,194.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="431.0,188.0 434.5,195.2 427.5,195.2"></polygon>
+<polyline class="none sn" points="494.0,148.0 558.0,148.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="564.0,148.0 556.8,151.5 556.8,144.5"></polygon>
+<rect class="pa" x="568" y="112" width="118" height="72" rx="6"></rect>
+<text class="ink bold" x="627.0" y="135.5" text-anchor="middle">Filter 3</text>
+<text class="dim small" x="627.0" y="152.5" text-anchor="middle">16 taps</text>
+<text class="dim small" x="627.0" y="169.5" text-anchor="middle">predicts 6.18</text>
+<text class="dim small" x="696" y="156" text-anchor="start">is left</text>
+<text class="b bold" x="696" y="138" text-anchor="start">7.88</text>
+<polyline class="none sn" points="627.0,112.0 627.0,80.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="627.0,74.0 630.5,81.2 623.5,81.2"></polygon>
+<text class="dim small" x="634" y="98" text-anchor="start">× 0.655</text>
+<rect class="pc" x="176" y="224" width="314" height="44" rx="6"></rect>
+<text class="ink bold" x="333.0" y="242.0" text-anchor="middle">Errors of the solvers of the left channel</text>
+<text class="dim small" x="333.0" y="259.0" text-anchor="middle">the newest is 11.96</text>
+<rect class="pc" x="176" y="40" width="510" height="32" rx="6"></rect>
+<text class="ink bold" x="431" y="61" text-anchor="middle">Cascade::predict adds them up: 43.83</text>
+<text class="dim small" x="10" y="292" text-anchor="start">While the prediction is made, the numbers in orange don&#x27;t exist yet. The filters predict from older inputs.</text>
+<text class="dim small" x="10" y="310" text-anchor="start">Once the sample is known, Cascade::update passes the numbers in orange from filter to filter, and every filter learns.</text>
+<text class="ink" x="10" y="346" text-anchor="start">The solvers missed by 56.36. The filters expected 43.83 of that, so 12.53 is left.</text>
+<text class="ink" x="10" y="366" text-anchor="start">The prediction can only be a whole number, so the residual becomes 12.</text></svg>
+</div><figcaption>The three filters at our sample, in steps of a 16-bit sample. The numbers are rounded, so a sum can seem to be 0.01 off.</figcaption></figure>
+<p>The filters form a chain. The first one predicts what the solvers leave over. The second one predicts what the first one leaves over, and so on. For the prediction, their guesses are added up, each times its share in the <strong>mix</strong>:</p>
+<pre><code>for (filter, mix) in self.filters.iter_mut().zip(&amp;self.mix) {
+    filter.predict(other_error);
+    self.combined += filter.prediction() * mix;
+}
+self.combined as i64</code></pre>
+<p><strong>For our sample:</strong> 23.74 × 0.953 + 18.57 × 0.924 + 6.18 × 0.655 = 43.83.</p>
+<p><a href="../crates/crab-codec/src/filter.rs#L56"><code>Filter::predict</code></a> has very little to do. The long sum over all weights was already made while the filter learned from the sample before this one (step 10). Only the newest input of the other channel is still missing, and is added here.</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="The 512 and 128 weights of the first filter, which are largest for the newest inputs"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><polyline class="none sg" points="10.0,90.0 750.0,90.0" stroke-width="1"></polyline>
+<polyline class="none sa" points="10.0,89.7 11.4,90.3 12.9,90.5 14.3,91.1 15.8,90.9 17.2,90.4 18.7,90.7 20.1,90.8 21.6,90.3 23.0,89.7 24.5,88.9 25.9,88.7 27.4,88.4 28.8,85.9 30.3,88.0 31.7,88.9 33.2,87.6 34.6,87.3 36.1,88.5 37.5,88.8 39.0,88.1 40.4,90.2 41.9,89.4 43.3,90.7 44.8,90.1 46.2,91.6 47.7,93.4 49.1,91.0 50.5,89.3 52.0,90.9 53.4,91.1 54.9,89.1 56.3,87.5 57.8,89.7 59.2,89.2 60.7,89.5 62.1,89.6 63.6,89.5 65.0,90.3 66.5,88.7 67.9,90.1 69.4,89.0 70.8,91.1 72.3,90.3 73.7,89.7 75.2,88.9 76.6,92.1 78.1,91.7 79.5,91.2 81.0,92.2 82.4,89.9 83.9,89.8 85.3,89.6 86.8,92.1 88.2,90.5 89.6,90.7 91.1,89.3 92.5,89.0 94.0,89.2 95.4,89.0 96.9,88.6 98.3,88.0 99.8,88.2 101.2,87.7 102.7,90.4 104.1,86.9 105.6,83.4 107.0,86.1 108.5,86.4 109.9,82.8 111.4,81.8 112.8,88.5 114.3,87.8 115.7,85.3 117.2,86.4 118.6,90.1 120.1,93.6 121.5,94.3 123.0,94.9 124.4,91.0 125.9,91.9 127.3,92.3 128.7,89.9 130.2,91.1 131.6,91.9 133.1,89.2 134.5,89.8 136.0,93.6 137.4,92.4 138.9,94.3 140.3,91.9 141.8,91.2 143.2,89.1 144.7,88.7 146.1,89.7 147.6,91.0 149.0,90.3 150.5,91.7 151.9,89.5 153.4,89.8 154.8,90.9 156.3,90.1 157.7,90.2 159.2,90.3 160.6,91.1 162.1,91.8 163.5,90.7 165.0,89.9 166.4,91.6 167.8,92.8 169.3,92.1 170.7,90.7 172.2,92.2 173.6,91.9 175.1,90.5 176.5,90.2 178.0,89.4 179.4,88.5 180.9,89.1 182.3,90.8 183.8,91.1 185.2,89.4 186.7,90.4 188.1,88.1 189.6,87.8 191.0,87.9 192.5,85.8 193.9,89.4 195.4,90.5 196.8,89.9 198.3,87.9 199.7,91.4 201.2,90.5 202.6,90.7 204.1,92.5 205.5,93.7 206.9,94.7 208.4,91.5 209.8,92.8 211.3,93.0 212.7,91.1 214.2,91.8 215.6,89.7 217.1,90.1 218.5,88.8 220.0,88.2 221.4,89.1 222.9,90.8 224.3,91.4 225.8,90.9 227.2,89.2 228.7,88.9 230.1,92.4 231.6,90.2 233.0,92.4 234.5,92.3 235.9,92.7 237.4,87.9 238.8,81.4 240.3,80.9 241.7,85.0 243.2,87.2 244.6,89.0 246.0,91.4 247.5,92.3 248.9,95.6 250.4,91.2 251.8,90.3 253.3,89.9 254.7,89.2 256.2,88.5 257.6,91.3 259.1,92.7 260.5,91.5 262.0,88.9 263.4,86.3 264.9,84.8 266.3,78.3 267.8,79.3 269.2,87.6 270.7,88.4 272.1,90.1 273.6,91.6 275.0,89.0 276.5,89.6 277.9,90.7 279.4,91.2 280.8,91.5 282.3,90.4 283.7,89.9 285.1,90.3 286.6,88.3 288.0,88.7 289.5,89.1 290.9,89.9 292.4,90.1 293.8,88.2 295.3,91.1 296.7,91.2 298.2,91.9 299.6,93.8 301.1,95.2 302.5,90.8 304.0,88.1 305.4,90.8 306.9,90.8 308.3,92.4 309.8,92.3 311.2,91.1 312.7,90.9 314.1,88.8 315.6,87.8 317.0,90.5 318.5,89.5 319.9,92.7 321.4,89.7 322.8,92.5 324.2,92.3 325.7,92.4 327.1,91.8 328.6,89.2 330.0,88.7 331.5,91.0 332.9,93.1 334.4,90.6 335.8,89.5 337.3,88.5 338.7,89.1 340.2,93.0 341.6,93.1 343.1,90.2 344.5,92.4 346.0,95.0 347.4,92.7 348.9,89.9 350.3,91.8 351.8,89.2 353.2,91.5 354.7,90.1 356.1,90.9 357.6,89.5 359.0,87.4 360.5,89.5 361.9,88.0 363.3,89.5 364.8,88.7 366.2,82.2 367.7,76.2 369.1,82.3 370.6,91.8 372.0,93.5 373.5,95.9 374.9,96.4 376.4,93.0 377.8,92.6 379.3,92.1 380.7,90.5 382.2,88.1 383.6,87.4 385.1,89.2 386.5,86.0 388.0,86.1 389.4,88.1 390.9,90.5 392.3,93.3 393.8,91.7 395.2,93.5 396.7,91.5 398.1,91.7 399.5,91.2 401.0,92.0 402.4,91.4 403.9,90.4 405.3,89.0 406.8,89.3 408.2,93.0 409.7,92.1 411.1,91.5 412.6,91.2 414.0,93.7 415.5,90.9 416.9,89.3 418.4,90.0 419.8,88.9 421.3,91.8 422.7,90.0 424.2,88.9 425.6,85.2 427.1,82.4 428.5,80.3 430.0,82.7 431.4,86.8 432.9,90.6 434.3,90.4 435.8,87.6 437.2,91.8 438.6,92.5 440.1,90.8 441.5,90.7 443.0,89.5 444.4,91.9 445.9,88.6 447.3,91.0 448.8,91.7 450.2,87.4 451.7,88.9 453.1,86.8 454.6,89.6 456.0,89.3 457.5,91.4 458.9,93.3 460.4,95.2 461.8,95.2 463.3,93.4 464.7,90.7 466.2,90.5 467.6,92.2 469.1,92.8 470.5,93.4 472.0,94.7 473.4,94.2 474.9,90.8 476.3,89.7 477.7,91.2 479.2,92.1 480.6,91.3 482.1,93.8 483.5,94.2 485.0,91.9 486.4,95.0 487.9,93.7 489.3,91.8 490.8,90.9 492.2,87.0 493.7,78.8 495.1,62.9 496.6,71.2 498.0,91.2 499.5,97.9 500.9,96.4 502.4,93.3 503.8,87.7 505.3,84.3 506.7,82.1 508.2,85.0 509.6,86.3 511.1,88.0 512.5,89.7 514.0,91.7 515.4,93.5 516.8,90.0 518.3,89.6 519.7,91.2 521.2,90.6 522.6,91.7 524.1,90.8 525.5,91.4 527.0,92.0 528.4,91.4 529.9,90.9 531.3,94.9 532.8,93.8 534.2,88.7 535.7,91.0 537.1,92.7 538.6,91.9 540.0,89.4 541.5,90.1 542.9,90.6 544.4,90.3 545.8,91.4 547.3,92.4 548.7,90.4 550.2,88.7 551.6,88.1 553.1,89.8 554.5,94.0 555.9,93.5 557.4,92.0 558.8,94.3 560.3,92.0 561.7,91.7 563.2,90.7 564.6,91.5 566.1,91.3 567.5,87.0 569.0,87.3 570.4,91.6 571.9,92.2 573.3,88.2 574.8,89.0 576.2,91.6 577.7,90.7 579.1,89.6 580.6,89.6 582.0,91.6 583.5,91.2 584.9,90.4 586.4,88.0 587.8,85.7 589.3,81.1 590.7,80.8 592.2,87.8 593.6,90.2 595.0,91.3 596.5,88.8 597.9,90.2 599.4,91.4 600.8,92.1 602.3,92.4 603.7,91.5 605.2,91.1 606.6,92.2 608.1,88.5 609.5,89.3 611.0,90.3 612.4,86.7 613.9,87.6 615.3,92.1 616.8,95.8 618.2,95.6 619.7,96.9 621.1,87.2 622.6,60.0 624.0,58.9 625.5,88.2 626.9,91.2 628.4,82.3 629.8,80.3 631.3,82.1 632.7,91.1 634.1,94.3 635.6,96.2 637.0,93.0 638.5,94.4 639.9,93.4 641.4,92.6 642.8,92.5 644.3,91.6 645.7,93.0 647.2,90.4 648.6,91.6 650.1,95.8 651.5,93.9 653.0,94.4 654.4,91.4 655.9,90.1 657.3,91.9 658.8,87.6 660.2,90.7 661.7,92.5 663.1,92.6 664.6,91.7 666.0,92.5 667.5,90.8 668.9,92.1 670.4,93.3 671.8,93.6 673.2,92.5 674.7,91.1 676.1,92.6 677.6,93.9 679.0,92.9 680.5,93.5 681.9,92.2 683.4,89.4 684.8,91.3 686.3,90.0 687.7,90.0 689.2,90.9 690.6,91.5 692.1,90.7 693.5,90.7 695.0,93.9 696.4,94.5 697.9,91.4 699.3,91.1 700.8,93.6 702.2,94.4 703.7,95.5 705.1,94.7 706.6,94.5 708.0,93.6 709.5,89.6 710.9,88.9 712.3,91.7 713.8,90.9 715.2,84.0 716.7,90.0 718.1,93.9 719.6,94.1 721.0,87.8 722.5,88.6 723.9,91.8 725.4,91.0 726.8,84.7 728.3,84.4 729.7,85.6 731.2,92.0 732.6,86.5 734.1,87.4 735.5,90.4 737.0,93.1 738.4,88.6 739.9,91.8 741.3,91.1 742.8,89.1 744.2,88.8 745.7,90.4 747.1,92.3 748.6,103.4 750.0,150.0" stroke-width="1.4"></polyline>
+<text class="a bold" x="10" y="28" text-anchor="start">512 inputs from the right channel itself</text>
+<polyline class="none sg" points="565.0,220.0 750.0,220.0" stroke-width="1"></polyline>
+<polyline class="none sc" points="565.0,219.0 566.5,216.2 567.9,217.9 569.4,219.8 570.8,219.8 572.3,220.8 573.7,220.1 575.2,218.7 576.7,219.7 578.1,220.2 579.6,217.3 581.0,219.2 582.5,220.0 583.9,217.1 585.4,216.8 586.9,219.8 588.3,222.8 589.8,222.1 591.2,220.6 592.7,220.6 594.1,222.0 595.6,222.9 597.0,218.9 598.5,216.9 600.0,218.5 601.4,221.9 602.9,220.8 604.3,219.3 605.8,220.9 607.2,221.9 608.7,221.9 610.2,220.3 611.6,221.5 613.1,221.4 614.5,222.7 616.0,223.3 617.4,219.7 618.9,219.7 620.4,221.4 621.8,224.3 623.3,221.9 624.7,216.7 626.2,215.2 627.6,221.0 629.1,218.1 630.6,218.7 632.0,221.1 633.5,223.6 634.9,220.3 636.4,220.1 637.8,220.7 639.3,222.4 640.7,219.9 642.2,217.7 643.7,219.2 645.1,221.5 646.6,222.4 648.0,219.5 649.5,219.2 650.9,219.8 652.4,219.3 653.9,219.4 655.3,220.7 656.8,220.6 658.2,222.2 659.7,218.6 661.1,218.3 662.6,216.8 664.1,217.9 665.5,220.4 667.0,219.9 668.4,216.3 669.9,216.4 671.3,218.2 672.8,219.0 674.3,217.5 675.7,216.3 677.2,220.4 678.6,222.0 680.1,222.7 681.5,220.8 683.0,221.1 684.4,221.3 685.9,221.4 687.4,219.4 688.8,219.2 690.3,219.5 691.7,218.5 693.2,216.6 694.6,218.2 696.1,219.5 697.6,220.4 699.0,219.8 700.5,223.3 701.9,222.9 703.4,222.8 704.8,224.0 706.3,223.5 707.8,219.2 709.2,217.4 710.7,218.2 712.1,221.0 713.6,220.5 715.0,220.6 716.5,220.1 718.0,219.4 719.4,221.8 720.9,220.4 722.3,221.1 723.8,219.0 725.2,223.4 726.7,223.3 728.1,219.4 729.6,219.9 731.1,220.1 732.5,220.3 734.0,219.3 735.4,218.0 736.9,218.4 738.3,216.4 739.8,219.7 741.3,217.1 742.7,219.1 744.2,219.4 745.6,213.2 747.1,219.8 748.5,230.6 750.0,217.1" stroke-width="1.4"></polyline>
+<text class="c bold" x="10" y="224" text-anchor="start">128 inputs from the left channel</text>
+<text class="dim small" x="750" y="292" text-anchor="end">newest input</text>
+<text class="dim small" x="10" y="292" text-anchor="start">512 inputs ago (11.6 ms)</text></svg>
+</div><figcaption>The weights of filter 1 at our sample, on the same scale. The filter learned them during the 50,047 samples before. The peaks come back every 88 or 89 inputs, which is the period of a tone of about 500 Hz.</figcaption></figure>
+<p><strong>Rounding.</strong> The filters calculate with 32-bit floating-point numbers, but every input and every prediction is a whole number in units of 1/256: <code>sum.trunc()</code>. If a filter goes wild after a loud click, a prediction of more than 2^32 is replaced by 0.</p>
+<h2 id="step-7-round-and-subtract">Step 7: round and subtract</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/adaptive.rs#L41"><code>CodeWindows::run</code></a></td></tr><tr><td>In</td><td>the sum of both predictions, and the real sample</td></tr><tr><td>Out</td><td>the residual (<code>i32</code>)</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#6-samples">6</a></td></tr></table></div>
+<p>The sum for our sample is -585.36 + 43.83 = -541.53. It is rounded up to a whole number, -541, and limited to the values that a sample can have. Then:</p>
+<pre><code>residual = sample - prediction = -529 - (-541) = 12</code></pre>
+<p>Inside the loop, this subtraction is the only place where the real sample decides what is written for it. Step 10 uses the sample too, but only for the predictions of later ones.</p>
+<p>The rounding happens <strong>before</strong> the subtraction. So the prediction can be anything, but the residual is always the exact difference of two whole numbers.</p>
+<p><strong>Why round up?</strong> The next step gives the residuals 0 and -1 the numbers 0 and 1, so both are equally cheap as soon as at least one low bit is split off. Rounding up shifts the errors by half a step, which makes them equally likely too.</p>
+<p>The average size of what is left shows what each part contributes:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" role="img" aria-label="The average size of what is left after each step for the right channel"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink" x="170" y="31" text-anchor="end">The samples</text>
+<rect class="pn" x="182" y="12" width="510.97" height="27" rx="3"></rect>
+<text class="ink bold" x="704.97" y="31" text-anchor="start">2,369</text>
+<polyline class="none sn" points="660.0,9.0 650.0,42.0" stroke-width="2"></polyline>
+<polyline class="none sn" points="668.0,9.0 658.0,42.0" stroke-width="2"></polyline>
+<text class="ink" x="170" y="67" text-anchor="end">After solver A alone</text>
+<rect class="pa" x="182" y="48" width="461.44" height="27" rx="3"></rect>
+<text class="ink bold" x="655.44" y="67" text-anchor="start">59.6</text>
+<text class="ink" x="170" y="103" text-anchor="end">After solver B alone</text>
+<rect class="pa" x="182" y="84" width="454.07" height="27" rx="3"></rect>
+<text class="ink bold" x="648.07" y="103" text-anchor="start">58.7</text>
+<text class="ink bold" x="170" y="139" text-anchor="end">After their average</text>
+<rect class="a" x="182" y="120" width="441.48" height="27" rx="3"></rect>
+<text class="ink bold" x="635.48" y="139" text-anchor="start">57.0</text>
+<text class="ink bold" x="170" y="175" text-anchor="end">After filter 1</text>
+<rect class="c" x="182" y="156" width="294.74" height="27" rx="3"></rect>
+<text class="ink bold" x="488.74" y="175" text-anchor="start">38.1</text>
+<text class="ink bold" x="170" y="211" text-anchor="end">After filter 2</text>
+<rect class="c" x="182" y="192" width="268.85" height="27" rx="3"></rect>
+<text class="ink bold" x="462.85" y="211" text-anchor="start">34.7</text>
+<text class="ink bold" x="170" y="247" text-anchor="end">After filter 3</text>
+<rect class="c" x="182" y="228" width="264.41" height="27" rx="3"></rect>
+<text class="ink bold" x="458.41" y="247" text-anchor="start">34.2</text>
+<text class="ink bold" x="170" y="283" text-anchor="end">The residual</text>
+<rect class="b" x="182" y="264" width="263.85" height="27" rx="3"></rect>
+<text class="ink bold" x="457.85" y="283" text-anchor="start">34.1</text>
+<text class="dim small" x="182" y="318" text-anchor="start">average distance from 0, in steps of a 16-bit sample</text></svg>
+</div><figcaption>For all 88,200 samples of the right channel. The first bar is cut off: it should be more than 30 times as long.</figcaption></figure>
+<ul><li><strong>The solvers</strong> do most of the work: from 2,369 to 57.0. Together they are better than each alone, with 59.6 and 58.7.</li><li><strong>The filters</strong> take off another 40%. Filter 1 reaches 38.1, filter 2 reaches 34.7 and filter 3 reaches 34.2.</li><li><strong>The mix</strong> makes almost no difference in this frame. The residual is 34.1 in the right channel, where simply adding the filters gives 34.2. In the left channel it is even slightly worse: 36.8 instead of 36.7. It is meant for moments when a filter is on the wrong track.</li></ul>
+<p>Making a residual half as large saves about one bit. From 2,369 to 34.1 is a factor of about 70, so more than 6 bits for each sample.</p>
+<h2 id="step-8-choose-probabilities">Step 8: choose probabilities</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/residual.rs#L45"><code>ResidualModel::code</code></a></td></tr><tr><td>In</td><td><code>coder</code>, and <code>value</code>, the residual</td></tr><tr><td>Out</td><td>the same residual, after its bits went to the coder</td></tr><tr><td>State</td><td>4 averages of recent sizes, and 386 tables of probabilities</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#64-residuals">6.4</a> and <a href="../SPEC.md#44-reading-one-of-16-symbols">4.4</a></td></tr></table></div>
+<p>A residual of 12 has to be written in few bits. That takes four small steps.</p>
+<p><strong>Number it.</strong> <a href="../crates/crab-codec/src/coder.rs#L133"><code>to_number</code></a> puts the residuals in order of their size, so that there is no sign any more. The residual 12 gets the number 24.</p>
+<p><strong>Split it.</strong> The quotient holds the interesting part, how large the residual is. The low bits are nearly random, so they are only copied.</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 250" role="img" aria-label="The residual becomes a number without a sign, and its bits are split in two parts"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="22" text-anchor="start">First: number the residuals from small to large</text>
+<rect class="pn" x="10" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="33" y="52" text-anchor="middle">0</text>
+<text class="dim small" x="33" y="70" text-anchor="middle">0</text>
+<rect class="pn" x="62" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="85" y="52" text-anchor="middle">−1</text>
+<text class="dim small" x="85" y="70" text-anchor="middle">1</text>
+<rect class="pn" x="114" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="137" y="52" text-anchor="middle">1</text>
+<text class="dim small" x="137" y="70" text-anchor="middle">2</text>
+<rect class="pn" x="166" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="189" y="52" text-anchor="middle">−2</text>
+<text class="dim small" x="189" y="70" text-anchor="middle">3</text>
+<rect class="pn" x="218" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="241" y="52" text-anchor="middle">2</text>
+<text class="dim small" x="241" y="70" text-anchor="middle">4</text>
+<rect class="pn" x="270" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="293" y="52" text-anchor="middle">−3</text>
+<text class="dim small" x="293" y="70" text-anchor="middle">5</text>
+<rect class="pn" x="322" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="345" y="52" text-anchor="middle">3</text>
+<text class="dim small" x="345" y="70" text-anchor="middle">6</text>
+<text class="ink" x="386" y="60" text-anchor="start">…</text>
+<rect class="pb" x="410" y="34" width="56" height="44" rx="4"></rect>
+<text class="ink bold" x="438" y="52" text-anchor="middle">12</text>
+<text class="b small" x="438" y="70" text-anchor="middle">24</text>
+<text class="dim small" x="486" y="52" text-anchor="start">the residual</text>
+<text class="dim small" x="486" y="70" text-anchor="start">its number</text>
+<text class="ink bold" x="10" y="118" text-anchor="start">Then: split the number after 4 bits</text>
+<rect class="pa" x="10" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="28" y="154" text-anchor="middle">0</text>
+<rect class="pa" x="50" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="68" y="154" text-anchor="middle">0</text>
+<rect class="pa" x="90" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="108" y="154" text-anchor="middle">0</text>
+<rect class="pa" x="130" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="148" y="154" text-anchor="middle">1</text>
+<rect class="pc" x="186" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="204" y="154" text-anchor="middle">1</text>
+<rect class="pc" x="226" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="244" y="154" text-anchor="middle">0</text>
+<rect class="pc" x="266" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="284" y="154" text-anchor="middle">0</text>
+<rect class="pc" x="306" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="324" y="154" text-anchor="middle">0</text>
+<text class="a bold" x="86" y="190" text-anchor="middle">quotient 1</text>
+<text class="c bold" x="262" y="190" text-anchor="middle">low bits 8</text>
+<text class="dim small" x="86" y="208" text-anchor="middle">coded with probabilities</text>
+<text class="dim small" x="262" y="208" text-anchor="middle">copied as they are</text>
+<text class="dim small" x="386" y="146" text-anchor="start">The split follows the average size of recent</text>
+<text class="dim small" x="386" y="163" text-anchor="start">residuals. So the quotient is mostly small, and</text>
+<text class="dim small" x="386" y="180" text-anchor="start">the low bits are practically random.</text></svg>
+</div><figcaption>Where the split comes depends on the recent residuals, not on this one, so the decoder knows it too.</figcaption></figure>
+<p>The model keeps four running averages of the size of the residuals: over roughly 4, 16, 64 and 512 samples. Before our sample they are 13.43, 16.08, 19.02 and 20.63. The split uses the two in the middle:</p>
+<pre><code>let [fastest, fast, slow, slowest] = self.averages;
+let split = log2_quarters((slow * 5 + fast * 3) / 8) / 4;</code></pre>
+<p><a href="../crates/crab-codec/src/residual.rs#L100"><code>log2_quarters</code></a> is a quick logarithm for whole numbers. It gives about 4 × log2(average + 1/4), rounded down, and never less than 0. The result counts in quarter steps: 4 more means that the average is twice as large. Divided by 4, it says how many times 2 fits in the average.</p>
+<p>Here the average is (19.02 × 5 + 16.08 × 3) / 8 = 17.9. The logarithm is 16, so 4 bits are split off, and 24 = 1 × 16 + 8.</p>
+<p><strong>Choose two tables.</strong> Each table has the probabilities of the 16 possible quotients. One table is not enough: a quotient of 1 means something else after a quiet moment than after a loud one. So there are 192 tables in each of two groups:</p>
+<pre><code>let contexts = [
+    level(fast, 4, 2, LEVELS as u32) * 8 + level(slowest, 2, 2, 8),
+    level(slow, 4, 2, LEVELS as u32) * 8 + level(fastest, 1, 3, 8),
+];</code></pre>
+<p>The function <code>level</code> says how large an average is compared with the split, in the same quarter steps. For a <code>split</code> of 4, which stands for an average of 16:</p>
+<pre><code>q      = log2_quarters(average) - 4 × split          (0 at 16, 4 at 32)
+level  = (q + 4 × offset) × steps / 4                (from 0 to count - 1)</code></pre>
+<p>The numbers in the call are <code>steps</code>, <code>offset</code> and <code>count</code>. For our sample:</p>
+<div class=scroll><table><tr><th class=right>Average over</th><th class=right>Value</th><th class=right><code>q</code></th><th>Call</th><th class=right>Level</th></tr><tr><td class=right>16 samples</td><td class=right>16.08</td><td class=right>0</td><td><code>level(fast, 4, 2, 24)</code></td><td class=right>8</td></tr><tr><td class=right>512 samples</td><td class=right>20.63</td><td class=right>1</td><td><code>level(slowest, 2, 2, 8)</code></td><td class=right>4</td></tr><tr><td class=right>64 samples</td><td class=right>19.02</td><td class=right>0</td><td><code>level(slow, 4, 2, 24)</code></td><td class=right>8</td></tr><tr><td class=right>4 samples</td><td class=right>13.43</td><td class=right>-2</td><td><code>level(fastest, 1, 3, 8)</code></td><td class=right>2</td></tr></table></div>
+<p>So the first table is number 8 × 8 + 4 = 68, and the second one is number 8 × 8 + 2 = 66.</p>
+<p><strong>Take their average.</strong> <a href="../crates/crab-codec/src/choice.rs#L97"><code>code</code></a> in <code>choice.rs</code> averages both tables, and gives the result to the coder:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" role="img" aria-label="The probabilities of the 16 quotients in both tables, and their average"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="a bold" x="10" y="22" text-anchor="start">Table 1</text>
+<rect class="a" x="10.0" y="76.28" width="12" height="93.72" rx="1"></rect>
+<rect class="a" x="24.6" y="91.28" width="12" height="78.72" rx="1"></rect>
+<rect class="a" x="39.2" y="103.08" width="12" height="66.92" rx="1"></rect>
+<rect class="a" x="53.8" y="117.93" width="12" height="52.07" rx="1"></rect>
+<rect class="a" x="68.4" y="132.89" width="12" height="37.11" rx="1"></rect>
+<rect class="a" x="83.0" y="145.21" width="12" height="24.79" rx="1"></rect>
+<rect class="a" x="97.6" y="155.72" width="12" height="14.28" rx="1"></rect>
+<rect class="a" x="112.2" y="162.51" width="12" height="7.49" rx="1"></rect>
+<rect class="a" x="126.8" y="167.24" width="12" height="2.76" rx="1"></rect>
+<rect class="a" x="141.4" y="168.65" width="12" height="1.35" rx="1"></rect>
+<rect class="a" x="156.0" y="169.44" width="12" height="0.56" rx="1"></rect>
+<rect class="a" x="170.6" y="169.86" width="12" height="0.14" rx="1"></rect>
+<rect class="a" x="185.2" y="169.98" width="12" height="0.02" rx="1"></rect>
+<rect class="a" x="199.8" y="169.98" width="12" height="0.02" rx="1"></rect>
+<rect class="a" x="214.4" y="169.98" width="12" height="0.02" rx="1"></rect>
+<rect class="a" x="229.0" y="169.97" width="12" height="0.03" rx="1"></rect>
+<polyline class="none sn" points="10.0,170.0 244.0,170.0" stroke-width="1"></polyline>
+<text class="dim small" x="16" y="186" text-anchor="middle">0</text>
+<text class="dim small" x="235" y="186" text-anchor="middle">15</text>
+<text class="ink small" x="244" y="44" text-anchor="end">quotient 1: 20.7%</text>
+<text class="c bold" x="262" y="22" text-anchor="start">Table 2</text>
+<rect class="c" x="262.0" y="55.94" width="12" height="114.06" rx="1"></rect>
+<rect class="c" x="276.6" y="74.73" width="12" height="95.27" rx="1"></rect>
+<rect class="c" x="291.2" y="98.18" width="12" height="71.82" rx="1"></rect>
+<rect class="c" x="305.8" y="123.32" width="12" height="46.68" rx="1"></rect>
+<rect class="c" x="320.4" y="143.25" width="12" height="26.75" rx="1"></rect>
+<rect class="c" x="335.0" y="155.65" width="12" height="14.35" rx="1"></rect>
+<rect class="c" x="349.6" y="164.47" width="12" height="5.53" rx="1"></rect>
+<rect class="c" x="364.2" y="166.64" width="12" height="3.36" rx="1"></rect>
+<rect class="c" x="378.8" y="168.62" width="12" height="1.38" rx="1"></rect>
+<rect class="c" x="393.4" y="169.87" width="12" height="0.13" rx="1"></rect>
+<rect class="c" x="408.0" y="169.96" width="12" height="0.04" rx="1"></rect>
+<rect class="c" x="422.6" y="169.49" width="12" height="0.51" rx="1"></rect>
+<rect class="c" x="437.2" y="169.96" width="12" height="0.04" rx="1"></rect>
+<rect class="c" x="451.8" y="169.98" width="12" height="0.02" rx="1"></rect>
+<rect class="c" x="466.4" y="169.98" width="12" height="0.02" rx="1"></rect>
+<rect class="c" x="481.0" y="169.97" width="12" height="0.03" rx="1"></rect>
+<polyline class="none sn" points="262.0,170.0 496.0,170.0" stroke-width="1"></polyline>
+<text class="dim small" x="268" y="186" text-anchor="middle">0</text>
+<text class="dim small" x="487" y="186" text-anchor="middle">15</text>
+<text class="ink small" x="496" y="44" text-anchor="end">quotient 1: 25.1%</text>
+<text class="b bold" x="514" y="22" text-anchor="start">Average</text>
+<rect class="pb" x="514.0" y="66.12" width="12" height="103.88" rx="1"></rect>
+<rect class="b" x="528.6" y="83.0" width="12" height="87.0" rx="1"></rect>
+<rect class="pb" x="543.2" y="100.63" width="12" height="69.37" rx="1"></rect>
+<rect class="pb" x="557.8" y="120.62" width="12" height="49.38" rx="1"></rect>
+<rect class="pb" x="572.4" y="138.07" width="12" height="31.93" rx="1"></rect>
+<rect class="pb" x="587.0" y="150.42" width="12" height="19.58" rx="1"></rect>
+<rect class="pb" x="601.6" y="160.1" width="12" height="9.9" rx="1"></rect>
+<rect class="pb" x="616.2" y="164.57" width="12" height="5.43" rx="1"></rect>
+<rect class="pb" x="630.8" y="167.94" width="12" height="2.06" rx="1"></rect>
+<rect class="pb" x="645.4" y="169.26" width="12" height="0.74" rx="1"></rect>
+<rect class="pb" x="660.0" y="169.7" width="12" height="0.3" rx="1"></rect>
+<rect class="pb" x="674.6" y="169.68" width="12" height="0.32" rx="1"></rect>
+<rect class="pb" x="689.2" y="169.98" width="12" height="0.02" rx="1"></rect>
+<rect class="pb" x="703.8" y="169.98" width="12" height="0.02" rx="1"></rect>
+<rect class="pb" x="718.4" y="169.98" width="12" height="0.02" rx="1"></rect>
+<rect class="pb" x="733.0" y="169.97" width="12" height="0.03" rx="1"></rect>
+<polyline class="none sn" points="514.0,170.0 748.0,170.0" stroke-width="1"></polyline>
+<text class="dim small" x="520" y="186" text-anchor="middle">0</text>
+<text class="dim small" x="739" y="186" text-anchor="middle">15</text>
+<text class="ink small" x="748" y="44" text-anchor="end">quotient 1: 22.9%</text>
+<text class="ink bold" x="10" y="222" text-anchor="start">The average, as one line of 32,768 parts:</text>
+<rect class="pb" x="10.0" y="234" width="201.3" height="34" rx="1"></rect>
+<text class="ink bold" x="111.15" y="256" text-anchor="middle">0</text>
+<rect class="b" x="212.3" y="234" width="168.42" height="34" rx="1"></rect>
+<text class="ink bold" x="297.01" y="256" text-anchor="middle">1</text>
+<rect class="pb" x="381.72" y="234" width="134.09" height="34" rx="1"></rect>
+<text class="ink bold" x="449.26" y="256" text-anchor="middle">2</text>
+<rect class="pb" x="516.81" y="234" width="95.16" height="34" rx="1"></rect>
+<text class="ink bold" x="564.89" y="256" text-anchor="middle">3</text>
+<rect class="pb" x="612.97" y="234" width="61.17" height="34" rx="1"></rect>
+<text class="ink bold" x="644.05" y="256" text-anchor="middle">4</text>
+<rect class="pb" x="675.14" y="234" width="37.12" height="34" rx="1"></rect>
+<text class="ink bold" x="694.2" y="256" text-anchor="middle">5</text>
+<rect class="pb" x="713.26" y="234" width="18.29" height="34" rx="1"></rect>
+<rect class="pb" x="732.54" y="234" width="9.57" height="34" rx="1"></rect>
+<rect class="pb" x="743.11" y="234" width="3.02" height="34" rx="1"></rect>
+<rect class="pb" x="747.13" y="234" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="748.58" y="234" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.16" y="234" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.8" y="234" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.84" y="234" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.89" y="234" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.93" y="234" width="0.5" height="34" rx="1"></rect>
+<text class="dim small" x="212.3" y="286" text-anchor="middle">8,958</text>
+<text class="dim small" x="381.72" y="286" text-anchor="middle">16,460</text>
+<text class="ink" x="10" y="316" text-anchor="start">Quotient 1 gets 7,502 of the 32,768 parts, which costs log2(32,768 / 7,502) = 2.13 bits.</text></svg>
+</div><figcaption>The tables at our sample. The code stores where each quotient ends on the line, so <code>ends[0]</code> is 8,958 and <code>ends[1]</code> is 16,460.</figcaption></figure>
+<p><strong>Then the tables learn.</strong> Both used tables move a small step towards the quotient that really occurred. That step is about 1/62 at first, and becomes smaller each time that the table is used, down to about 1/702.</p>
+<p><strong>The averages follow too</strong>, after the low bits have been written. <code>size</code> is the number without its lowest bit, which is 12 for our sample:</p>
+<pre><code>average = average + (size - average) / N          (N is 4, 16, 64 or 512)</code></pre>
+<p>At the start of a frame, <code>N</code> is limited to about the number of samples so far, so the averages quickly get useful values.</p>
+<p>Two details keep this safe and quick:</p>
+<ul><li><strong>No probability is ever 0.</strong> Every quotient keeps at least 1 part of the 32,768, so each residual can be written, however unlikely.</li><li><strong>Tables don't start empty.</strong> <a href="../crates/crab-codec/src/choice.rs#L67"><code>Learner::expecting</code></a> fills them with a sensible guess, as if they had already seen 60 quotients.</li></ul>
+<p>The quotient 15 stands for "15 or more", and is followed by a second symbol from two tables of its own, and if needed by the number of extra bits and the bits themselves. In our frame this happened for only 186 of the 176,400 samples.</p>
+<p><strong>Undo:</strong> <a href="../crates/crab-codec/src/coder.rs#L138"><code>from_number</code></a> is the exact opposite of <code>to_number</code>, and quotient × 16 + low bits gives the number back. No information is lost.</p>
+<h2 id="step-9-write-bits">Step 9: write bits</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/coder.rs#L121"><code>RangeEncoder::symbol</code></a> and <a href="../crates/crab-codec/src/coder.rs#L112"><code>RangeEncoder::raw</code></a></td></tr><tr><td>In</td><td><code>symbol</code>, the quotient, with <code>ends</code>, the averaged table; then <code>value</code>, the low bits, with <code>count</code>, how many there are</td></tr><tr><td>Out</td><td>now and then 4 bytes of the payload</td></tr><tr><td>State</td><td><code>low</code> and <code>range</code>, both 64 bits</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#4-range-decoder">4</a> for the decoder, <a href="../SPEC.md#8-notes-for-encoders">8</a> for the encoder</td></tr></table></div>
+<p>This step happens inside step 8. <code>ResidualModel::code</code> calls the coder itself, in this order: the quotient is written, the two tables learn, the low bits are written, and the averages follow.</p>
+<p>A range coder writes the whole frame as one enormous number. It keeps track of an interval in which that number will be: it starts at <code>low</code> and is <code>range</code> wide. Every symbol cuts the interval down to the part that belongs to it:</p>
+<pre><code>let (start, end) = interval(symbol, ends);
+self.range &gt;&gt;= SYMBOL_BITS;
+self.advance(self.range * start);
+self.range *= end - start;
+self.renormalize();</code></pre>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" role="img" aria-label="The range of the coder becomes the part that belongs to the symbol, and then the part of the low bits"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="20" text-anchor="start">The range before this sample, divided by the table</text>
+<rect class="pb" x="10.0" y="30" width="201.3" height="34" rx="1"></rect>
+<rect class="b" x="212.3" y="30" width="168.42" height="34" rx="1"></rect>
+<rect class="pb" x="381.72" y="30" width="134.09" height="34" rx="1"></rect>
+<rect class="pb" x="516.81" y="30" width="95.16" height="34" rx="1"></rect>
+<rect class="pb" x="612.97" y="30" width="61.17" height="34" rx="1"></rect>
+<rect class="pb" x="675.14" y="30" width="37.12" height="34" rx="1"></rect>
+<rect class="pb" x="713.26" y="30" width="18.29" height="34" rx="1"></rect>
+<rect class="pb" x="732.54" y="30" width="9.57" height="34" rx="1"></rect>
+<rect class="pb" x="743.11" y="30" width="3.02" height="34" rx="1"></rect>
+<rect class="pb" x="747.13" y="30" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="748.58" y="30" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.16" y="30" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.8" y="30" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.84" y="30" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.89" y="30" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.93" y="30" width="0.5" height="34" rx="1"></rect>
+<polyline class="none sg" points="212.3,64.0 10.0,112.0" stroke-width="1.2"></polyline>
+<polyline class="none sg" points="381.7,64.0 750.0,112.0" stroke-width="1.2"></polyline>
+<rect class="pc" x="10.0" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="33.12" y="134" text-anchor="middle">0</text>
+<rect class="pc" x="56.25" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="79.38" y="134" text-anchor="middle">1</text>
+<rect class="pc" x="102.5" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="125.62" y="134" text-anchor="middle">2</text>
+<rect class="pc" x="148.75" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="171.88" y="134" text-anchor="middle">3</text>
+<rect class="pc" x="195.0" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="218.12" y="134" text-anchor="middle">4</text>
+<rect class="pc" x="241.25" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="264.38" y="134" text-anchor="middle">5</text>
+<rect class="pc" x="287.5" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="310.62" y="134" text-anchor="middle">6</text>
+<rect class="pc" x="333.75" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="356.88" y="134" text-anchor="middle">7</text>
+<rect class="c" x="380.0" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="403.12" y="134" text-anchor="middle">8</text>
+<rect class="pc" x="426.25" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="449.38" y="134" text-anchor="middle">9</text>
+<rect class="pc" x="472.5" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="495.62" y="134" text-anchor="middle">10</text>
+<rect class="pc" x="518.75" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="541.88" y="134" text-anchor="middle">11</text>
+<rect class="pc" x="565.0" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="588.12" y="134" text-anchor="middle">12</text>
+<rect class="pc" x="611.25" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="634.38" y="134" text-anchor="middle">13</text>
+<rect class="pc" x="657.5" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="680.62" y="134" text-anchor="middle">14</text>
+<rect class="pc" x="703.75" y="112" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="726.88" y="134" text-anchor="middle">15</text>
+<text class="ink bold" x="10" y="164" text-anchor="start">The part of quotient 1, divided into 16 equal parts for the low bits</text>
+<polyline class="none sg" points="380.0,172.0 10.0,196.0" stroke-width="1.2"></polyline>
+<polyline class="none sg" points="426.2,172.0 750.0,196.0" stroke-width="1.2"></polyline>
+<rect class="c" x="10" y="196" width="740" height="34" rx="1"></rect>
+<text class="ink bold" x="10" y="248" text-anchor="start">What is left is the range for the next sample</text>
+<text class="ink" x="10" y="278" text-anchor="start">range before</text>
+<text class="mono ink" x="320" y="278" text-anchor="end">1,148,068,899,695,099,904</text>
+<text class="ink" x="10" y="298" text-anchor="start">range after</text>
+<text class="mono ink" x="320" y="298" text-anchor="end">16,427,636,881,852,416</text>
+<text class="dim small" x="350" y="288" text-anchor="start">smaller by 2 to the power 6.13: that is the cost in bits</text></svg>
+</div><figcaption>Our sample makes the range about 70 times as small.</figcaption></figure>
+<p>A likely symbol has a large part, so the range hardly shrinks. An unlikely one makes it much smaller. The cost in bits is the number of times that the range is halved:</p>
+<ul><li><strong>Quotient 1</strong> has 7,502 of the 32,768 parts, which costs 2.13 bits.</li><li><strong>The low bits</strong> <code>1000</code> have one of 16 equal parts, which costs exactly 4 bits.</li></ul>
+<p>So our sample takes 6.13 bits instead of 16. A sample doesn't need a whole number of bits, which is the advantage over codes with fixed lengths.</p>
+<p><strong>When bytes come out.</strong> As soon as <code>range</code> is smaller than 2^32, the highest 32 bits of <code>low</code> are written, and both numbers move up by 32 bits (<a href="../crates/crab-codec/src/coder.rs#L86"><code>RangeEncoder::renormalize</code></a>). Our sample didn't cause that: 93,342 bytes were written before it, and still 93,342 after it.</p>
+<p><strong>The carry.</strong> Later additions to <code>low</code> can still overflow into bytes that were already written. <a href="../crates/crab-codec/src/coder.rs#L77"><code>RangeEncoder::propagate_carry</code></a> then adds 1 to the last byte, and to the one before it if that overflows as well. The payload is still in memory, so this is possible.</p>
+<p><strong>Undo:</strong> the decoder has the same table. It looks in which part the number lies, finds the symbol, and cuts its own range in the same way. Every part is at least 1 wide, and they never overlap. So there is always exactly one answer.</p>
+<h2 id="step-10-learn">Step 10: learn</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/predictor.rs#L54"><code>Predictor::update</code></a></td></tr><tr><td>In</td><td><code>kernels</code>; <code>own</code>, which now includes the real sample; <code>other</code>; and <code>at</code></td></tr><tr><td>Out</td><td>nothing</td></tr><tr><td>State</td><td>everything that steps 5 and 6 use</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#61-least-squares-prediction">6.1</a>, <a href="../SPEC.md#62-updating-the-coefficients">6.2</a> and <a href="../SPEC.md#63-cascade-of-adaptive-filters">6.3</a></td></tr></table></div>
+<p>Now that the sample is known, all predictors find out how wrong they were. Nothing of what they learn is stored in the file. The decoder learns the same from the same sample.</p>
+<pre><code>let sample = i64::from(own[at]) &lt;&lt; PREDICTION_BITS;
+self.first_error = (sample - self.first_prediction) as f32;
+self.cascade.update(kernels, self.first_error);
+self.first.update(own, other, at);</code></pre>
+<h3 id="the-mix">The mix</h3>
+<p><a href="../crates/crab-codec/src/predictor.rs#L105"><code>Cascade::update_mix</code></a> looks at how wrong the weighted sum of the filters was. If a filter pointed in the right direction, its share goes up a little, and otherwise down. For our sample, all three filters predicted more than 0, and the total was still too low. So all shares went up: to 0.957, 0.926 and 0.656.</p>
+<pre><code>power = average error² + sum of the squares of the three predictions
+share = share + error / 64 × prediction / power          (always from 0 to 2)</code></pre>
+<p><code>error</code> is what the solvers left over minus the weighted sum: 56.36 - 43.83 = 12.53 for our sample. This is not the 7.88 at the end of the chain, where the predictions count in full. <code>average error</code> follows the size of <code>error</code>, for 1/512 at a time. Because of it, the shares hardly move as long as the predictions are small compared with the errors.</p>
+<h3 id="the-filters">The filters</h3>
+<p><a href="../crates/crab-codec/src/filter.rs#L74"><code>Filter::update</code></a> gives every weight a small push. This is the method of normalised least mean squares (NLMS):</p>
+<pre><code>step   = rate × error / (65,536 × number of taps + sum of squared inputs)
+weight = weight + step × input          (all three from the same prediction)</code></pre>
+<p>A weight with a large input changes the most, because it had the largest influence on the error. Dividing by the sum of squares makes the filter learn equally fast in loud and quiet music. The error is limited to 4 times its usual size first, so that one click can't undo what was learned:</p>
+<pre><code>let error = input - self.prediction;
+let step = self.step;
+let mut power = self.least_power + self.own.power;
+if let Some(other) = &amp;mut self.other {
+    power += other.power;
+    other.adapt(kernels, step);
+}
+// A few very large errors would undo much of what the filter has learned.
+let limit = LARGEST_ERROR * self.square.sqrt();
+self.square += (error * error + LEAST_SQUARE - self.square) * SQUARE_RATE;
+self.step = self.rate * error.clamp(-limit, limit) / power as f32;
+self.own.adapt(kernels, step);
+self.own.push(input);
+error</code></pre>
+<p>The function returns its error, which is the input of the next filter. For our sample the numbers 56.36, 32.62 and 14.05 go into the three filters.</p>
+<p><strong>Learning is one sample late.</strong> The excerpt calculates a new <code>self.step</code>, but <code>adapt</code> gets the old <code>step</code>, from the sample before. That step belongs to the inputs of that sample, so <a href="../crates/crab-codec/src/simd.rs#L35"><code>Kernels::adapt</code></a> combines it with those, and not with the newest ones:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" role="img" aria-label="What happens in the filter just after our sample, with the old step, the old inputs and the sum for the next sample"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="185" y="18" text-anchor="middle">the sample before</text>
+<rect class="pc" x="90" y="30" width="190" height="34" rx="6"></rect>
+<text class="ink bold" x="185.0" y="51.5" text-anchor="middle">its inputs</text>
+<polyline class="none sn" points="185.0,64.0 185.0,80.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="185.0,86.0 181.5,78.8 188.5,78.8"></polygon>
+<rect class="pn" x="90" y="90" width="190" height="34" rx="6"></rect>
+<text class="ink bold" x="185.0" y="111.5" text-anchor="middle">prediction</text>
+<polyline class="none sn" points="185.0,124.0 185.0,140.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="185.0,146.0 181.5,138.8 188.5,138.8"></polygon>
+<rect class="pc" x="90" y="150" width="190" height="34" rx="6"></rect>
+<text class="ink bold" x="185.0" y="171.5" text-anchor="middle">error, then step</text>
+<text class="b bold" x="411" y="18" text-anchor="middle">our sample</text>
+<rect class="pn" x="316" y="30" width="190" height="34" rx="6"></rect>
+<text class="ink bold" x="411.0" y="51.5" text-anchor="middle">its inputs</text>
+<polyline class="none sn" points="411.0,64.0 411.0,80.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="411.0,86.0 407.5,78.8 414.5,78.8"></polygon>
+<rect class="pn" x="316" y="90" width="190" height="34" rx="6"></rect>
+<text class="ink bold" x="411.0" y="111.5" text-anchor="middle">prediction</text>
+<polyline class="none sn" points="411.0,124.0 411.0,140.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="411.0,146.0 407.5,138.8 414.5,138.8"></polygon>
+<rect class="pn" x="316" y="150" width="190" height="34" rx="6"></rect>
+<text class="ink bold" x="411.0" y="171.5" text-anchor="middle">error, then step</text>
+<text class="a bold" x="637" y="18" text-anchor="middle">the next sample</text>
+<rect class="pn" x="542" y="30" width="190" height="34" rx="6"></rect>
+<text class="ink bold" x="637.0" y="51.5" text-anchor="middle">its inputs</text>
+<polyline class="none sn" points="637.0,64.0 637.0,80.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="637.0,86.0 633.5,78.8 640.5,78.8"></polygon>
+<rect class="pa" x="542" y="90" width="190" height="34" rx="6"></rect>
+<text class="ink bold" x="637.0" y="111.5" text-anchor="middle">prediction</text>
+<rect class="pb" x="60" y="224" width="692" height="56" rx="6"></rect>
+<text class="ink bold" x="80" y="247" text-anchor="start">Filter::update, just after our sample</text>
+<text class="dim small" x="80" y="266" text-anchor="start">each weight += old step × old input, and sum += new weight × next input</text>
+<polyline class="none sc" points="90.0,47.0 72.0,47.0" stroke-width="1.5"></polyline>
+<polyline class="none sc" points="72.0,47.0 72.0,216.0" stroke-width="1.5"></polyline>
+<polygon class="c" points="72.0,222.0 68.5,214.8 75.5,214.8"></polygon>
+<polyline class="none sc" points="185.0,184.0 185.0,216.0" stroke-width="1.5"></polyline>
+<polygon class="c" points="185.0,222.0 181.5,214.8 188.5,214.8"></polygon>
+<text class="c small" x="195" y="208" text-anchor="start">old step</text>
+<text class="dim small" x="421" y="204" text-anchor="middle">this step waits</text>
+<polyline class="none sa" points="637.0,224.0 637.0,134.0" stroke-width="1.5"></polyline>
+<polygon class="a" points="637.0,128.0 640.5,135.2 633.5,135.2"></polygon>
+<text class="a small" x="647" y="180" text-anchor="start">the sum</text>
+<text class="dim small" x="10" y="312" text-anchor="start">So the prediction of the next sample has learned from all errors up to the sample before ours.</text></svg>
+</div><figcaption>The step of our own sample waits, and is used after the next one.</figcaption></figure>
+<p>In the same pass over memory, <code>adapt</code> multiplies each new weight by the input that it will meet at the next sample, which is two places further. The old step belongs to the inputs of the sample before ours, and the sum is for the sample after ours. In between, every input has moved up two places. The sum of those products is the next prediction. Only the newest input is missing, and <code>push</code> adds that one. Without the delay, the processor would have to wait for the error before it could start on this long sum.</p>
+<p>With 944 weights for each sample, this is the hottest loop of the program. It has a version written by hand for processors with AVX2.</p>
+<h3 id="the-solvers">The solvers</h3>
+<p><a href="../crates/crab-codec/src/least_squares.rs#L128"><code>LeastSquares::update</code></a> does two things. After every sample, it updates how well each solver did, which decides the weights in step 5:</p>
+<pre><code>record.square += (error * error + LEAST - record.square) * RATE;</code></pre>
+<p><code>RATE</code> is 1/64, so this is an average over roughly the last 64 samples.</p>
+<p>After each 128 samples, it also calculates new coefficients. At the start of a frame it also does so after 16, 32 and 64 samples, because the first coefficients are all 0. Counted from 1, our sample is number 50,048, which is 391 × 128. So it is time again.</p>
+<p><strong>First, sums of products.</strong> The best coefficients follow from how each pair of inputs moves together. For solver A, there are 24 inputs, and the target: the sample that should have been predicted.</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" role="img" aria-label="The sums of products of solver A, as a triangle of 24 inputs, with the row for the target below it"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="a" x="70.0" y="34.0" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="47.2" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="83.2" y="47.2" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="60.4" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="83.2" y="60.4" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="96.4" y="60.4" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="73.6" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="83.2" y="73.6" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="96.4" y="73.6" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="109.6" y="73.6" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="86.8" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="83.2" y="86.8" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="96.4" y="86.8" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="109.6" y="86.8" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="122.8" y="86.8" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="100.0" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="a" x="83.2" y="100.0" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="96.4" y="100.0" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="109.6" y="100.0" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="122.8" y="100.0" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="136.0" y="100.0" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="113.2" width="12.2" height="12.2" fill-opacity="0.78"></rect>
+<rect class="a" x="83.2" y="113.2" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="a" x="96.4" y="113.2" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="109.6" y="113.2" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="122.8" y="113.2" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="136.0" y="113.2" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="149.2" y="113.2" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="126.4" width="12.2" height="12.2" fill-opacity="0.73"></rect>
+<rect class="a" x="83.2" y="126.4" width="12.2" height="12.2" fill-opacity="0.78"></rect>
+<rect class="a" x="96.4" y="126.4" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="a" x="109.6" y="126.4" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="122.8" y="126.4" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="136.0" y="126.4" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="149.2" y="126.4" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="162.4" y="126.4" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="139.6" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="a" x="83.2" y="139.6" width="12.2" height="12.2" fill-opacity="0.73"></rect>
+<rect class="a" x="96.4" y="139.6" width="12.2" height="12.2" fill-opacity="0.78"></rect>
+<rect class="a" x="109.6" y="139.6" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="a" x="122.8" y="139.6" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="136.0" y="139.6" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="149.2" y="139.6" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="162.4" y="139.6" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="175.6" y="139.6" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="152.8" width="12.2" height="12.2" fill-opacity="0.62"></rect>
+<rect class="a" x="83.2" y="152.8" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="a" x="96.4" y="152.8" width="12.2" height="12.2" fill-opacity="0.73"></rect>
+<rect class="a" x="109.6" y="152.8" width="12.2" height="12.2" fill-opacity="0.78"></rect>
+<rect class="a" x="122.8" y="152.8" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="a" x="136.0" y="152.8" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="149.2" y="152.8" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="162.4" y="152.8" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="175.6" y="152.8" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="188.8" y="152.8" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="166.0" width="12.2" height="12.2" fill-opacity="0.58"></rect>
+<rect class="a" x="83.2" y="166.0" width="12.2" height="12.2" fill-opacity="0.62"></rect>
+<rect class="a" x="96.4" y="166.0" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="a" x="109.6" y="166.0" width="12.2" height="12.2" fill-opacity="0.73"></rect>
+<rect class="a" x="122.8" y="166.0" width="12.2" height="12.2" fill-opacity="0.78"></rect>
+<rect class="a" x="136.0" y="166.0" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="a" x="149.2" y="166.0" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="162.4" y="166.0" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="175.6" y="166.0" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="188.8" y="166.0" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="202.0" y="166.0" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="179.2" width="12.2" height="12.2" fill-opacity="0.53"></rect>
+<rect class="a" x="83.2" y="179.2" width="12.2" height="12.2" fill-opacity="0.58"></rect>
+<rect class="a" x="96.4" y="179.2" width="12.2" height="12.2" fill-opacity="0.62"></rect>
+<rect class="a" x="109.6" y="179.2" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="a" x="122.8" y="179.2" width="12.2" height="12.2" fill-opacity="0.73"></rect>
+<rect class="a" x="136.0" y="179.2" width="12.2" height="12.2" fill-opacity="0.78"></rect>
+<rect class="a" x="149.2" y="179.2" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="a" x="162.4" y="179.2" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="175.6" y="179.2" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="188.8" y="179.2" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="202.0" y="179.2" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="215.2" y="179.2" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="192.4" width="12.2" height="12.2" fill-opacity="0.49"></rect>
+<rect class="a" x="83.2" y="192.4" width="12.2" height="12.2" fill-opacity="0.53"></rect>
+<rect class="a" x="96.4" y="192.4" width="12.2" height="12.2" fill-opacity="0.58"></rect>
+<rect class="a" x="109.6" y="192.4" width="12.2" height="12.2" fill-opacity="0.62"></rect>
+<rect class="a" x="122.8" y="192.4" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="a" x="136.0" y="192.4" width="12.2" height="12.2" fill-opacity="0.73"></rect>
+<rect class="a" x="149.2" y="192.4" width="12.2" height="12.2" fill-opacity="0.78"></rect>
+<rect class="a" x="162.4" y="192.4" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="a" x="175.6" y="192.4" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="188.8" y="192.4" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="202.0" y="192.4" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="215.2" y="192.4" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="228.4" y="192.4" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="205.6" width="12.2" height="12.2" fill-opacity="0.45"></rect>
+<rect class="a" x="83.2" y="205.6" width="12.2" height="12.2" fill-opacity="0.49"></rect>
+<rect class="a" x="96.4" y="205.6" width="12.2" height="12.2" fill-opacity="0.53"></rect>
+<rect class="a" x="109.6" y="205.6" width="12.2" height="12.2" fill-opacity="0.58"></rect>
+<rect class="a" x="122.8" y="205.6" width="12.2" height="12.2" fill-opacity="0.62"></rect>
+<rect class="a" x="136.0" y="205.6" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="a" x="149.2" y="205.6" width="12.2" height="12.2" fill-opacity="0.73"></rect>
+<rect class="a" x="162.4" y="205.6" width="12.2" height="12.2" fill-opacity="0.78"></rect>
+<rect class="a" x="175.6" y="205.6" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="a" x="188.8" y="205.6" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="202.0" y="205.6" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="215.2" y="205.6" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="228.4" y="205.6" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="241.6" y="205.6" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="218.8" width="12.2" height="12.2" fill-opacity="0.4"></rect>
+<rect class="a" x="83.2" y="218.8" width="12.2" height="12.2" fill-opacity="0.45"></rect>
+<rect class="a" x="96.4" y="218.8" width="12.2" height="12.2" fill-opacity="0.49"></rect>
+<rect class="a" x="109.6" y="218.8" width="12.2" height="12.2" fill-opacity="0.53"></rect>
+<rect class="a" x="122.8" y="218.8" width="12.2" height="12.2" fill-opacity="0.58"></rect>
+<rect class="a" x="136.0" y="218.8" width="12.2" height="12.2" fill-opacity="0.62"></rect>
+<rect class="a" x="149.2" y="218.8" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="a" x="162.4" y="218.8" width="12.2" height="12.2" fill-opacity="0.73"></rect>
+<rect class="a" x="175.6" y="218.8" width="12.2" height="12.2" fill-opacity="0.78"></rect>
+<rect class="a" x="188.8" y="218.8" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="a" x="202.0" y="218.8" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="215.2" y="218.8" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="228.4" y="218.8" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="241.6" y="218.8" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="254.8" y="218.8" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="232.0" width="12.2" height="12.2" fill-opacity="0.36"></rect>
+<rect class="a" x="83.2" y="232.0" width="12.2" height="12.2" fill-opacity="0.4"></rect>
+<rect class="a" x="96.4" y="232.0" width="12.2" height="12.2" fill-opacity="0.45"></rect>
+<rect class="a" x="109.6" y="232.0" width="12.2" height="12.2" fill-opacity="0.49"></rect>
+<rect class="a" x="122.8" y="232.0" width="12.2" height="12.2" fill-opacity="0.53"></rect>
+<rect class="a" x="136.0" y="232.0" width="12.2" height="12.2" fill-opacity="0.58"></rect>
+<rect class="a" x="149.2" y="232.0" width="12.2" height="12.2" fill-opacity="0.63"></rect>
+<rect class="a" x="162.4" y="232.0" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="a" x="175.6" y="232.0" width="12.2" height="12.2" fill-opacity="0.73"></rect>
+<rect class="a" x="188.8" y="232.0" width="12.2" height="12.2" fill-opacity="0.78"></rect>
+<rect class="a" x="202.0" y="232.0" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="a" x="215.2" y="232.0" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="a" x="228.4" y="232.0" width="12.2" height="12.2" fill-opacity="0.93"></rect>
+<rect class="a" x="241.6" y="232.0" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="a" x="254.8" y="232.0" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="a" x="268.0" y="232.0" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="b" x="70.0" y="245.2" width="12.2" height="12.2" fill-opacity="0.56"></rect>
+<rect class="b" x="83.2" y="245.2" width="12.2" height="12.2" fill-opacity="0.6"></rect>
+<rect class="b" x="96.4" y="245.2" width="12.2" height="12.2" fill-opacity="0.63"></rect>
+<rect class="b" x="109.6" y="245.2" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="b" x="122.8" y="245.2" width="12.2" height="12.2" fill-opacity="0.71"></rect>
+<rect class="b" x="136.0" y="245.2" width="12.2" height="12.2" fill-opacity="0.75"></rect>
+<rect class="b" x="149.2" y="245.2" width="12.2" height="12.2" fill-opacity="0.79"></rect>
+<rect class="b" x="162.4" y="245.2" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="b" x="175.6" y="245.2" width="12.2" height="12.2" fill-opacity="0.85"></rect>
+<rect class="b" x="188.8" y="245.2" width="12.2" height="12.2" fill-opacity="0.87"></rect>
+<rect class="b" x="202.0" y="245.2" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="b" x="215.2" y="245.2" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="b" x="228.4" y="245.2" width="12.2" height="12.2" fill-opacity="0.86"></rect>
+<rect class="b" x="241.6" y="245.2" width="12.2" height="12.2" fill-opacity="0.84"></rect>
+<rect class="b" x="254.8" y="245.2" width="12.2" height="12.2" fill-opacity="0.81"></rect>
+<rect class="b" x="268.0" y="245.2" width="12.2" height="12.2" fill-opacity="0.77"></rect>
+<rect class="c" x="281.2" y="245.2" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="b" x="70.0" y="258.4" width="12.2" height="12.2" fill-opacity="0.52"></rect>
+<rect class="b" x="83.2" y="258.4" width="12.2" height="12.2" fill-opacity="0.56"></rect>
+<rect class="b" x="96.4" y="258.4" width="12.2" height="12.2" fill-opacity="0.6"></rect>
+<rect class="b" x="109.6" y="258.4" width="12.2" height="12.2" fill-opacity="0.63"></rect>
+<rect class="b" x="122.8" y="258.4" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="b" x="136.0" y="258.4" width="12.2" height="12.2" fill-opacity="0.71"></rect>
+<rect class="b" x="149.2" y="258.4" width="12.2" height="12.2" fill-opacity="0.75"></rect>
+<rect class="b" x="162.4" y="258.4" width="12.2" height="12.2" fill-opacity="0.79"></rect>
+<rect class="b" x="175.6" y="258.4" width="12.2" height="12.2" fill-opacity="0.83"></rect>
+<rect class="b" x="188.8" y="258.4" width="12.2" height="12.2" fill-opacity="0.85"></rect>
+<rect class="b" x="202.0" y="258.4" width="12.2" height="12.2" fill-opacity="0.87"></rect>
+<rect class="b" x="215.2" y="258.4" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="b" x="228.4" y="258.4" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="b" x="241.6" y="258.4" width="12.2" height="12.2" fill-opacity="0.86"></rect>
+<rect class="b" x="254.8" y="258.4" width="12.2" height="12.2" fill-opacity="0.84"></rect>
+<rect class="b" x="268.0" y="258.4" width="12.2" height="12.2" fill-opacity="0.81"></rect>
+<rect class="c" x="281.2" y="258.4" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="c" x="294.4" y="258.4" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="b" x="70.0" y="271.6" width="12.2" height="12.2" fill-opacity="0.48"></rect>
+<rect class="b" x="83.2" y="271.6" width="12.2" height="12.2" fill-opacity="0.52"></rect>
+<rect class="b" x="96.4" y="271.6" width="12.2" height="12.2" fill-opacity="0.56"></rect>
+<rect class="b" x="109.6" y="271.6" width="12.2" height="12.2" fill-opacity="0.6"></rect>
+<rect class="b" x="122.8" y="271.6" width="12.2" height="12.2" fill-opacity="0.63"></rect>
+<rect class="b" x="136.0" y="271.6" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="b" x="149.2" y="271.6" width="12.2" height="12.2" fill-opacity="0.71"></rect>
+<rect class="b" x="162.4" y="271.6" width="12.2" height="12.2" fill-opacity="0.75"></rect>
+<rect class="b" x="175.6" y="271.6" width="12.2" height="12.2" fill-opacity="0.79"></rect>
+<rect class="b" x="188.8" y="271.6" width="12.2" height="12.2" fill-opacity="0.82"></rect>
+<rect class="b" x="202.0" y="271.6" width="12.2" height="12.2" fill-opacity="0.85"></rect>
+<rect class="b" x="215.2" y="271.6" width="12.2" height="12.2" fill-opacity="0.87"></rect>
+<rect class="b" x="228.4" y="271.6" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="b" x="241.6" y="271.6" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="b" x="254.8" y="271.6" width="12.2" height="12.2" fill-opacity="0.86"></rect>
+<rect class="b" x="268.0" y="271.6" width="12.2" height="12.2" fill-opacity="0.84"></rect>
+<rect class="c" x="281.2" y="271.6" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="c" x="294.4" y="271.6" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="c" x="307.6" y="271.6" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="b" x="70.0" y="284.8" width="12.2" height="12.2" fill-opacity="0.45"></rect>
+<rect class="b" x="83.2" y="284.8" width="12.2" height="12.2" fill-opacity="0.49"></rect>
+<rect class="b" x="96.4" y="284.8" width="12.2" height="12.2" fill-opacity="0.52"></rect>
+<rect class="b" x="109.6" y="284.8" width="12.2" height="12.2" fill-opacity="0.56"></rect>
+<rect class="b" x="122.8" y="284.8" width="12.2" height="12.2" fill-opacity="0.6"></rect>
+<rect class="b" x="136.0" y="284.8" width="12.2" height="12.2" fill-opacity="0.63"></rect>
+<rect class="b" x="149.2" y="284.8" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="b" x="162.4" y="284.8" width="12.2" height="12.2" fill-opacity="0.71"></rect>
+<rect class="b" x="175.6" y="284.8" width="12.2" height="12.2" fill-opacity="0.75"></rect>
+<rect class="b" x="188.8" y="284.8" width="12.2" height="12.2" fill-opacity="0.79"></rect>
+<rect class="b" x="202.0" y="284.8" width="12.2" height="12.2" fill-opacity="0.82"></rect>
+<rect class="b" x="215.2" y="284.8" width="12.2" height="12.2" fill-opacity="0.85"></rect>
+<rect class="b" x="228.4" y="284.8" width="12.2" height="12.2" fill-opacity="0.87"></rect>
+<rect class="b" x="241.6" y="284.8" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="b" x="254.8" y="284.8" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="b" x="268.0" y="284.8" width="12.2" height="12.2" fill-opacity="0.86"></rect>
+<rect class="c" x="281.2" y="284.8" width="12.2" height="12.2" fill-opacity="0.94"></rect>
+<rect class="c" x="294.4" y="284.8" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="c" x="307.6" y="284.8" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="c" x="320.8" y="284.8" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="b" x="70.0" y="298.0" width="12.2" height="12.2" fill-opacity="0.4"></rect>
+<rect class="b" x="83.2" y="298.0" width="12.2" height="12.2" fill-opacity="0.45"></rect>
+<rect class="b" x="96.4" y="298.0" width="12.2" height="12.2" fill-opacity="0.49"></rect>
+<rect class="b" x="109.6" y="298.0" width="12.2" height="12.2" fill-opacity="0.52"></rect>
+<rect class="b" x="122.8" y="298.0" width="12.2" height="12.2" fill-opacity="0.56"></rect>
+<rect class="b" x="136.0" y="298.0" width="12.2" height="12.2" fill-opacity="0.6"></rect>
+<rect class="b" x="149.2" y="298.0" width="12.2" height="12.2" fill-opacity="0.63"></rect>
+<rect class="b" x="162.4" y="298.0" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="b" x="175.6" y="298.0" width="12.2" height="12.2" fill-opacity="0.71"></rect>
+<rect class="b" x="188.8" y="298.0" width="12.2" height="12.2" fill-opacity="0.75"></rect>
+<rect class="b" x="202.0" y="298.0" width="12.2" height="12.2" fill-opacity="0.79"></rect>
+<rect class="b" x="215.2" y="298.0" width="12.2" height="12.2" fill-opacity="0.82"></rect>
+<rect class="b" x="228.4" y="298.0" width="12.2" height="12.2" fill-opacity="0.85"></rect>
+<rect class="b" x="241.6" y="298.0" width="12.2" height="12.2" fill-opacity="0.87"></rect>
+<rect class="b" x="254.8" y="298.0" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="b" x="268.0" y="298.0" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="c" x="281.2" y="298.0" width="12.2" height="12.2" fill-opacity="0.9"></rect>
+<rect class="c" x="294.4" y="298.0" width="12.2" height="12.2" fill-opacity="0.94"></rect>
+<rect class="c" x="307.6" y="298.0" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="c" x="320.8" y="298.0" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="c" x="334.0" y="298.0" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="b" x="70.0" y="311.2" width="12.2" height="12.2" fill-opacity="0.36"></rect>
+<rect class="b" x="83.2" y="311.2" width="12.2" height="12.2" fill-opacity="0.4"></rect>
+<rect class="b" x="96.4" y="311.2" width="12.2" height="12.2" fill-opacity="0.45"></rect>
+<rect class="b" x="109.6" y="311.2" width="12.2" height="12.2" fill-opacity="0.49"></rect>
+<rect class="b" x="122.8" y="311.2" width="12.2" height="12.2" fill-opacity="0.52"></rect>
+<rect class="b" x="136.0" y="311.2" width="12.2" height="12.2" fill-opacity="0.56"></rect>
+<rect class="b" x="149.2" y="311.2" width="12.2" height="12.2" fill-opacity="0.6"></rect>
+<rect class="b" x="162.4" y="311.2" width="12.2" height="12.2" fill-opacity="0.63"></rect>
+<rect class="b" x="175.6" y="311.2" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="b" x="188.8" y="311.2" width="12.2" height="12.2" fill-opacity="0.71"></rect>
+<rect class="b" x="202.0" y="311.2" width="12.2" height="12.2" fill-opacity="0.75"></rect>
+<rect class="b" x="215.2" y="311.2" width="12.2" height="12.2" fill-opacity="0.79"></rect>
+<rect class="b" x="228.4" y="311.2" width="12.2" height="12.2" fill-opacity="0.82"></rect>
+<rect class="b" x="241.6" y="311.2" width="12.2" height="12.2" fill-opacity="0.85"></rect>
+<rect class="b" x="254.8" y="311.2" width="12.2" height="12.2" fill-opacity="0.87"></rect>
+<rect class="b" x="268.0" y="311.2" width="12.2" height="12.2" fill-opacity="0.88"></rect>
+<rect class="c" x="281.2" y="311.2" width="12.2" height="12.2" fill-opacity="0.85"></rect>
+<rect class="c" x="294.4" y="311.2" width="12.2" height="12.2" fill-opacity="0.9"></rect>
+<rect class="c" x="307.6" y="311.2" width="12.2" height="12.2" fill-opacity="0.94"></rect>
+<rect class="c" x="320.8" y="311.2" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="c" x="334.0" y="311.2" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="c" x="347.2" y="311.2" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="b" x="70.0" y="324.4" width="12.2" height="12.2" fill-opacity="0.32"></rect>
+<rect class="b" x="83.2" y="324.4" width="12.2" height="12.2" fill-opacity="0.36"></rect>
+<rect class="b" x="96.4" y="324.4" width="12.2" height="12.2" fill-opacity="0.41"></rect>
+<rect class="b" x="109.6" y="324.4" width="12.2" height="12.2" fill-opacity="0.45"></rect>
+<rect class="b" x="122.8" y="324.4" width="12.2" height="12.2" fill-opacity="0.49"></rect>
+<rect class="b" x="136.0" y="324.4" width="12.2" height="12.2" fill-opacity="0.52"></rect>
+<rect class="b" x="149.2" y="324.4" width="12.2" height="12.2" fill-opacity="0.56"></rect>
+<rect class="b" x="162.4" y="324.4" width="12.2" height="12.2" fill-opacity="0.6"></rect>
+<rect class="b" x="175.6" y="324.4" width="12.2" height="12.2" fill-opacity="0.63"></rect>
+<rect class="b" x="188.8" y="324.4" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="b" x="202.0" y="324.4" width="12.2" height="12.2" fill-opacity="0.71"></rect>
+<rect class="b" x="215.2" y="324.4" width="12.2" height="12.2" fill-opacity="0.75"></rect>
+<rect class="b" x="228.4" y="324.4" width="12.2" height="12.2" fill-opacity="0.79"></rect>
+<rect class="b" x="241.6" y="324.4" width="12.2" height="12.2" fill-opacity="0.82"></rect>
+<rect class="b" x="254.8" y="324.4" width="12.2" height="12.2" fill-opacity="0.85"></rect>
+<rect class="b" x="268.0" y="324.4" width="12.2" height="12.2" fill-opacity="0.87"></rect>
+<rect class="c" x="281.2" y="324.4" width="12.2" height="12.2" fill-opacity="0.81"></rect>
+<rect class="c" x="294.4" y="324.4" width="12.2" height="12.2" fill-opacity="0.85"></rect>
+<rect class="c" x="307.6" y="324.4" width="12.2" height="12.2" fill-opacity="0.9"></rect>
+<rect class="c" x="320.8" y="324.4" width="12.2" height="12.2" fill-opacity="0.94"></rect>
+<rect class="c" x="334.0" y="324.4" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="c" x="347.2" y="324.4" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="c" x="360.4" y="324.4" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="b" x="70.0" y="337.6" width="12.2" height="12.2" fill-opacity="0.27"></rect>
+<rect class="b" x="83.2" y="337.6" width="12.2" height="12.2" fill-opacity="0.32"></rect>
+<rect class="b" x="96.4" y="337.6" width="12.2" height="12.2" fill-opacity="0.36"></rect>
+<rect class="b" x="109.6" y="337.6" width="12.2" height="12.2" fill-opacity="0.41"></rect>
+<rect class="b" x="122.8" y="337.6" width="12.2" height="12.2" fill-opacity="0.45"></rect>
+<rect class="b" x="136.0" y="337.6" width="12.2" height="12.2" fill-opacity="0.49"></rect>
+<rect class="b" x="149.2" y="337.6" width="12.2" height="12.2" fill-opacity="0.52"></rect>
+<rect class="b" x="162.4" y="337.6" width="12.2" height="12.2" fill-opacity="0.56"></rect>
+<rect class="b" x="175.6" y="337.6" width="12.2" height="12.2" fill-opacity="0.6"></rect>
+<rect class="b" x="188.8" y="337.6" width="12.2" height="12.2" fill-opacity="0.63"></rect>
+<rect class="b" x="202.0" y="337.6" width="12.2" height="12.2" fill-opacity="0.67"></rect>
+<rect class="b" x="215.2" y="337.6" width="12.2" height="12.2" fill-opacity="0.71"></rect>
+<rect class="b" x="228.4" y="337.6" width="12.2" height="12.2" fill-opacity="0.75"></rect>
+<rect class="b" x="241.6" y="337.6" width="12.2" height="12.2" fill-opacity="0.79"></rect>
+<rect class="b" x="254.8" y="337.6" width="12.2" height="12.2" fill-opacity="0.82"></rect>
+<rect class="b" x="268.0" y="337.6" width="12.2" height="12.2" fill-opacity="0.85"></rect>
+<rect class="c" x="281.2" y="337.6" width="12.2" height="12.2" fill-opacity="0.77"></rect>
+<rect class="c" x="294.4" y="337.6" width="12.2" height="12.2" fill-opacity="0.81"></rect>
+<rect class="c" x="307.6" y="337.6" width="12.2" height="12.2" fill-opacity="0.85"></rect>
+<rect class="c" x="320.8" y="337.6" width="12.2" height="12.2" fill-opacity="0.9"></rect>
+<rect class="c" x="334.0" y="337.6" width="12.2" height="12.2" fill-opacity="0.94"></rect>
+<rect class="c" x="347.2" y="337.6" width="12.2" height="12.2" fill-opacity="0.97"></rect>
+<rect class="c" x="360.4" y="337.6" width="12.2" height="12.2" fill-opacity="0.99"></rect>
+<rect class="c" x="373.6" y="337.6" width="12.2" height="12.2" fill-opacity="1.0"></rect>
+<rect class="a" x="70.0" y="361.36" width="12.2" height="12.2" fill-opacity="0.8"></rect>
+<rect class="a" x="83.2" y="361.36" width="12.2" height="12.2" fill-opacity="0.92"></rect>
+<rect class="a" x="96.4" y="361.36" width="12.2" height="12.2" fill-opacity="1.04"></rect>
+<rect class="a" x="109.6" y="361.36" width="12.2" height="12.2" fill-opacity="1.16"></rect>
+<rect class="a" x="122.8" y="361.36" width="12.2" height="12.2" fill-opacity="1.29"></rect>
+<rect class="a" x="136.0" y="361.36" width="12.2" height="12.2" fill-opacity="1.42"></rect>
+<rect class="a" x="149.2" y="361.36" width="12.2" height="12.2" fill-opacity="1.55"></rect>
+<rect class="a" x="162.4" y="361.36" width="12.2" height="12.2" fill-opacity="1.69"></rect>
+<rect class="a" x="175.6" y="361.36" width="12.2" height="12.2" fill-opacity="1.84"></rect>
+<rect class="a" x="188.8" y="361.36" width="12.2" height="12.2" fill-opacity="1.99"></rect>
+<rect class="a" x="202.0" y="361.36" width="12.2" height="12.2" fill-opacity="2.15"></rect>
+<rect class="a" x="215.2" y="361.36" width="12.2" height="12.2" fill-opacity="2.31"></rect>
+<rect class="a" x="228.4" y="361.36" width="12.2" height="12.2" fill-opacity="2.46"></rect>
+<rect class="a" x="241.6" y="361.36" width="12.2" height="12.2" fill-opacity="2.59"></rect>
+<rect class="a" x="254.8" y="361.36" width="12.2" height="12.2" fill-opacity="2.7"></rect>
+<rect class="a" x="268.0" y="361.36" width="12.2" height="12.2" fill-opacity="2.78"></rect>
+<rect class="b" x="281.2" y="361.36" width="12.2" height="12.2" fill-opacity="2.03"></rect>
+<rect class="b" x="294.4" y="361.36" width="12.2" height="12.2" fill-opacity="2.13"></rect>
+<rect class="b" x="307.6" y="361.36" width="12.2" height="12.2" fill-opacity="2.23"></rect>
+<rect class="b" x="320.8" y="361.36" width="12.2" height="12.2" fill-opacity="2.32"></rect>
+<rect class="b" x="334.0" y="361.36" width="12.2" height="12.2" fill-opacity="2.39"></rect>
+<rect class="b" x="347.2" y="361.36" width="12.2" height="12.2" fill-opacity="2.43"></rect>
+<rect class="b" x="360.4" y="361.36" width="12.2" height="12.2" fill-opacity="2.44"></rect>
+<rect class="b" x="373.6" y="361.36" width="12.2" height="12.2" fill-opacity="2.42"></rect>
+<text class="a bold" x="62" y="139.6" text-anchor="end">right</text>
+<text class="c bold" x="62" y="298.0" text-anchor="end">left</text>
+<text class="ink bold" x="62" y="371.92" text-anchor="end">target</text>
+<text class="a bold" x="175.6" y="24" text-anchor="middle">16 of the right channel</text>
+<text class="c bold" x="334.0" y="24" text-anchor="middle">8 of the left</text>
+<rect class="a" x="420" y="60" width="22" height="22" rx="3"></rect>
+<text class="ink bold" x="452" y="76" text-anchor="start">own</text>
+<text class="dim small" x="502" y="76" text-anchor="start">right × right</text>
+<rect class="b" x="420" y="94" width="22" height="22" rx="3"></rect>
+<text class="ink bold" x="452" y="110" text-anchor="start">cross</text>
+<text class="dim small" x="502" y="110" text-anchor="start">right × left</text>
+<rect class="c" x="420" y="128" width="22" height="22" rx="3"></rect>
+<text class="ink bold" x="452" y="144" text-anchor="start">other</text>
+<text class="dim small" x="502" y="144" text-anchor="start">left × left</text>
+<text class="dim small" x="420" y="184" text-anchor="start">Each square is the sum of the products of two inputs</text>
+<text class="dim small" x="420" y="202" text-anchor="start">over the recent past. The colour compares it with how</text>
+<text class="dim small" x="420" y="220" text-anchor="start">loud both inputs are. Stronger: they move more alike,</text>
+<text class="dim small" x="420" y="238" text-anchor="start">or exactly opposite.</text>
+<text class="dim small" x="420" y="256" text-anchor="start">The last row has the products with the sample that</text>
+<text class="dim small" x="420" y="274" text-anchor="start">should have been predicted.</text>
+<text class="dim small" x="420" y="292" text-anchor="start">Only one half is needed, because input 3 times input 5</text>
+<text class="dim small" x="420" y="310" text-anchor="start">is the same as input 5 times input 3.</text></svg>
+</div><figcaption>The sums of solver A just after our sample. Neighbouring samples are very alike, so the squares near the edge have the strongest colours.</figcaption></figure>
+<p><a href="../crates/crab-codec/src/least_squares.rs#L365"><code>Products::add_up</code></a> calculates them for the last 128 samples, with whole numbers. Almost all sums follow from a neighbour, because the same products occur again one sample later:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 258" role="img" aria-label="The sum for two inputs one sample further back differs in only two products"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="26" text-anchor="start">Known sum</text>
+<text class="dim small" x="10" y="43" text-anchor="start">inputs −1 and −3</text>
+<text class="ink bold" x="10" y="126" text-anchor="start">Wanted sum</text>
+<text class="dim small" x="10" y="143" text-anchor="start">inputs −2 and −4</text>
+<rect class="pc" x="196" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="217" y="37" text-anchor="middle">p1</text>
+<rect class="pc" x="242" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="263" y="37" text-anchor="middle">p2</text>
+<rect class="pc" x="288" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="309" y="37" text-anchor="middle">p3</text>
+<rect class="pc" x="334" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="355" y="37" text-anchor="middle">p4</text>
+<rect class="pc" x="380" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="401" y="37" text-anchor="middle">p5</text>
+<rect class="pc" x="426" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="447" y="37" text-anchor="middle">p6</text>
+<rect class="pc" x="472" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="493" y="37" text-anchor="middle">p7</text>
+<rect class="pc" x="518" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="539" y="37" text-anchor="middle">p8</text>
+<rect class="pc" x="564" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="585" y="37" text-anchor="middle">p9</text>
+<rect class="pc" x="610" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="631" y="37" text-anchor="middle">p10</text>
+<rect class="pb" x="656" y="14" width="42" height="36" rx="4"></rect>
+<text class="ink" x="677" y="37" text-anchor="middle">p11</text>
+<rect class="pb" x="150" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="171" y="137" text-anchor="middle">p0</text>
+<rect class="pc" x="196" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="217" y="137" text-anchor="middle">p1</text>
+<rect class="pc" x="242" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="263" y="137" text-anchor="middle">p2</text>
+<rect class="pc" x="288" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="309" y="137" text-anchor="middle">p3</text>
+<rect class="pc" x="334" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="355" y="137" text-anchor="middle">p4</text>
+<rect class="pc" x="380" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="401" y="137" text-anchor="middle">p5</text>
+<rect class="pc" x="426" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="447" y="137" text-anchor="middle">p6</text>
+<rect class="pc" x="472" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="493" y="137" text-anchor="middle">p7</text>
+<rect class="pc" x="518" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="539" y="137" text-anchor="middle">p8</text>
+<rect class="pc" x="564" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="585" y="137" text-anchor="middle">p9</text>
+<rect class="pc" x="610" y="114" width="42" height="36" rx="4"></rect>
+<text class="ink" x="631" y="137" text-anchor="middle">p10</text>
+<text class="c bold" x="401" y="82" text-anchor="middle">these products are the same, so they are not calculated again</text>
+<polyline class="none sb" points="171.0,190.0 171.0,162.0" stroke-width="1.5"></polyline>
+<polygon class="b" points="171.0,156.0 174.5,163.2 167.5,163.2"></polygon>
+<text class="b bold" x="150" y="206" text-anchor="start">add this one</text>
+<polyline class="none sb" points="677.0,88.0 677.0,60.0" stroke-width="1.5"></polyline>
+<polygon class="b" points="677.0,54.0 680.5,61.2 673.5,61.2"></polygon>
+<text class="b bold" x="698" y="104" text-anchor="end">subtract this one</text>
+<text class="dim small" x="10" y="246" text-anchor="start">Drawn with 11 products. In the real sums there are 128, so 2 multiplications do the work of 128.</text></svg>
+</div><figcaption>Only the last row and column of each part need a complete sum. See <a href="../crates/crab-codec/src/least_squares.rs#L390"><code>multiply</code></a>.</figcaption></figure>
+<p><strong>Then the memory.</strong> <a href="../crates/crab-codec/src/least_squares.rs#L414"><code>age</code></a> makes the old sums a bit smaller, and adds those of the new block:</p>
+<pre><code>let new = *sum * kept + *block as f64 * weight;</code></pre>
+<p><code>kept</code> is 15/16 for solver A and 3/4 for solver B, so solver A remembers more. <code>weight</code> is smaller for a block that was hard to predict:</p>
+<pre><code>let average = schedule.errors / time.len() as f64;
+let weight = 1.0 / (average + LEAST_ERROR).sqrt();</code></pre>
+<p><code>average</code> is the average squared error of the first prediction in this block, and <code>LEAST_ERROR</code> is the square of one sample step. Without this weight, the coefficients would mostly follow the few blocks with the largest errors.</p>
+<p><strong>Finally, new coefficients.</strong> The question is: which 24 coefficients would have given the smallest squared errors over the recent past, with old blocks counting for less? The sums contain all that is needed to answer it. They form 24 equations with 24 unknowns, and <a href="../crates/crab-codec/src/least_squares.rs#L465"><code>Equations::solve</code></a> solves them.</p>
+<p>It uses a standard method, the Cholesky decomposition. You can treat it as a black box here, with three details that matter for CRAB:</p>
+<ul><li>Before solving, a small number is added to the sum of each input with itself. This keeps the equations solvable when inputs are silent or exactly alike.</li><li>The results are cut off to whole numbers in units of 2^-24. These are the coefficients for the next 128 samples.</li><li>If there is still no solution, the old coefficients stay.</li></ul>
+<h2 id="step-11-finish-the-frame">Step 11: finish the frame</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/coder.rs#L47"><code>RangeEncoder::finish</code></a>, then <a href="../crates/crab-codec/src/container.rs#L202"><code>FrameHeader::new</code></a> and <a href="../crates/crab-codec/src/encoder.rs#L232"><code>Encoder::write_frame</code></a></td></tr><tr><td>In</td><td>the last state of the coder; then <code>number</code>, <code>samples</code>, <code>payload</code> and <code>audio_checksum</code></td></tr><tr><td>Out</td><td>28 bytes of header, and the payload</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#23-frames">2.3</a> and <a href="../SPEC.md#24-footer">2.4</a> for the file, <a href="../SPEC.md#8-notes-for-encoders">8</a> for <code>finish</code></td></tr></table></div>
+<p>After the last sample, <code>finish</code> writes just enough bytes to land inside the final interval. The decoder acts as if zeros follow.</p>
+<p>The job in the pool then calculates two checksums. The finished frame waits in a queue. As soon as that is full, <code>start_frame</code> calls <code>write_frame</code>, which waits for the oldest frame and writes it. So frames always come in the right order. Without a pool, everything happens on the same thread, and each frame is written at once.</p>
+<p>This comes before the payload:</p>
+<div class=scroll><table><tr><th class=right>Bytes</th><th>Field</th><th>Our frame</th></tr><tr><td class=right>4</td><td>marker</td><td><code>CB A7 5D 46</code></td></tr><tr><td class=right>4</td><td>number of the frame, counted from 0</td><td>1</td></tr><tr><td class=right>4</td><td>samples for each channel</td><td>88,200</td></tr><tr><td class=right>4</td><td>size of the payload</td><td>163,583</td></tr><tr><td class=right>4</td><td>CRC-32 of the payload</td><td>finds damage before decoding</td></tr><tr><td class=right>4</td><td>CRC-32 of the packed samples</td><td>shows a mistake in the decoded samples</td></tr><tr><td class=right>4</td><td>checksum of this header</td><td>finds a damaged header</td></tr></table></div>
+<p>At the end of the audio, <a href="../crates/crab-codec/src/encoder.rs#L174"><code>Encoder::write_rest</code></a> encodes what is left as a last, shorter frame, and writes all frames that are still in the queue. Then it writes the footer, with the size of each frame and the BLAKE3 hash of all audio.</p>
+<p>Now the length and the compression are known. If the output can go back to its start, as a file can, <a href="../crates/crab-codec/src/encoder.rs#L159"><code>Encoder::finish_with_summary</code></a> writes the line of text there once more, now complete. It keeps the same size, so nothing else moves.</p>
+<h2 id="the-whole-frame">The whole frame</h2>
+<p>These are the 163,583 bytes of our frame:</p>
+<div class=scroll><table><tr><th>Part</th><th class=right>Size</th><th class=right>Share</th></tr><tr><td>Settings</td><td class=right>30 bytes</td><td class=right>0.02%</td></tr><tr><td>Quotients</td><td class=right>64,500 bytes</td><td class=right>39.4%</td></tr><tr><td>Low bits</td><td class=right>98,994 bytes</td><td class=right>60.5%</td></tr><tr><td>Extra for quotients of 15 or more</td><td class=right>57 bytes</td><td class=right>0.03%</td></tr></table></div>
+<p>The sizes are rounded, because a value rarely takes a whole number of bits. The largest part is the low bits, which are practically noise. Only better predictions can make that part smaller.</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" role="img" aria-label="The size of the samples, the residual and the bits per sample during the two seconds of the frame"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="18" text-anchor="start">Average size (each line is 4 times the one below it)</text>
+<polyline class="none sg" points="60.0,230.0 620.0,230.0" stroke-width="1"></polyline>
+<text class="dim small" x="52" y="234.0" text-anchor="end">16</text>
+<polyline class="none sg" points="60.0,185.6 620.0,185.6" stroke-width="1"></polyline>
+<text class="dim small" x="52" y="189.56" text-anchor="end">64</text>
+<polyline class="none sg" points="60.0,141.1 620.0,141.1" stroke-width="1"></polyline>
+<text class="dim small" x="52" y="145.11" text-anchor="end">256</text>
+<polyline class="none sg" points="60.0,96.7 620.0,96.7" stroke-width="1"></polyline>
+<text class="dim small" x="52" y="100.67" text-anchor="end">1,024</text>
+<polyline class="none sg" points="60.0,52.2 620.0,52.2" stroke-width="1"></polyline>
+<text class="dim small" x="52" y="56.22" text-anchor="end">4,096</text>
+<polyline class="none sn" points="60.0,29.2 66.6,28.7 73.2,28.9 79.8,37.2 86.4,62.0 92.9,73.6 99.5,82.9 106.1,79.0 112.7,67.9 119.3,74.9 125.9,90.9 132.5,90.6 139.1,79.2 145.6,87.7 152.2,91.9 158.8,73.6 165.4,82.5 172.0,67.9 178.6,87.7 185.2,79.2 191.8,88.9 198.4,87.0 204.9,78.1 211.5,83.4 218.1,79.5 224.7,81.2 231.3,81.3 237.9,72.7 244.5,76.7 251.1,74.4 257.6,73.1 264.2,71.5 270.8,67.6 277.4,69.6 284.0,65.8 290.6,68.2 297.2,77.2 303.8,95.7 310.4,104.8 316.9,89.3 323.5,99.2 330.1,99.1 336.7,100.3 343.3,104.0 349.9,109.8 356.5,100.8 363.1,98.0 369.6,92.9 376.2,96.4 382.8,97.2 389.4,94.2 396.0,91.2 402.6,83.3 409.2,88.5 415.8,85.7 422.4,83.1 428.9,77.8 435.5,75.3 442.1,73.6 448.7,70.6 455.3,72.6 461.9,71.0 468.5,71.4 475.1,66.2 481.6,64.9 488.2,64.9 494.8,62.2 501.4,60.1 508.0,62.0 514.6,61.2 521.2,57.6 527.8,62.7 534.4,61.2 540.9,57.9 547.5,61.9 554.1,57.1 560.7,56.0 567.3,57.8 573.9,56.7 580.5,58.3 587.1,58.3 593.6,54.9 600.2,56.5 606.8,57.1 613.4,64.7 620.0,70.9" stroke-width="2"></polyline>
+<text class="ink bold" x="628" y="74.89" text-anchor="start">samples</text>
+<polyline class="none sa" points="60.0,134.3 66.6,172.3 73.2,175.2 79.8,177.3 86.4,189.7 92.9,190.6 99.5,187.3 106.1,188.5 112.7,191.8 119.3,196.8 125.9,197.8 132.5,200.2 139.1,192.6 145.6,187.7 152.2,190.1 158.8,192.5 165.4,194.7 172.0,189.9 178.6,189.7 185.2,190.1 191.8,188.0 198.4,183.4 204.9,185.9 211.5,186.2 218.1,181.7 224.7,185.1 231.3,183.1 237.9,181.2 244.5,180.0 251.1,179.6 257.6,177.7 264.2,178.4 270.8,179.9 277.4,179.3 284.0,181.0 290.6,187.7 297.2,193.4 303.8,206.2 310.4,205.9 316.9,203.9 323.5,204.2 330.1,204.0 336.7,204.8 343.3,205.6 349.9,206.5 356.5,203.1 363.1,203.4 369.6,203.4 376.2,203.9 382.8,203.7 389.4,204.4 396.0,204.8 402.6,203.1 409.2,203.6 415.8,202.3 422.4,202.3 428.9,197.0 435.5,198.0 442.1,197.7 448.7,198.9 455.3,199.4 461.9,195.1 468.5,194.1 475.1,192.3 481.6,193.4 488.2,193.8 494.8,193.6 501.4,191.1 508.0,190.2 514.6,190.5 521.2,190.4 527.8,189.9 534.4,190.9 540.9,190.8 547.5,188.5 554.1,191.0 560.7,189.7 567.3,186.6 573.9,188.3 580.5,188.1 587.1,188.6 593.6,189.1 600.2,186.1 606.8,184.9 613.4,187.5 620.0,188.8" stroke-width="2"></polyline>
+<text class="a bold" x="628" y="185.78" text-anchor="start">after the solvers</text>
+<polyline class="none sb" points="60.0,141.1 66.6,184.1 73.2,190.6 79.8,189.1 86.4,200.3 92.9,196.1 99.5,194.3 106.1,197.3 112.7,198.0 119.3,204.7 125.9,205.4 132.5,208.9 139.1,205.4 145.6,203.3 152.2,205.1 158.8,207.3 165.4,209.6 172.0,208.2 178.6,208.2 185.2,212.2 191.8,213.1 198.4,210.1 204.9,212.2 211.5,213.9 218.1,209.0 224.7,212.5 231.3,210.9 237.9,211.1 244.5,210.6 251.1,210.1 257.6,210.6 264.2,211.0 270.8,209.9 277.4,210.3 284.0,210.1 290.6,211.1 297.2,209.0 303.8,219.3 310.4,214.5 316.9,214.6 323.5,215.2 330.1,215.0 336.7,215.6 343.3,218.5 349.9,218.5 356.5,217.6 363.1,218.6 369.6,219.3 376.2,221.1 382.8,220.7 389.4,218.7 396.0,219.9 402.6,219.3 409.2,219.2 415.8,214.6 422.4,213.2 428.9,211.0 435.5,210.6 442.1,209.9 448.7,212.2 455.3,211.0 461.9,208.6 468.5,207.9 475.1,206.1 481.6,207.9 488.2,207.3 494.8,206.4 501.4,204.7 508.0,204.8 514.6,206.4 521.2,207.1 527.8,206.7 534.4,208.1 540.9,207.8 547.5,208.3 554.1,207.0 560.7,207.5 567.3,206.5 573.9,208.8 580.5,207.4 587.1,206.4 593.6,207.4 600.2,205.4 606.8,204.4 613.4,205.4 620.0,206.2" stroke-width="2"></polyline>
+<text class="b bold" x="628" y="217.19" text-anchor="start">residual</text>
+<text class="ink bold" x="10" y="262" text-anchor="start">Bits per sample</text>
+<polyline class="none sg" points="60.0,351.0 620.0,351.0" stroke-width="1"></polyline>
+<text class="dim small" x="52" y="355.0" text-anchor="end">6</text>
+<polyline class="none sg" points="60.0,313.0 620.0,313.0" stroke-width="1"></polyline>
+<text class="dim small" x="52" y="317.0" text-anchor="end">8</text>
+<polyline class="none sg" points="60.0,275.0 620.0,275.0" stroke-width="1"></polyline>
+<text class="dim small" x="52" y="279.0" text-anchor="end">10</text>
+<polyline class="none sc" points="60.0,287.8 66.6,304.5 73.2,308.7 79.8,308.2 86.4,318.3 92.9,314.4 99.5,312.7 106.1,316.0 112.7,316.5 119.3,321.6 125.9,322.4 132.5,325.0 139.1,321.8 145.6,320.7 152.2,322.4 158.8,323.9 165.4,326.4 172.0,324.6 178.6,325.1 185.2,328.3 191.8,329.1 198.4,326.5 204.9,328.1 211.5,329.8 218.1,325.4 224.7,328.6 231.3,327.2 237.9,327.5 244.5,326.8 251.1,327.0 257.6,327.2 264.2,327.6 270.8,326.2 277.4,326.2 284.0,326.6 290.6,327.4 297.2,325.6 303.8,334.1 310.4,330.4 316.9,330.5 323.5,331.0 330.1,331.2 336.7,331.3 343.3,333.7 349.9,334.2 356.5,332.9 363.1,334.0 369.6,334.5 376.2,336.0 382.8,335.6 389.4,334.1 396.0,334.5 402.6,334.1 409.2,333.9 415.8,330.6 422.4,329.5 428.9,327.4 435.5,326.7 442.1,326.0 448.7,328.2 455.3,327.4 461.9,325.2 468.5,324.4 475.1,322.7 481.6,324.6 488.2,323.9 494.8,323.5 501.4,322.1 508.0,322.4 514.6,323.2 521.2,323.6 527.8,323.8 534.4,324.8 540.9,324.6 547.5,324.9 554.1,323.6 560.7,324.1 567.3,323.5 573.9,325.1 580.5,324.5 587.1,323.4 593.6,323.8 600.2,322.5 606.8,322.2 613.4,322.9 620.0,323.1" stroke-width="2"></polyline>
+<text class="c bold" x="68.0" y="291.75" text-anchor="start">9.3 at the start</text>
+<text class="dim small" x="60" y="392" text-anchor="middle">0 s</text>
+<text class="dim small" x="620" y="392" text-anchor="middle">2 s</text></svg>
+</div><figcaption>The right channel, for each 1,024 samples. The frame starts loud, and with everything still to learn.</figcaption></figure>
+<p>The frame starts without any knowledge, and pays for that. The first 1,024 samples take 9.3 bits each, and the next 1,024 take 8.4, while both are equally loud. So learning costs almost 1 bit for each sample at first. The rest of the difference with the average of 7.4 is probably mostly there because the music starts loud.</p>
+<p>This is the price of frames that can be decoded on their own, and the reason that they are not much shorter than two seconds.</p>
+<p>In total, 352,992 values went to the range coder: a quotient and low bits for each of the 176,400 samples, and a few extra.</p>
+<h2 id="why-this-is-lossless">Why this is lossless</h2>
+<p>The encoder uses rounded predictions, floating-point numbers and guesses. Still, every sample comes back exactly. This is the reasoning, with the place in the code for each part.</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" role="img" aria-label="Encoder and decoder run the same loop with the same state, and differ only in one step"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="20" text-anchor="start">Encoder</text>
+<rect class="pa" x="10" y="34" width="350" height="42" rx="6"></rect>
+<text class="ink bold" x="185.0" y="59.5" text-anchor="middle">The same past samples, weights and tables</text>
+<polyline class="none sn" points="185.0,76.0 185.0,88.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="185.0,94.0 181.5,86.8 188.5,86.8"></polygon>
+<rect class="pa" x="10" y="98" width="350" height="42" rx="6"></rect>
+<text class="ink bold" x="185.0" y="123.5" text-anchor="middle">The same prediction: −541</text>
+<polyline class="none sn" points="185.0,140.0 185.0,152.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="185.0,158.0 181.5,150.8 188.5,150.8"></polygon>
+<rect class="pb" x="10" y="162" width="350" height="42" rx="6"></rect>
+<text class="ink bold" x="185.0" y="187.5" text-anchor="middle">−529 − (−541) = 12, write 12</text>
+<polyline class="none sn" points="185.0,204.0 185.0,216.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="185.0,222.0 181.5,214.8 188.5,214.8"></polygon>
+<rect class="pa" x="10" y="226" width="350" height="42" rx="6"></rect>
+<text class="ink bold" x="185.0" y="251.5" text-anchor="middle">Learn from −529</text>
+<polyline class="none sa" points="346.0,268.0 346.0,284.0 24.0,284.0 24.0,268.0" stroke-width="1.5" stroke-dasharray="4 3"></polyline>
+<text class="dim small" x="185" y="302" text-anchor="middle">the same state for the next sample</text>
+<text class="ink bold" x="400" y="20" text-anchor="start">Decoder</text>
+<rect class="pa" x="400" y="34" width="350" height="42" rx="6"></rect>
+<text class="ink bold" x="575.0" y="59.5" text-anchor="middle">The same past samples, weights and tables</text>
+<polyline class="none sn" points="575.0,76.0 575.0,88.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="575.0,94.0 571.5,86.8 578.5,86.8"></polygon>
+<rect class="pa" x="400" y="98" width="350" height="42" rx="6"></rect>
+<text class="ink bold" x="575.0" y="123.5" text-anchor="middle">The same prediction: −541</text>
+<polyline class="none sn" points="575.0,140.0 575.0,152.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="575.0,158.0 571.5,150.8 578.5,150.8"></polygon>
+<rect class="pb" x="400" y="162" width="350" height="42" rx="6"></rect>
+<text class="ink bold" x="575.0" y="187.5" text-anchor="middle">read 12, −541 + 12 = −529</text>
+<polyline class="none sn" points="575.0,204.0 575.0,216.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="575.0,222.0 571.5,214.8 578.5,214.8"></polygon>
+<rect class="pa" x="400" y="226" width="350" height="42" rx="6"></rect>
+<text class="ink bold" x="575.0" y="251.5" text-anchor="middle">Learn from −529</text>
+<polyline class="none sa" points="736.0,268.0 736.0,284.0 414.0,284.0 414.0,268.0" stroke-width="1.5" stroke-dasharray="4 3"></polyline>
+<text class="dim small" x="575" y="302" text-anchor="middle">the same state for the next sample</text>
+<polyline class="none sb" points="362.0,183.0 392.0,183.0" stroke-width="2"></polyline>
+<polygon class="b" points="398.0,183.0 390.8,186.5 390.8,179.5"></polygon>
+<text class="b small" x="380" y="172" text-anchor="middle">file</text></svg>
+</div><figcaption>Both sides at our sample.</figcaption></figure>
+<p><strong>1. A wrong prediction does no harm.</strong> The file has <code>sample - prediction</code>, and the decoder calculates <code>prediction + residual</code>. For whole numbers, that is always the sample again, however bad the prediction is. A bad prediction only costs more bits. The decoder also limits the result to the values that the bit depth allows. That changes nothing, because step 1 refuses all other samples.</p>
+<p><strong>2. Both sides make the same prediction.</strong> This is the hardest requirement. It holds step by step:</p>
+<ul><li>At the start of a frame, both sides have the same state: the settings from the payload, and starting values that are part of the format. The coefficients and weights start at 0, the shares in the mix at 1, the averages of the errors at small fixed values, and the tables with a guess.</li><li>If the state is the same before a sample, then the prediction and the tables are the same. So the decoder reads the right residual (see point 6), and gets the right sample.</li><li>Both sides learn from that same sample, so the state is the same before the next one.</li></ul>
+<p>So if it goes right for one sample, it goes right for the next one, up to the end of the frame.</p>
+<p><strong>3. Predictions use only what the decoder knows.</strong> In the encoder, the window also holds the real sample and those after it. A predictor that looked at them would work perfectly in the encoder, and fail in the decoder. This is where a bug could really break CRAB, so look closely at the three inputs:</p>
+<ul><li><strong>Samples:</strong> <code>LeastSquares::predict</code> first cuts the windows to <code>own[..at]</code> and <code>other[..at + self.ahead]</code>. Here <code>ahead</code> is 1 only for the second channel of a pair, because the first one is decoded just before it.</li><li><strong>Errors of the other channel:</strong> <code>other_error</code> belongs to the latest sample of the other channel that was already coded. Again, that is the same moment for the second channel, and the moment before for the first one.</li><li><strong>Split and tables:</strong> <code>ResidualModel::code</code> does have the residual, but chooses both from the averages before it looks at it.</li></ul>
+<p><strong>4. It is the same code.</strong> The trait <a href="../crates/crab-codec/src/coder.rs#L13"><code>Coder</code></a> has the same functions for encoding and decoding. The encoder writes the value that it is given. The decoder ignores that value, and returns the one that it reads. So <code>CodeWindows::run</code>, <code>ResidualModel::code</code> and all predictors exist only once, and can't get out of step.</p>
+<p><strong>5. The same calculations on every computer.</strong> Floating-point numbers are rounded, but the IEEE 754 standard says exactly how for <code>+</code>, <code>-</code>, <code>×</code>, <code>÷</code> and the square root. CRAB uses only those, together with cutting off the fraction and converting between types of numbers, which are just as strictly defined (a number that is too large for a whole number type becomes the largest one that fits), always in a fixed order. This holds for the filters, the solvers, the probability tables, and undoing an amplification. Three things need extra care:</p>
+<ul><li><strong>Fused multiply-add</strong> rounds differently and isn't available everywhere, so CRAB avoids it.</li><li><strong>Vectors</strong> change the order of a sum. That is why the 16 separate sums in <code>Kernels::adapt</code> are part of the format. A processor with short vectors gets the same result as one with long vectors.</li><li><strong>Tiny numbers</strong> are replaced by 0 on some processors, if a program asks for that. The calculations are designed so that this doesn't change the result. For example, <code>age</code> itself replaces sums below 2^-63 by 0.</li></ul>
+<p><strong>6. The coder loses nothing.</strong> Each residual becomes a quotient and low bits, and back. Each of them has its own part of the range, never empty and never shared.</p>
+<p><strong>7. The changes of step 3 can be undone,</strong> with corrections where that would not be exact.</p>
+<h3 id="and-if-there-is-a-bug">And if there is a bug?</h3>
+<p>Reasoning is good, but checking is better:</p>
+<ul><li><strong>While encoding:</strong> after writing a file, <code>crab encode</code> reads it back, decodes it, and compares it with the hash of the original audio (<a href="../crates/crab-cli/src/convert.rs#L33"><code>encode_file</code></a>). The file only gets its final name if that succeeds. This check is part of the command line program, not of the library. It is skipped with <code>--no-verify</code>, and when the output goes to a pipe, which can't be read back. It uses the same code on the same computer, so it can't find differences between computers. The last two points below are there for that.</li><li><strong>While decoding:</strong> the CRC-32 of every frame and the BLAKE3 hash of the whole file are compared with the decoded samples.</li><li><strong>In the tests:</strong> <code>all_processors_give_the_same_frame</code> compares the versions for different processors, and the fuzzer sends random audio through the encoder and back.</li><li><strong>With a second program:</strong> the reference decoder was written from the specification, in another language, and gives the same samples.</li></ul>
+<h2 id="functions-in-this-guide">Functions in this guide</h2>
+<div class=scroll><table><tr><th>Step</th><th>Function</th><th>In one line</th></tr><tr><td>1</td><td><a href="../crates/crab-codec/src/encoder.rs#L115"><code>Encoder::write</code></a></td><td>samples to packed frames</td></tr><tr><td>1</td><td><a href="../crates/crab-codec/src/encoder.rs#L203"><code>Encoder::start_frame</code></a></td><td>packed frame to a job in the pool</td></tr><tr><td>2</td><td><a href="../crates/crab-codec/src/frame.rs#L25"><code>encode_frame</code></a></td><td>packed frame to payload</td></tr><tr><td>3</td><td><a href="../crates/crab-codec/src/candidates.rs#L11"><code>find_changes</code></a></td><td>packed frame to <code>Changes</code></td></tr><tr><td>3</td><td><a href="../crates/crab-codec/src/changes.rs#L155"><code>Changes::apply</code></a></td><td>packed samples to numbers in a window</td></tr><tr><td>4</td><td><a href="../crates/crab-codec/src/frame.rs#L107"><code>Audio::encode_adaptive</code></a></td><td>packed frame and <code>Changes</code> to payload</td></tr><tr><td>5–10</td><td><a href="../crates/crab-codec/src/adaptive.rs#L41"><code>CodeWindows::run</code></a></td><td>one window to bits</td></tr><tr><td>5–6</td><td><a href="../crates/crab-codec/src/predictor.rs#L40"><code>Predictor::predict</code></a></td><td>past samples to a prediction</td></tr><tr><td>5</td><td><a href="../crates/crab-codec/src/least_squares.rs#L100"><code>LeastSquares::predict</code></a></td><td>past samples to the first prediction</td></tr><tr><td>6</td><td><a href="../crates/crab-codec/src/predictor.rs#L85"><code>Cascade::predict</code></a></td><td>past errors to the second prediction</td></tr><tr><td>8</td><td><a href="../crates/crab-codec/src/residual.rs#L45"><code>ResidualModel::code</code></a></td><td>residual to quotient and low bits</td></tr><tr><td>8</td><td><a href="../crates/crab-codec/src/choice.rs#L97"><code>code</code></a></td><td>quotient to a part of the range</td></tr><tr><td>9</td><td><a href="../crates/crab-codec/src/coder.rs#L121"><code>RangeEncoder::symbol</code></a></td><td>part of the range to bytes</td></tr><tr><td>10</td><td><a href="../crates/crab-codec/src/predictor.rs#L54"><code>Predictor::update</code></a></td><td>real sample to new state</td></tr><tr><td>10</td><td><a href="../crates/crab-codec/src/filter.rs#L74"><code>Filter::update</code></a></td><td>error to new weights</td></tr><tr><td>10</td><td><a href="../crates/crab-codec/src/least_squares.rs#L128"><code>LeastSquares::update</code></a></td><td>block of samples to new coefficients</td></tr><tr><td>11</td><td><a href="../crates/crab-codec/src/coder.rs#L47"><code>RangeEncoder::finish</code></a></td><td>last bytes of the payload</td></tr><tr><td>11</td><td><a href="../crates/crab-codec/src/container.rs#L202"><code>FrameHeader::new</code></a></td><td>payload to header with checksums</td></tr></table></div>
+<h2 id="keeping-this-guide-up-to-date">Keeping this guide up to date</h2>
+<p><code>python3 tools/documentation/build.py</code> makes the web page and the figures. It also finds the line of every function that the guide links to, and stops if a function, an excerpt or an important number no longer matches the code. After a change to the codec, add <code>--trace</code> to record the frame again, which takes about a minute.</p>
+</main>
+</html>

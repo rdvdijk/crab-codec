@@ -41,7 +41,7 @@ def back_link(path):
 def page(path, title, body):
     if path != "index.html":
         body = f"{back_link(path)}\n{body}"
-    text = documentation.PAGE.format(title=escape(title), body=body)
+    text = documentation.PAGE.format(title=escape(title), source="", body=body)
     text = re.sub(r"<!-- Made by .* -->\n", "", text)
     (SITE / path).write_text(text, encoding="utf-8")
 
@@ -208,6 +208,12 @@ def specification():
     page("SPEC.html", title, documentation.convert(text, {}))
 
 
+def code_link(match):
+    """The line numbers are only right for the commit that the site was made from."""
+    commit = os.environ.get("GITHUB_SHA", "main")
+    return f'<a href="{REPOSITORY}/blob/{commit}/{match[1]}">{match[2]}</a>' if REPOSITORY else match[2]
+
+
 def copies():
     ignored = shutil.ignore_patterns("*.md")
     for folder in ["docs", "benchmarks"]:
@@ -215,6 +221,7 @@ def copies():
     for path in SITE.rglob("*.html"):
         back = back_link(path.relative_to(SITE).as_posix())
         text = path.read_text(encoding="utf-8").replace("SPEC.md", "SPEC.html")
+        text = re.sub(r'<a href="\.\./(crates/[^"]+)">(.*?)</a>', code_link, text)
         assert text.count("<main>") == 1, path
         path.write_text(text.replace("<main>", f"<main>\n{back}"), encoding="utf-8")
 
@@ -229,6 +236,7 @@ def home_page(runs):
 <blockquote><p><strong>This is an experiment, and it is fully vibe-coded with Claude Opus 5.6.</strong></p><p>An AI model wrote all of the code, the tests, the file format and the documentation, including this site. CRAB will not be released, the format can change at any time, and no audio player supports it. Do not use it for the only copy of audio that you want to keep.</p></blockquote>
 <ul>
 <li><a href="docs/how-crab-works.html">How CRAB works</a>, step by step, with diagrams, for readers who are new to it</li>
+<li><a href="docs/implementation-guide.html">Implementation guide</a>: one frame on its way through the code of the encoder</li>
 <li><a href="benchmarks/index.html">Benchmark results</a></li>
 <li><a href="SPEC.html">The file format</a> in full detail</li>
 {source}

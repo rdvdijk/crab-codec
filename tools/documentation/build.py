@@ -1,31 +1,38 @@
 #!/usr/bin/env python3
-"""Draws the figures for docs/how-crab-works.md, and makes docs/how-crab-works.html from it.
+"""Draws the figures for the documents in docs, and makes the web pages from their text.
 
     python3 tools/documentation/build.py            after a change to the text or the figures
-    python3 tools/documentation/build.py --trace    after a change to the codec, less than a minute
+    python3 tools/documentation/build.py --trace    after a change to the codec, about a minute
+
+It also updates the line numbers in links to the code, and checks what the implementation guide says
+about the code: the names, the excerpts and the numbers of the recorded frame.
 """
 
 import html
 import json
 import re
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 
 import figures  # noqa: E402
+import guide  # noqa: E402
+import guide_figures  # noqa: E402
+import guide_record  # noqa: E402
 import record  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "docs/how-crab-works.md"
-TRACE = ROOT / "target/documentation/trace.json"
+DOCS = ROOT / "docs"
+TRACES = ROOT / "target/documentation"
 
 PAGE = """<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>{title}</title>
-<!-- Made by tools/documentation/build.py from how-crab-works.md. Do not edit. -->
+<!-- Made by tools/documentation/build.py from {source}. Do not edit. -->
 <style>
 :root {{ color-scheme: light dark; --page: light-dark(#fff, #121212); --ink: light-dark(#191919, #efefef);
   --dim: light-dark(#666, #a5a5a5); --line: light-dark(#ddd, #383838); --soft: light-dark(#f5f5f5, #1d1d1d);
@@ -83,6 +90,8 @@ def table(rows):
     right = [cell.endswith(":") for cell in cells[1]]
     lines = []
     for i, row in enumerate(cells[:1] + cells[2:]):
+        if not any(row):
+            continue
         tag = "td" if i else "th"
         shown = (
             f'<{tag}{" class=right" if r else ""}>{inline(cell)}</{tag}>'
@@ -112,7 +121,7 @@ def convert(text, drawn):
             out.append(f'<h{level} id="{anchor(name)}">{shown}</h{level}>')
         elif picture := re.fullmatch(r"!\[.+\]\(figures/(.+)\.svg\)", block):
             out.append(f"<figure><div class=scroll>{drawn[picture[1]]}</div></figure>")
-        elif out and out[-1].endswith("</figure>") and first.startswith("*"):
+        elif out and out[-1].endswith("</figure>") and re.match(r"\*[^*]", first):
             caption = f"<figcaption>{inline(first[1:-1])}</figcaption></figure>"
             out[-1] = out[-1].removesuffix("</figure>") + caption
         elif first.startswith("```"):
@@ -133,34 +142,56 @@ def convert(text, drawn):
     return "\n".join(out)
 
 
-def check(text):
+def check(text, drawn):
     """Finds links to places and files that do not exist, and figures that the text does not show."""
     names = {anchor(name) for name in re.findall(r"^#+ (.+)$", text, re.M)}
     for target in re.findall(r"\]\(([^)]+)\)", text):
         path, _, place = target.partition("#")
         if path.startswith("http"):
             continue
-        if path and not (SOURCE.parent / path).exists() or not path and place not in names:
+        if path and not (DOCS / path).exists() or not path and place not in names:
             sys.exit(f"There is a link to {target}, which does not exist")
-    for name in [*figures.FIGURES, "trade-off"]:
+    for name in drawn:
         if f"figures/{name}.svg" not in text:
             sys.exit(f"The text does not show the figure {name}")
 
 
+def make(name, text, drawn):
+    for figure, svg in drawn.items():
+        (DOCS / "figures" / f"{figure}.svg").write_text(svg)
+    check(text, drawn)
+    body = re.sub(r'href="([\w-]+)\.md', r'href="\1.html', convert(text, drawn))
+    page = PAGE.format(title=text.splitlines()[0].lstrip("# "), source=f"{name}.md", body=body)
+    (DOCS / f"{name}.html").write_text(page)
+
+
+def trace(name, recorder, pool):
+    path = TRACES / name
+    if "--trace" in sys.argv or not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        recorded = pool.submit(recorder)
+        return lambda: path.write_text(json.dumps(recorded.result())) and recorded.result()
+    return lambda: json.loads(path.read_text())
+
+
 def main():
-    if "--trace" in sys.argv or not TRACE.exists():
-        TRACE.parent.mkdir(parents=True, exist_ok=True)
-        TRACE.write_text(json.dumps(record.record()))
+    record.build()
+    # Each recorder replaces parts of the reference decoder, so they need their own processes.
+    with ProcessPoolExecutor(2) as pool:
+        general = trace("trace.json", record.record, pool)
+        frame = trace("guide.json", guide_record.record_guide, pool)
+        general, frame = general(), frame()
+
     latest_run = max((ROOT / "benchmarks/runs").iterdir())
-    drawn = figures.draw_all(json.loads(TRACE.read_text()), latest_run)
-    folder = SOURCE.parent / "figures"
-    folder.mkdir(exist_ok=True)
-    for name, svg in drawn.items():
-        (folder / f"{name}.svg").write_text(svg)
-    text = SOURCE.read_text()
-    check(text)
-    page = PAGE.format(title=text.splitlines()[0].lstrip("# "), body=convert(text, drawn))
-    SOURCE.with_suffix(".html").write_text(page)
+    name = "how-crab-works"
+    make(name, (DOCS / f"{name}.md").read_text(), figures.draw_all(general, latest_run))
+
+    name = "implementation-guide"
+    path = DOCS / f"{name}.md"
+    text = guide.update_lines(path.read_text())
+    path.write_text(text)
+    guide.check(text, frame)
+    make(name, text, guide_figures.draw_all(frame))
 
 
 if __name__ == "__main__":

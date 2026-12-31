@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 250" role="img" aria-label="The residual becomes a number without a sign, and its bits are split in two parts"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="22" text-anchor="start">First: number the residuals from small to large</text>
+<rect class="pn" x="10" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="33" y="52" text-anchor="middle">0</text>
+<text class="dim small" x="33" y="70" text-anchor="middle">0</text>
+<rect class="pn" x="62" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="85" y="52" text-anchor="middle">−1</text>
+<text class="dim small" x="85" y="70" text-anchor="middle">1</text>
+<rect class="pn" x="114" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="137" y="52" text-anchor="middle">1</text>
+<text class="dim small" x="137" y="70" text-anchor="middle">2</text>
+<rect class="pn" x="166" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="189" y="52" text-anchor="middle">−2</text>
+<text class="dim small" x="189" y="70" text-anchor="middle">3</text>
+<rect class="pn" x="218" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="241" y="52" text-anchor="middle">2</text>
+<text class="dim small" x="241" y="70" text-anchor="middle">4</text>
+<rect class="pn" x="270" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="293" y="52" text-anchor="middle">−3</text>
+<text class="dim small" x="293" y="70" text-anchor="middle">5</text>
+<rect class="pn" x="322" y="34" width="46" height="44" rx="4"></rect>
+<text class="ink" x="345" y="52" text-anchor="middle">3</text>
+<text class="dim small" x="345" y="70" text-anchor="middle">6</text>
+<text class="ink" x="386" y="60" text-anchor="start">…</text>
+<rect class="pb" x="410" y="34" width="56" height="44" rx="4"></rect>
+<text class="ink bold" x="438" y="52" text-anchor="middle">12</text>
+<text class="b small" x="438" y="70" text-anchor="middle">24</text>
+<text class="dim small" x="486" y="52" text-anchor="start">the residual</text>
+<text class="dim small" x="486" y="70" text-anchor="start">its number</text>
+<text class="ink bold" x="10" y="118" text-anchor="start">Then: split the number after 4 bits</text>
+<rect class="pa" x="10" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="28" y="154" text-anchor="middle">0</text>
+<rect class="pa" x="50" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="68" y="154" text-anchor="middle">0</text>
+<rect class="pa" x="90" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="108" y="154" text-anchor="middle">0</text>
+<rect class="pa" x="130" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="148" y="154" text-anchor="middle">1</text>
+<rect class="pc" x="186" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="204" y="154" text-anchor="middle">1</text>
+<rect class="pc" x="226" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="244" y="154" text-anchor="middle">0</text>
+<rect class="pc" x="266" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="284" y="154" text-anchor="middle">0</text>
+<rect class="pc" x="306" y="130" width="36" height="38" rx="4"></rect>
+<text class="mono ink bold" x="324" y="154" text-anchor="middle">0</text>
+<text class="a bold" x="86" y="190" text-anchor="middle">quotient 1</text>
+<text class="c bold" x="262" y="190" text-anchor="middle">low bits 8</text>
+<text class="dim small" x="86" y="208" text-anchor="middle">coded with probabilities</text>
+<text class="dim small" x="262" y="208" text-anchor="middle">copied as they are</text>
+<text class="dim small" x="386" y="146" text-anchor="start">The split follows the average size of recent</text>
+<text class="dim small" x="386" y="163" text-anchor="start">residuals. So the quotient is mostly small, and</text>
+<text class="dim small" x="386" y="180" text-anchor="start">the low bits are practically random.</text></svg>

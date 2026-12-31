@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="The coefficients of solver A for past samples of both channels"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><polyline class="none sn" points="10.0,140.0 750.0,140.0" stroke-width="1"></polyline>
+<rect class="a" x="12" y="139.39" width="23" height="0.61" rx="2"></rect>
+<text class="dim small" x="23" y="264" text-anchor="middle">−16</text>
+<rect class="a" x="41" y="140" width="23" height="1.39" rx="2"></rect>
+<text class="dim small" x="52" y="264" text-anchor="middle">−15</text>
+<rect class="a" x="70" y="139.49" width="23" height="0.51" rx="2"></rect>
+<text class="dim small" x="81" y="264" text-anchor="middle">−14</text>
+<rect class="a" x="99" y="137.91" width="23" height="2.09" rx="2"></rect>
+<text class="dim small" x="110" y="264" text-anchor="middle">−13</text>
+<rect class="a" x="128" y="140" width="23" height="2.89" rx="2"></rect>
+<text class="dim small" x="139" y="264" text-anchor="middle">−12</text>
+<rect class="a" x="157" y="137.14" width="23" height="2.86" rx="2"></rect>
+<text class="dim small" x="168" y="264" text-anchor="middle">−11</text>
+<rect class="a" x="186" y="140" width="23" height="4.84" rx="2"></rect>
+<text class="dim small" x="197" y="264" text-anchor="middle">−10</text>
+<rect class="a" x="215" y="136.64" width="23" height="3.36" rx="2"></rect>
+<text class="dim small" x="226" y="264" text-anchor="middle">−9</text>
+<rect class="a" x="244" y="138.62" width="23" height="1.38" rx="2"></rect>
+<text class="dim small" x="255" y="264" text-anchor="middle">−8</text>
+<rect class="a" x="273" y="137.35" width="23" height="2.65" rx="2"></rect>
+<text class="dim small" x="284" y="264" text-anchor="middle">−7</text>
+<rect class="a" x="302" y="140" width="23" height="10.65" rx="2"></rect>
+<text class="dim small" x="313" y="264" text-anchor="middle">−6</text>
+<rect class="a" x="331" y="140" width="23" height="6.09" rx="2"></rect>
+<text class="dim small" x="342" y="264" text-anchor="middle">−5</text>
+<rect class="a" x="360" y="105.92" width="23" height="34.08" rx="2"></rect>
+<text class="dim small" x="371" y="264" text-anchor="middle">−4</text>
+<text class="ink small" x="371" y="99.92" text-anchor="middle">0.83</text>
+<rect class="a" x="389" y="140" width="23" height="4.61" rx="2"></rect>
+<text class="dim small" x="400" y="264" text-anchor="middle">−3</text>
+<rect class="a" x="418" y="140" width="23" height="76.75" rx="2"></rect>
+<text class="dim small" x="429" y="264" text-anchor="middle">−2</text>
+<text class="ink small" x="429" y="230.75" text-anchor="middle">−1.87</text>
+<rect class="a" x="447" y="40.0" width="23" height="100.0" rx="2"></rect>
+<text class="dim small" x="458" y="264" text-anchor="middle">−1</text>
+<text class="ink small" x="458" y="34.0" text-anchor="middle">2.44</text>
+<rect class="c" x="516" y="134.67" width="23" height="5.33" rx="2"></rect>
+<text class="dim small" x="527" y="264" text-anchor="middle">−7</text>
+<rect class="c" x="545" y="140" width="23" height="18.68" rx="2"></rect>
+<text class="dim small" x="556" y="264" text-anchor="middle">−6</text>
+<rect class="c" x="574" y="122.34" width="23" height="17.66" rx="2"></rect>
+<text class="dim small" x="585" y="264" text-anchor="middle">−5</text>
+<rect class="c" x="603" y="133.06" width="23" height="6.94" rx="2"></rect>
+<text class="dim small" x="614" y="264" text-anchor="middle">−4</text>
+<rect class="c" x="632" y="140" width="23" height="17.8" rx="2"></rect>
+<text class="dim small" x="643" y="264" text-anchor="middle">−3</text>
+<rect class="c" x="661" y="134.48" width="23" height="5.52" rx="2"></rect>
+<text class="dim small" x="672" y="264" text-anchor="middle">−2</text>
+<rect class="c" x="690" y="140" width="23" height="3.24" rx="2"></rect>
+<text class="dim small" x="701" y="264" text-anchor="middle">−1</text>
+<rect class="c" x="719" y="135.23" width="23" height="4.77" rx="2"></rect>
+<text class="dim small" x="730" y="264" text-anchor="middle">now</text>
+<text class="a bold" x="12" y="20" text-anchor="start">16 past samples of the right channel</text>
+<text class="c bold" x="516" y="20" text-anchor="start">8 samples of the left channel</text>
+<text class="dim small" x="12" y="290" text-anchor="start">how many samples back</text></svg>
