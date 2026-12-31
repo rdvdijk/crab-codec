@@ -522,6 +522,109 @@ fn links_and_devices_are_not_replaced() {
 }
 
 #[test]
+fn two_inputs_never_share_an_output() {
+    let folder = Folder::new("shared");
+    folder.write("one.wav", &wav(1_000));
+    folder.write("one.wave", &wav(2_000));
+    fs::create_dir(folder.path("sub")).unwrap();
+    for second in ["./one.wave", "sub/../one.wave"] {
+        let errors = folder.fail(&["encode", "--force", "one.wav", second]);
+        assert!(errors.contains("already converted"), "{errors}");
+    }
+    let folders = ["encode", "one.wav", "one.wave", "-o"];
+    let errors = folder.fail(&[&folders, &["new/folder"][..]].concat());
+    assert!(errors.contains("already converted"), "{errors}");
+}
+
+#[test]
+fn exports_do_not_replace_the_audio_or_each_other() {
+    let folder = Folder::new("export-over");
+    folder.write("song.wav", &wav(1_000));
+    folder.succeed(&["encode", "song.wav"]);
+    let before = folder.read("song.crab");
+    let tag = ["tag", "song.crab", "--set", "A=1", "--force"];
+    for target in ["song.crab", "./song.crab"] {
+        let errors = folder.fail(&[&tag, &["--export-tags", target][..]].concat());
+        assert!(errors.contains("replace"), "{errors}");
+    }
+    let both = ["--export-tags", "out", "--export-picture", "./out"];
+    folder.fail(&[&tag, &both[..]].concat());
+    assert!(folder.read("song.crab") == before);
+    assert_eq!(folder.files(), ["song.crab", "song.wav"]);
+}
+
+#[test]
+fn names_can_be_as_long_as_the_system_allows() {
+    let folder = Folder::new("long-names");
+    let name = "n".repeat(250);
+    let (input, output) = (format!("{name}.wav"), format!("{name}.crab"));
+    folder.write(&input, &wav(1_000));
+    folder.succeed(&["encode", &input]);
+    let lyrics = format!("LYRICS={}", "la ".repeat(3_000));
+    folder.succeed(&["tag", &output, "--set", &lyrics]);
+    folder.succeed(&["decode", &output, "--force"]);
+    assert!(folder.read(&input) == wav(1_000));
+}
+
+#[test]
+fn raw_output_does_not_need_intact_metadata() {
+    let folder = Folder::new("raw-metadata");
+    folder.write("song.wav", &wav(1_000));
+    folder.succeed(&["encode", "song.wav"]);
+    folder.succeed(&["decode", "--raw", "song.crab"]);
+    let audio = folder.read("song.raw");
+    let mut file = folder.read("song.crab");
+    file.drain(1_500..1_600);
+    folder.write("song.crab", &file);
+    folder.succeed(&["decode", "--raw", "song.crab", "--force"]);
+    assert!(folder.read("song.raw") == audio);
+}
+
+#[cfg(unix)]
+#[test]
+fn input_can_be_a_named_pipe() {
+    let folder = Folder::new("pipe-input");
+    let made = Command::new("mkfifo").arg(folder.path("pipe")).status();
+    assert!(made.unwrap().success());
+    let send = |data: Vec<u8>| {
+        let pipe = folder.path("pipe");
+        std::thread::spawn(move || fs::write(pipe, data).unwrap())
+    };
+    let writer = send(wav(1_000));
+    folder.succeed(&["encode", "pipe", "-o", "song.crab"]);
+    writer.join().unwrap();
+    let writer = send(folder.read("song.crab"));
+    folder.succeed(&["decode", "pipe", "-o", "song.wav"]);
+    writer.join().unwrap();
+    assert!(folder.read("song.wav") == wav(1_000));
+}
+
+#[cfg(unix)]
+#[test]
+fn names_cannot_control_the_terminal() {
+    let folder = Folder::new("control-codes");
+    let name = "in/a\x1B[31m\nb.wav";
+    folder.write(name, &wav(1_000));
+    let mut messages = Vec::new();
+    for args in [
+        &["encode", name][..],
+        &["encode", name],
+        &["encode", "-r", "in", "-f"],
+        &["info", "in/a\x1B[31m\nb.crab"],
+        &["info", name],
+        &["tag", name],
+        &["tag", name, "--import-tags", name],
+    ] {
+        let output = folder.run(args, b"");
+        messages.extend(output.stdout);
+        messages.extend(output.stderr);
+    }
+    let messages = String::from_utf8(messages).unwrap();
+    assert!(!messages.contains('\x1B'), "{messages}");
+    assert!(!messages.contains("\nb."), "{messages}");
+}
+
+#[test]
 fn the_number_of_threads_is_limited() {
     let folder = Folder::new("threads");
     for threads in ["0", "1025"] {

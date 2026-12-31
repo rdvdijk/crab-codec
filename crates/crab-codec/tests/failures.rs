@@ -196,3 +196,30 @@ fn reading_stops_until_the_position_is_restored() {
     }
     panic!("the input always fails");
 }
+
+#[cfg(feature = "flac")]
+#[test]
+fn an_interrupted_flac_file_is_read_completely() {
+    /// Every other call is interrupted, after which a program should just try again.
+    struct Interrupted<T>(T, bool);
+
+    impl<T: Read> Read for Interrupted<T> {
+        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+            self.1 = !self.1;
+            if self.1 {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            self.0.read(bytes)
+        }
+    }
+
+    let path = crab_test_signals::files::testdata().join("audio/rock-16bit.flac");
+    let expected = common::read_flac(&path).1;
+    let input = Interrupted(std::fs::File::open(path).unwrap(), false);
+    let mut reader = crab_codec::FlacReader::new(input).unwrap();
+    let mut samples = Vec::new();
+    while let Some(piece) = reader.read().unwrap() {
+        samples.extend(piece);
+    }
+    assert!(samples == expected);
+}

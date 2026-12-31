@@ -4,7 +4,7 @@ use crate::convert::{CRAB, audio_bytes, open};
 use crate::files::{self, InputFile, Job};
 use crate::input::to_raw;
 use crate::progress::{clock, size};
-use crate::terminal::show;
+use crate::terminal::{printable, show_line};
 use crate::{InfoArgs, Result};
 use crab_codec::{MetadataBlock, Picture, Tags, ThreadPool};
 use std::fmt::Write as _;
@@ -15,14 +15,14 @@ pub fn info(args: &InfoArgs) -> Result<bool> {
     let pool = args.inputs.pool()?.filter(|_| args.md5);
     let mut went_well = plan.problems.is_empty() && !plan.jobs.is_empty();
     for problem in &plan.problems {
-        show(&format!("crab: {problem}\n"));
+        show_line(&format!("crab: {problem}"));
     }
     // One at a time, so that the order stays the same.
     for job in &plan.jobs {
         match describe(job, args.md5, pool.clone()) {
             Ok(text) => print(text.as_bytes())?,
             Err(error) => {
-                show(&format!("crab: {}: {error}\n", job.input));
+                show_line(&format!("crab: {}: {error}", job.input));
                 went_well = false;
             }
         }
@@ -108,7 +108,7 @@ fn describe(job: &Job, with_md5: bool, pool: Option<ThreadPool>) -> Result<Strin
             kind => line("Unknown data", format!("{bytes} of kind {kind}")),
         }
     }
-    Ok(format!("{}\n{out}", job.input))
+    Ok(format!("{}\n{out}", printable(&job.input.to_string())))
 }
 
 fn describe_picture(data: &[u8]) -> String {
@@ -125,17 +125,6 @@ fn describe_picture(data: &[u8]) -> String {
         text += &format!(", {} x {}", picture.width, picture.height);
     }
     text + ", " + &size(picture.data.len() as u64)
-}
-
-/// Text from a file must not be able to control the terminal.
-pub fn printable(text: &str) -> String {
-    text.chars()
-        .map(|character| match character {
-            '\n' | '\r' | '\t' => ' ',
-            character if character.is_control() => char::REPLACEMENT_CHARACTER,
-            character => character,
-        })
-        .collect()
 }
 
 fn hex(bytes: &[u8]) -> String {

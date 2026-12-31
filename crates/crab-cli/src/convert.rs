@@ -163,6 +163,8 @@ fn decode_file(
     let mut counting = Counting::new(&mut output, &written, done);
     let mut is_original = false;
     if args.raw {
+        // With damaged metadata, reading on from there can miss the start of the audio.
+        decoder.seek(0)?;
         let format = decoder.format();
         while let Some(block) = decoder.read()? {
             counting.write_all(&to_raw(&block.samples, format))?;

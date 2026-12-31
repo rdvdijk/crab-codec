@@ -158,6 +158,9 @@ impl<R: Read> Decoder<R> {
     }
 
     /// Whether [`Decoder::metadata`] is complete. Damaged blocks are left out.
+    ///
+    /// If bytes are missing there, reading can also miss the start of the audio. [`Decoder::seek`] to
+    /// the start finds it.
     pub fn metadata_is_intact(&self) -> bool {
         self.metadata_is_intact
     }

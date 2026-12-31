@@ -9,6 +9,22 @@ pub fn show(text: &str) {
     let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
 }
 
+/// Shows a message, which can contain names of files.
+pub fn show_line(line: &str) {
+    show(&(printable(line) + "\n"));
+}
+
+/// Text from a file and names of files must not be able to control the terminal.
+pub fn printable(text: &str) -> String {
+    text.chars()
+        .map(|character| match character {
+            '\n' | '\r' | '\t' => ' ',
+            character if character.is_control() => char::REPLACEMENT_CHARACTER,
+            character => character,
+        })
+        .collect()
+}
+
 #[cfg(not(windows))]
 pub fn understands_codes() -> bool {
     std::env::var_os("TERM").is_some_and(|name| name != "dumb")

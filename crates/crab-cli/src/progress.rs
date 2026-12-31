@@ -116,7 +116,8 @@ impl Reporter {
         let mut state = self.state.lock().unwrap();
         let is_shown = state.last_shown.is_some();
         let mut text = state.clear(self.style);
-        text += &format!("{line}\n");
+        text += &terminal::printable(line);
+        text.push('\n');
         if is_shown {
             text += &self.draw(&mut state);
         }

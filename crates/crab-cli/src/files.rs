@@ -208,12 +208,28 @@ pub fn plan(inputs: &Inputs, output: &Output, extensions: &[&str], new_extension
     plan
 }
 
-/// The same for paths that lead to the same file on systems that usually ignore case.
-fn comparable(path: &Path) -> PathBuf {
+/// The same for all paths that lead to the same file, which does not have to exist yet.
+pub fn comparable(path: &Path) -> PathBuf {
+    let path = resolved(path);
+    // These systems usually ignore case.
     if cfg!(any(windows, target_os = "macos")) {
         path.to_string_lossy().to_lowercase().into()
     } else {
-        path.to_owned()
+        path
+    }
+}
+
+/// The path without links, as far as it exists.
+fn resolved(path: &Path) -> PathBuf {
+    if let Ok(path) = path.canonicalize() {
+        return path;
+    }
+    match (path.parent(), path.file_name()) {
+        (Some(folder), Some(name)) if folder.as_os_str().is_empty() => {
+            resolved(Path::new(".")).join(name)
+        }
+        (Some(folder), Some(name)) => resolved(folder).join(name),
+        _ => path.to_owned(),
     }
 }
 
@@ -228,7 +244,7 @@ fn cannot_write(path: &Path, error: &io::Error) -> String {
     format!("cannot write {}: {error}", path.display())
 }
 
-fn is_same_file(a: &Path, b: &Path) -> bool {
+pub fn is_same_file(a: &Path, b: &Path) -> bool {
     matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
@@ -328,6 +344,10 @@ pub fn remove_temporary_files_when_interrupted() {
     drop(result);
 }
 
+fn temporary_name(number: u32) -> String {
+    format!(".crab-{}-{number}.tmp", std::process::id())
+}
+
 /// A file that is removed when this is dropped.
 pub struct Temporary(PathBuf);
 
@@ -393,27 +413,31 @@ impl Drop for Temporary {
 /// A file to read from any position.
 pub struct InputFile {
     pub file: File,
-    /// Only for standard input.
+    /// Only for standard input and pipes.
     copy: Option<Temporary>,
 }
 
 impl InputFile {
-    /// Standard input is copied to a temporary file first, because some formats need to be read
-    /// more than once.
+    /// Standard input and pipes are copied to a temporary file first, because some formats need to
+    /// be read more than once.
     pub fn open(location: &Location) -> io::Result<Self> {
-        if let Location::File(path) = location {
-            return Ok(Self {
-                file: File::open(path)?,
-                copy: None,
-            });
-        }
+        let mut input: Box<dyn Read> = match location {
+            Location::Standard => Box::new(io::stdin().lock()),
+            Location::File(path) => {
+                let file = File::open(path)?;
+                if !is_special(path) {
+                    return Ok(Self { file, copy: None });
+                }
+                Box::new(file)
+            }
+        };
         let folder = std::env::temp_dir();
-        let name = |number| folder.join(format!("crab-{}-{number}.tmp", std::process::id()));
+        let name = |number| folder.join(temporary_name(number));
         let mut options = OpenOptions::new();
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let (mut file, copy) = Temporary::create(name, &mut options)?;
-        io::copy(&mut io::stdin().lock(), &mut file)?;
+        io::copy(&mut input, &mut file)?;
         file.rewind()?;
         Ok(Self {
             file,
@@ -421,7 +445,7 @@ impl InputFile {
         })
     }
 
-    /// `None` for standard input, and for file systems that do not store it.
+    /// `None` for standard input and pipes, and for file systems that do not store it.
     fn modified(&self) -> Option<SystemTime> {
         match self.copy {
             None => self.file.metadata().ok()?.modified().ok(),
@@ -474,8 +498,8 @@ impl OutputFile {
         } else {
             path.to_owned()
         };
-        let name =
-            |number| path.with_added_extension(format!("{}-{number}.tmp", std::process::id()));
+        // Not based on the name of the output, which may already have the greatest length.
+        let name = |number| path.with_file_name(temporary_name(number));
         let (file, temporary) = Temporary::create(name, &mut OpenOptions::new()).map_err(failed)?;
         Ok(Self::File {
             file,

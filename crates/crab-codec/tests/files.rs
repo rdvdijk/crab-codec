@@ -517,7 +517,9 @@ fn metadata_can_be_changed_in_place() {
     };
     let options = fast(vec![unknown.clone(), MetadataBlock::padding(100)]);
     let file = encode(AudioFormat::new(44_100, 2, 16), options, &samples);
-    let path = temporary_folder(env!("CARGO_TARGET_TMPDIR"), "update").join("audio.crab");
+    let path = temporary_folder(env!("CARGO_TARGET_TMPDIR"), "update");
+    // As long as the system allows.
+    let path = path.join(format!("{}.crab", "n".repeat(250)));
     fs::write(&path, &file).unwrap();
     // 7 bytes of data, the header of the padding and its contents.
     let room = 7 + 17 + 100;

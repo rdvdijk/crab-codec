@@ -20,6 +20,20 @@ const PICTURE: u8 = 6;
 const CHANNEL_MASKS: [u32; 8] = [0x4, 0x3, 0x7, 0x33, 0x607, 0x60F, 0x70F, 0x63F];
 const CHANNEL_MASK_TAG: &str = "WAVEFORMATEXTENSIBLE_CHANNEL_MASK";
 
+/// Tries again after an interruption, which `claxon` would report as an error.
+struct Retry<R>(R);
+
+impl<R: Read> Read for Retry<R> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        loop {
+            match self.0.read(bytes) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                result => return result,
+            }
+        }
+    }
+}
+
 /// Reads a FLAC file.
 ///
 /// Rare features are not supported: Rice partitions with an escape code, and bit depths that only
@@ -27,7 +41,7 @@ const CHANNEL_MASK_TAG: &str = "WAVEFORMATEXTENSIBLE_CHANNEL_MASK";
 ///
 /// The input is read in large pieces, so it does not need a buffer.
 pub struct FlacReader<R: Read> {
-    frames: FrameReader<BufferedReader<BufReader<R>>>,
+    frames: FrameReader<BufferedReader<BufReader<Retry<R>>>>,
     format: AudioFormat,
     metadata: Vec<MetadataBlock>,
     skipped_blocks: usize,
@@ -56,7 +70,7 @@ impl<R: Read> FlacReader<R> {
     ///
     /// If reading fails, or if this is not a FLAC file with audio that CRAB supports.
     pub fn new(input: R) -> Result<Self, Error> {
-        let mut input = BufReader::new(input);
+        let mut input = BufReader::new(Retry(input));
         let mut magic: [u8; 4] = bytes(&mut input)?;
         if magic.starts_with(b"ID3") {
             skip_id3(&mut input)?;

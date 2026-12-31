@@ -219,7 +219,7 @@ fn main() -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
-            terminal::show(&format!("crab: {error}\n"));
+            terminal::show_line(&format!("crab: {error}"));
             ExitCode::FAILURE
         }
     }

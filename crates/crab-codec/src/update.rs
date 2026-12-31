@@ -5,7 +5,7 @@ use crate::decoder::Decoder;
 use crate::error::Error;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Replaces all metadata of a `.crab` file, except its padding.
 ///
@@ -29,8 +29,7 @@ pub fn update_metadata(path: &Path, blocks: &[MetadataBlock], padding: usize) ->
         return Ok(());
     }
 
-    let new_path = path.with_added_extension(format!("{}.tmp", std::process::id()));
-    let mut new_file = File::create_new(&new_path)?;
+    let (new_path, mut new_file) = create_near(&path)?;
     let result = rewrite(&mut file, &mut new_file, blocks, padding);
     // Windows does not always allow replacing or renaming open files.
     drop((file, new_file));
@@ -40,6 +39,22 @@ pub fn update_metadata(path: &Path, blocks: &[MetadataBlock], padding: usize) ->
         let _ = fs::remove_file(&new_path);
     }
     result
+}
+
+/// Creates a file in the same folder, with a name that does not exist yet.
+fn create_near(path: &Path) -> io::Result<(PathBuf, File)> {
+    const ATTEMPTS: u32 = 1_000;
+    let mut number = 0;
+    loop {
+        // Not based on the name of the file, which may already have the greatest length.
+        let new_path = path.with_file_name(format!(".crab-{}-{number}.tmp", std::process::id()));
+        match File::create_new(&new_path) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && number < ATTEMPTS => {
+                number += 1;
+            }
+            result => return Ok((new_path, result?)),
+        }
+    }
 }
 
 fn rewrite(

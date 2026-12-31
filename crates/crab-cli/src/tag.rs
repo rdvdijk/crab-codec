@@ -1,13 +1,14 @@
 //! The command `tag`.
 
-use crate::files::{Location, OutputFile};
-use crate::info::{print, printable};
-use crate::terminal::show;
+use crate::files::{Location, OutputFile, comparable, is_same_file};
+use crate::info::print;
+use crate::terminal::{printable, show_line};
 use crate::{DEFAULT_PADDING, Result};
 use clap::Args;
 use crab_codec::{
     Decoder, MetadataBlock, Picture, Tags, copy_with_metadata, cue_sheet_text, replace_metadata,
 };
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -83,6 +84,7 @@ pub fn tag(args: &TagArgs) -> Result<bool> {
     if args.exports_something() && args.files.len() > 1 {
         return Err("only one file can be exported at a time".into());
     }
+    check_exports(args)?;
     // Read once, before anything changes.
     let imported = match &args.import_tags {
         Some(path) => read_tags(path).map_err(|error| in_file(path, &error))?,
@@ -103,11 +105,31 @@ pub fn tag(args: &TagArgs) -> Result<bool> {
     let mut went_well = true;
     for path in &args.files {
         if let Err(error) = handle(path, args, &imported, cover.as_ref()) {
-            show(&format!("crab: {}: {error}\n", path.display()));
+            show_line(&format!("crab: {}: {error}", path.display()));
             went_well = false;
         }
     }
     Ok(went_well)
+}
+
+/// Fails if an export would replace the input or another export.
+fn check_exports(args: &TagArgs) -> Result<()> {
+    let targets = [
+        &args.export_tags,
+        &args.export_picture,
+        &args.export_cue_sheet,
+    ];
+    let mut seen = HashSet::new();
+    for path in targets.into_iter().flatten().filter_map(Location::file) {
+        let shown = path.display();
+        if args.files.iter().any(|input| is_same_file(input, path)) {
+            return Err(format!("{shown}: the export would replace the input").into());
+        }
+        if !seen.insert(comparable(path)) {
+            return Err(format!("{shown}: the exports would replace each other").into());
+        }
+    }
+    Ok(())
 }
 
 fn in_file(path: &Path, error: &dyn std::fmt::Display) -> String {
@@ -192,7 +214,8 @@ fn find(blocks: &[MetadataBlock], kind: u8) -> Option<&MetadataBlock> {
 fn show_tags(path: &Path, tags: &Tags, with_name: bool) -> Result<()> {
     let mut out = String::new();
     if with_name {
-        out += &format!("{}\n", path.display());
+        out += &printable(&path.to_string_lossy());
+        out.push('\n');
     }
     for (name, value) in tags.iter() {
         out += &printable(&format!("{name}={value}"));

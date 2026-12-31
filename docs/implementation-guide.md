@@ -696,7 +696,7 @@ The first 128 bytes are the line of text for people, which the decoder skips. [`
 
 [`Source::read_metadata`](../crates/crab-codec/src/container.rs#L424) reads the tags and other blocks. The `Decoder` remembers if any of it was damaged, and can still decode the audio. `crab decode` does stop in that case when it makes a WAV file, because the damaged block could be the one that restores the original WAV file. It continues only if that block is there and intact.
 
-The command line program also needs the length of the audio, for the progress display and the header of the WAV file. [`Decoder::total_samples`](../crates/crab-codec/src/decoder.rs#L343) looks for it in the footer at the end of the file, and then goes back.
+The command line program also needs the length of the audio, for the progress display and the header of the WAV file. [`Decoder::total_samples`](../crates/crab-codec/src/decoder.rs#L346) looks for it in the footer at the end of the file, and then goes back.
 
 ## Step D2: find the frame
 
@@ -728,7 +728,7 @@ If there is no frame here, but the footer, the audio ends normally, and `next_it
 
 | | |
 |---|---|
-| Function | [`Decoder::read_ahead`](../crates/crab-codec/src/decoder.rs#L227) |
+| Function | [`Decoder::read_ahead`](../crates/crab-codec/src/decoder.rs#L230) |
 | In | nothing: it uses the state of the `Decoder` |
 | Out | nothing: the jobs are in the queue `parts` |
 | State | `parts`, the frames that are being decoded or wait to be returned |
@@ -936,7 +936,7 @@ At the end of the frame, `finish` checks that the whole payload was used. The en
 
 | | |
 |---|---|
-| Function | [`Decoder::read`](../crates/crab-codec/src/decoder.rs#L173), which calls [`Decoder::accept`](../crates/crab-codec/src/decoder.rs#L292) |
+| Function | [`Decoder::read`](../crates/crab-codec/src/decoder.rs#L176), which calls [`Decoder::accept`](../crates/crab-codec/src/decoder.rs#L295) |
 | In | nothing: it uses the state of the `Decoder` |
 | Out | a [`Block`](../crates/crab-codec/src/decoder.rs#L16) with interleaved samples (`Vec<i32>`) and their position, or `None` at the end |
 | State | the next sample to return, and the hash of the audio so far |
@@ -1054,7 +1054,7 @@ Reasoning is good, but checking is better:
 | E11 | [`Encoder::write_frame`](../crates/crab-codec/src/encoder.rs#L268) | finished frames to the file, in order |
 | D1 | [`Decoder::open`](../crates/crab-codec/src/decoder.rs#L105) | start of the file to format and metadata |
 | D2 | [`Source::next_item`](../crates/crab-codec/src/container.rs#L466) | bytes of the file to a frame |
-| D3 | [`Decoder::read_ahead`](../crates/crab-codec/src/decoder.rs#L227) | frames to jobs in the pool |
+| D3 | [`Decoder::read_ahead`](../crates/crab-codec/src/decoder.rs#L230) | frames to jobs in the pool |
 | D4 | [`decode_frame`](../crates/crab-codec/src/frame.rs#L158) | payload to packed samples |
 | D4 | [`decode_adaptive`](../crates/crab-codec/src/frame.rs#L261) | settings and range-coded data to packed samples |
 | D5–D7 | [`CodeWindows::run`](../crates/crab-codec/src/adaptive.rs#L41) | bits to one window |
@@ -1066,8 +1066,8 @@ Reasoning is good, but checking is better:
 | D8 | [`Changes::undo`](../crates/crab-codec/src/changes.rs#L171) | numbers in a window to packed samples |
 | D8 | [`Changes::copy_channels`](../crates/crab-codec/src/changes.rs#L100) | copied channels to packed samples |
 | D8 | [`RangeDecoder::finish`](../crates/crab-codec/src/coder.rs#L192) | whether the payload was used completely |
-| D9 | [`Decoder::read`](../crates/crab-codec/src/decoder.rs#L173) | finished frames to samples in order |
-| D9 | [`Decoder::accept`](../crates/crab-codec/src/decoder.rs#L292) | packed samples to a `Block`, and to the hash |
+| D9 | [`Decoder::read`](../crates/crab-codec/src/decoder.rs#L176) | finished frames to samples in order |
+| D9 | [`Decoder::accept`](../crates/crab-codec/src/decoder.rs#L295) | packed samples to a `Block`, and to the hash |
 
 ## Keeping this guide up to date
 
