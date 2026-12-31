@@ -11,6 +11,8 @@ AT = 50_047
 
 
 class Drawing(figures.Drawing):
+    """Text without a colour is black, also in dark mode, which is easier to read on a filled box."""
+
     def text(self, x, y, content, css="ink", anchor="start"):
         super().text(x, y, re.sub(r"(?<!\w)-(?=\d)", "−", str(content)), css, anchor)
 
@@ -20,6 +22,13 @@ def arrows(d, points, css="n"):
     if len(points) > 2:
         d.line(points[:-1], f"s{css}")
     d.arrow(*points[-2], *points[-1], css)
+
+
+def collect(d):
+    """From each of the three frames in the pool to the box below them."""
+    for i in range(3):
+        d.line([(750, 57 + i * 54), (757, 57 + i * 54)], "sn")
+    arrows(d, [(757, 57), (757, 251), (751, 251)])
 
 
 def mono(d, x, y, content, css="ink", anchor="start"):
@@ -36,43 +45,203 @@ def bars(d, values, x, base, height, width, css, top=None):
 def route(trace):
     d = Drawing(690, "The path of a frame through the encoder, with the function that does each step")
     rows = [
-        ("1", "Fill a frame", "Encoder::write", "2 s of packed samples", "pn"),
-        ("2", "Look for easy frames", "encode_frame", "constant? then stop here", "pn"),
-        ("3", "Find changes", "find_changes", "Changes: gaps, copies, gain", "pn"),
-        ("4", "Write the settings", "encode_adaptive", "4,096 samples at a time", "pn"),
-        ("5", "Predict with solvers", "LeastSquares::predict", "first prediction, 1/256 steps", "pa"),
-        ("6", "Predict with filters", "Cascade::predict", "what the solvers will miss", "pa"),
-        ("7", "Round and subtract", "CodeWindows::run", "residual, a whole number", "pb"),
-        ("8", "Choose probabilities", "ResidualModel::code", "a symbol and low bits", "pc"),
-        ("9", "Write bits", "RangeEncoder::symbol", "bytes of the payload", "pc"),
-        ("10", "Learn", "Predictor::update", "new weights and coefficients", "pa"),
-        ("11", "Finish", "FrameHeader::new", "header, checksums, payload", "pn"),
+        ("E1", "Fill a frame", "Encoder::write", "2 s of packed samples", "pn"),
+        ("E2", "Look for easy frames", "encode_frame", "constant? then stop here", "pn"),
+        ("E3", "Find changes", "find_changes", "Changes: gaps, copies, gain", "pn"),
+        ("E4", "Write the settings", "encode_adaptive", "4,096 samples at a time", "pn"),
+        ("E5", "Predict with solvers", "LeastSquares::predict", "first prediction, 1/256 steps", "pa"),
+        ("E6", "Predict with filters", "Cascade::predict", "what the solvers will miss", "pa"),
+        ("E7", "Round and subtract", "CodeWindows::run", "residual, a whole number", "pb"),
+        ("E8", "Choose probabilities", "ResidualModel::code", "a symbol and low bits", "pc"),
+        ("E9", "Write bits", "RangeEncoder::symbol", "bytes of the payload", "pc"),
+        ("E10", "Learn", "Predictor::update", "new weights and coefficients", "pa"),
+        ("E11", "Finish", "FrameHeader::new", "header, checksums, payload", "pn"),
     ]
-    d.box(28, 246, 716, 356, "pn", 10)
-    d.text(734, 264, "for every sample of both channels", "dim small", "end")
-    y = 10
-    centres = []
-    for i, (number, name, function, result, css) in enumerate(rows):
-        if i == 4:
-            y += 26
-        if i == 10:
-            y += 22
+    return steps(d, rows, 4, 9)
+
+
+def steps(d, rows, first, last):
+    """Boxes below each other, with a loop from the last to the first of some of them."""
+    tops = [10 + i * 57 + 26 * (i >= first) + 22 * (i > last) for i in range(len(rows))]
+    d.box(28, tops[first] - 18, 716, (last - first + 1) * 57 + 14, "pn", 10)
+    d.text(734, tops[first], "for every sample of both channels", "dim small", "end")
+    for y, (number, name, function, result, css) in zip(tops, rows):
         d.box(60, y, 230, 42, css)
         d.text(74, y + 26, number, "dim bold")
-        d.text(100, y + 26, name, "ink bold")
+        d.text(108, y + 26, name, "ink bold")
         mono(d, 310, y + 26, function)
         d.text(530, y + 26, result, "dim small")
-        centres.append(y)
-        y += 57
-    for i, (a, b) in enumerate(zip(centres, centres[1:])):
+    for a, b in zip(tops, tops[1:]):
         d.arrow(175, a + 42, 175, b - 1)
-    top, bottom = centres[4] + 21, centres[9] + 21
+    top, bottom = tops[first] + 21, tops[last] + 21
     arrows(d, [(60, bottom), (42, bottom), (42, top), (58, top)], "a")
     return d
 
 
+def decoder_route(trace):
+    d = Drawing(576, "The path of a frame through the decoder, with the function that does each step")
+    return steps(d, [
+        ("D1", "Open the file", "Decoder::open", "format, metadata", "pn"),
+        ("D2", "Find the frame", "Source::next_item", "header and intact payload", "pn"),
+        ("D3", "Give to a thread", "Decoder::read_ahead", "a job in the pool", "pn"),
+        ("D4", "Read the settings", "decode_adaptive", "4,096 samples at a time", "pn"),
+        ("D5", "Predict", "Predictor::predict", "the same as steps E5 and E6", "pa"),
+        ("D6", "Read the residual", "ResidualModel::code", "bits to a whole number", "pc"),
+        ("D7", "Restore and learn", "CodeWindows::run", "the sample, and step E10 again", "pa"),
+        ("D8", "Undo the changes", "Changes::undo", "packed samples, for each window", "pn"),
+        ("D9", "Check and return", "Decoder::read", "checksum, hash, samples", "pn"),
+    ], 4, 6)
+
+
+def decoder_file(trace):
+    d = Drawing(262, "The parts of the file, and the parts of our frame in it")
+    total, at = trace["file_bytes"], trace["frames_start"]
+    x = scale(0, total, 10, 750)
+    d.text(10, 18, f"The whole file: {total:,} bytes", "ink bold")
+    d.box(x(0), 48, x(at) - x(0) - 1, 40, "c", 1)
+    for number, _, size, *_ in trace["frames"]:
+        end = at + 28 + size
+        ours = number == 1
+        d.box(x(at), 48, x(end) - x(at) - 2, 40, "pa" if ours else "pn", 3)
+        d.text((x(at) + x(end)) / 2, 73, f"frame {number}", "a bold" if ours else "ink", "middle")
+        d.text(x(at), 104, f"{at:,}", "dim small")
+        if ours:
+            d.line([(x(at), 110), (10, 158)], "sg", 1)
+            d.line([(x(end) - 2, 110), (750, 158)], "sg", 1)
+        at = end
+    d.box(747, 48, 3, 40, "b", 1)
+    d.text(10, 40, "text, file header, metadata", "dim small")
+    d.text(750, 40, f"footer, {total - at} bytes", "b small", "end")
+    parts = [
+        (150, "Frame header", "28 bytes", "pn"),
+        (170, "Settings", f"{len(trace['settings']) // 2} bytes", "pc"),
+        (420, "Quotients and low bits", f"{trace['range_coded']['bytes']:,} bytes, range coded", "pa"),
+    ]
+    left = 10
+    for width, name, size, css in parts:
+        d.labelled_box(left, 158, width - 2, 50, [name, size], css)
+        left += width
+    d.text(10, 232, "position, checksums", "dim small")
+    d.line([(160, 214), (160, 220), (748, 220), (748, 214)], "sn", 1.2)
+    d.text(454, 238, f"the payload: {trace['frames'][1][2]:,} bytes", "dim small", "middle")
+    return d
+
+
+def decoder_stream(trace):
+    d = Drawing(300, "Frames are read ahead, decoded on several threads, and returned in order")
+    d.labelled_box(10, 58, 130, 50, ["Source", "the .crab file"], "pa")
+    d.arrow(140, 83, 172, 83)
+    d.labelled_box(176, 58, 150, 50, ["next_item", "checks the payload"])
+    d.arrow(326, 83, 358, 83)
+    d.labelled_box(362, 58, 130, 50, ["read_ahead", "starts the jobs"])
+    d.line([(492, 83), (520, 83)], "sn")
+    d.text(560, 24, "ThreadPool", "ink bold")
+    for i in range(3):
+        y = 34 + i * 54
+        d.box(552, y, 198, 46, "pb")
+        d.text(564, y + 20, f"frame {i}", "ink bold")
+        d.text(564, y + 37, "decode_frame + CRC-32", "dim small")
+        arrows(d, [(520, 83), (520, y + 23), (548, y + 23)])
+    collect(d)
+    d.labelled_box(552, 226, 198, 50, ["OrderedResults", "waits for the oldest frame"])
+    d.arrow(552, 251, 496, 251)
+    d.labelled_box(362, 226, 130, 50, ["accept", "BLAKE3, in order"], "pc")
+    d.arrow(362, 251, 330, 251)
+    d.labelled_box(176, 226, 150, 50, ["Block", "interleaved samples"], "pa")
+    d.arrow(176, 251, 144, 251)
+    d.labelled_box(10, 226, 130, 50, ["write_wav", "the WAV file"])
+    return d
+
+
+def decoder_windows(trace):
+    d = Drawing(300, "The windows of the encoder and the decoder just before our sample")
+    at = 33 + AT % 4096
+    for side, name in enumerate(("Encoder", "Decoder")):
+        top = 22 + side * 128
+        d.text(10, top, name, "ink bold")
+        for channel, label in enumerate(("left", "right")):
+            y = top + 10 + channel * 42
+            d.text(10, y + 23, label, "dim small")
+            for i in range(9):
+                place = i - 5
+                x = 70 + i * 76
+                known = place < 0 or place == 0 and channel == 0
+                ours = place == 0 and channel == RIGHT
+                value = trace["samples"][channel][AT + place] if known or side == 0 else 0
+                d.box(x, y, 72, 36, "pb" if ours else ("pa" if channel else "pc") if known else "pn", 4)
+                d.text(x + 36, y + 23, f"{value:,}", "b bold" if ours else "ink" if known else "dim", "middle")
+    for i in range(9):
+        d.text(106 + i * 76, 262, "at" if i == 5 else f"at {'+' if i > 5 else '−'} {abs(i - 5)}", "b bold" if i == 5 else "dim small", "middle")
+    d.text(10, 290, f"Blue and green: known to both sides. Grey: known only to the encoder. Orange: our sample, at place {at} of the window.", "dim small")
+    return d
+
+
+def decoder_place(trace):
+    """Where the number in the file lies for the quotient, in parts, and for the low bits."""
+    first, second, _ = trace["example"]["decoder"]
+    low = trace["example"]["log"][1][2]
+    return (int(first["offset"]) / (int(first["range"]) >> 15), int(second["offset"]) / (int(second["range"]) >> low))
+
+
+def decoder_sample(trace):
+    e = trace["example"]
+    low = e["log"][1]
+    place, part = decoder_place(trace)
+    number = 2 * e["residual"]
+    quotient = number >> low[2]
+    d = Drawing(330, "The numbers of our sample in the decoder, from the payload to the restored sample")
+    d.labelled_box(24, 20, 190, 62, ["Solvers and filters", f"{e['first'] / 256:.2f} + {e['second'] / 256:.2f}", "steps E5 and E6"], "pa")
+    d.arrow(214, 51, 496, 51)
+    d.labelled_box(500, 26, 232, 50, [f"Prediction {e['prediction']}", "rounded up"], "pa")
+    d.labelled_box(24, 120, 190, 62, ["The payload", f"{e['decoder'][0]['read']:,} bytes read,", "the last 8 are in offset"], "pc")
+    d.arrow(214, 151, 242, 151)
+    d.labelled_box(246, 104, 228, 44, [f"{int(place):,} of 32,768", f"quotient {quotient}"], "pc")
+    d.labelled_box(246, 154, 228, 44, [f"part {int(part)} of {1 << low[2]}", f"low bits {low[0]}"], "pc")
+    d.arrow(474, 126, 497, 144)
+    d.arrow(474, 176, 497, 158)
+    d.labelled_box(500, 126, 232, 50, [f"Residual {e['residual']}", f"from number {quotient} × {1 << low[2]} + {low[0]} = {number}"], "pc")
+    d.arrow(616, 176, 616, 226)
+    arrows(d, [(732, 51), (750, 51), (750, 253), (734, 253)])
+    d.labelled_box(500, 228, 232, 50, [f"Sample {e['sample']}", f"{e['prediction']} + {e['residual']}"], "pb")
+    d.arrow(500, 253, 477, 253)
+    d.labelled_box(246, 228, 228, 50, ["Everything learns from it", "step E10"], "pa")
+    arrows(d, [(246, 253), (8, 253), (8, 51), (22, 51)], "a")
+    d.text(10, 314, "The blue line goes to the next sample.", "dim small")
+    return d
+
+
+def decoder_symbol(trace):
+    e = trace["example"]
+    d = Drawing(270, "The place of the number in the file on the line of the table, and then in the part of the low bits")
+    place, part = decoder_place(trace)
+    x = scale(0, 32_768, 10, 750)
+    symbol, low = e["log"]
+    chosen = e["ends"].index(symbol[0] + symbol[1])
+    d.text(10, 20, "The range, divided by the averaged table", "ink bold")
+    for i, (a, b) in enumerate(zip([0, *e["ends"]], e["ends"])):
+        d.box(x(a), 60, x(b) - x(a) - 1, 34, "b" if i == chosen else "pb", 1)
+        if x(b) - x(a) > 24:
+            d.text((x(a) + x(b)) / 2, 82, i, "bold" if i == chosen else "ink bold", "middle")
+    d.arrow(x(place), 38, x(place), 59)
+    d.text(x(place) + 8, 48, f"offset is here: value {int(place):,}", "ink")
+    d.text(x(symbol[0]), 110, f"{symbol[0]:,}", "dim small", "middle")
+    d.text(x(symbol[0] + symbol[1]), 110, f"{symbol[0] + symbol[1]:,}", "dim small", "middle")
+    count = 1 << low[2]
+    y = scale(0, count, 10, 750)
+    d.line([(x(symbol[0]), 116), (10, 180)], "sg", 1.2)
+    d.line([(x(symbol[0] + symbol[1]), 116), (750, 180)], "sg", 1.2)
+    for i in range(count):
+        d.box(y(i), 180, 740 / count - 2, 34, "c" if i == low[0] else "pc", 1)
+        d.text(y(i + 0.5), 202, i, "small" if i == low[0] else "ink small", "middle")
+    d.arrow(y(part), 158, y(part), 179)
+    d.text(y(part) + 8, 168, f"and now here: part {int(part)}", "ink")
+    d.text(10, 236, f"The part of quotient {chosen}, divided into {count} equal parts", "ink bold")
+    d.text(10, 260, "The number in the file never changes. The decoder only looks at it more and more closely.", "dim small")
+    return d
+
+
 def stream(trace):
-    d = Drawing(342, "Samples fill a buffer, frames are encoded on several threads, and written in order")
+    d = Drawing(324, "Samples fill a buffer, frames are encoded on several threads, and written in order")
     d.labelled_box(10, 40, 130, 56, ["Encoder::write", "pieces of any size"])
     d.arrow(140, 68, 172, 68)
     d.labelled_box(176, 40, 140, 56, ["pending", "one packed frame"], "pa")
@@ -90,13 +259,12 @@ def stream(trace):
         if i:
             arrows(d, [(520, 68), (520, y + 23), (548, y + 23)])
     d.labelled_box(552, 226, 198, 50, ["OrderedResults", "waits for the oldest frame"])
-    d.arrow(651, 188, 651, 222)
+    collect(d)
     d.arrow(552, 251, 496, 251)
     d.labelled_box(352, 226, 140, 50, ["write_frame", "header, payload"])
     d.arrow(352, 251, 320, 251)
     d.labelled_box(176, 226, 140, 50, ["Output", "the .crab file"], "pa")
-    d.text(10, 312, "The frames don't need each other, so they can be encoded at the same time.", "dim small")
-    d.text(10, 330, "The file does not depend on the number of threads.", "dim small")
+    d.text(10, 312, "The file does not depend on the number of threads.", "dim small")
     return d
 
 
@@ -124,7 +292,7 @@ def choices(trace):
         d.text(x + 86, 223, what, "dim small", "middle")
     d.arrow(135, 244, 135, 270)
     d.text(143, 262, "choose takes the best Changes. In our frame nothing was found: DENSE", "dim small")
-    d.labelled_box(10, 274, 250, 50, ["encode", "steps 4 to 10"], "pa")
+    d.labelled_box(10, 274, 250, 50, ["encode", "steps E4 to E10"], "pa")
     d.arrow(260, 299, 418, 299)
     d.text(338, 292, "not larger", "dim small", "middle")
     d.labelled_box(422, 274, 328, 50, ["ADAPTIVE", "our frame: 163,583 bytes instead of 352,800"], "pa")
@@ -140,9 +308,9 @@ def settings_bytes(trace):
     assert len(data) == 30
     groups = [
         (1, "kind", "adaptive", "pn"), (1, "unused", "0 bits", "pn"), (1, "solvers", "2", "pa"),
-        (3, "solver A", "16, 128, 4", "pa"), (3, "solver B", "8, 128, 2", "pa"),
-        (1, "filters", "3", "pc"), (6, "filter 1", "512, 128, 5500", "pc"),
-        (6, "filter 2", "256, 32, 5500", "pc"), (6, "filter 3", "16, 0, 2949", "pc"),
+        (3, "solver A", "16 · 128 · 4", "pa"), (3, "solver B", "8 · 128 · 2", "pa"),
+        (1, "filters", "3", "pa"), (6, "filter 1", "512 · 128 · 5,500", "pa"),
+        (6, "filter 2", "256 · 32 · 5,500", "pa"), (6, "filter 3", "16 · 0 · 2,949", "pa"),
         (2, "channels", "both dense", "pb"),
     ]
     at = 0
@@ -179,7 +347,7 @@ def window(trace):
     d.text(10, 164, "Windows::advance keeps these", "dim small")
     d.text(425, 164, "Changes::apply adds these, as i32", "dim small", "middle")
     d.text(10, 200, "Prediction at the first new sample already needs older ones: 16 in normal, and up to 32 in max.", "dim small")
-    d.text(10, 218, "One more is needed for the shortcut of step 10. Before the start of a frame, all 33 are 0.", "dim small")
+    d.text(10, 218, "One more is needed for the shortcut of step E10. Before the start of a frame, all 33 are 0.", "dim small")
     return d
 
 
@@ -376,7 +544,7 @@ def tables(trace):
     for i, end in enumerate(e["ends"]):
         d.box(x(start), 234, x(end) - x(start) - 1, 34, "b" if i == symbol else "pb", 1)
         if x(end) - x(start) > 24:
-            d.text((x(start) + x(end)) / 2, 256, i, "ink bold", "middle")
+            d.text((x(start) + x(end)) / 2, 256, i, "bold" if i == symbol else "ink bold", "middle")
         start = end
     first, last = e["ends"][symbol - 1], e["ends"][symbol]
     d.text(x(first), 286, f"{first:,}", "dim small", "middle")
@@ -395,18 +563,20 @@ def interval(trace):
     for a, b in zip(ends, ends[1:]):
         chosen = a == symbol[0]
         d.box(x(a / 32_768), 30, x(b / 32_768) - x(a / 32_768) - 1, 34, "b" if chosen else "pb", 1)
+        if x(b / 32_768) - x(a / 32_768) > 24:
+            d.text(x((a + b) / 2 / 32_768), 52, ends.index(a), "bold" if chosen else "ink bold", "middle")
     a, b = symbol[0] / 32_768, (symbol[0] + symbol[1]) / 32_768
-    d.line([(x(a), 64), (x(0), 112)], "sg", 1.2)
-    d.line([(x(b), 64), (x(1), 112)], "sg", 1.2)
+    d.line([(x(a), 64), (x(0), 122)], "sg", 1.2)
+    d.line([(x(b), 64), (x(1), 122)], "sg", 1.2)
     count = 1 << low[2]
     for i in range(count):
-        d.box(x(i / count), 112, 740 / count - 2, 34, "c" if i == low[0] else "pc", 1)
-        d.text(x((i + 0.5) / count), 134, i, "ink small", "middle")
-    d.text(10, 164, f"The part of quotient 1, divided into {count} equal parts for the low bits", "ink bold")
-    d.line([(x(low[0] / count), 172), (x(0), 196)], "sg", 1.2)
-    d.line([(x((low[0] + 1) / count), 172), (x(1), 196)], "sg", 1.2)
-    d.box(10, 196, 740, 34, "c", 1)
-    d.text(10, 248, "What is left is the range for the next sample", "ink bold")
+        d.box(x(i / count), 122, 740 / count - 2, 34, "c" if i == low[0] else "pc", 1)
+        d.text(x((i + 0.5) / count), 144, i, "small" if i == low[0] else "ink small", "middle")
+    d.text(355, 113, f"The part of quotient 1, divided into {count} equal parts for the low bits", "ink bold", "middle")
+    d.line([(x(low[0] / count), 156), (x(0), 214)], "sg", 1.2)
+    d.line([(x((low[0] + 1) / count), 156), (x(1), 214)], "sg", 1.2)
+    d.box(10, 214, 740, 34, "c", 1)
+    d.text(390, 205, "What is left is the range for the next sample", "ink bold", "middle")
     before, after = int(e["coder"][0]["range"]), int(e["coder"][-1]["after_range"])
     for i, (name, value) in enumerate((("before", before), ("after", after))):
         d.text(10, 278 + i * 20, f"range {name}", "ink")
@@ -505,8 +675,8 @@ def delay(trace):
 
 STAGES = [
     ("The samples", "sample", "pn"), ("After solver A alone", "long", "pa"), ("After solver B alone", "short", "pa"),
-    ("After their average", "first", "a"), ("After filter 1", "f1", "c"), ("After filter 2", "f2", "c"),
-    ("After filter 3", "f3", "c"), ("The residual", "residual", "b"),
+    ("After their average", "first", "a"), ("After filter 1", "f1", "a"), ("After filter 2", "f2", "a"),
+    ("After filter 3", "f3", "a"), ("The residual", "residual", "b"),
 ]
 
 
@@ -581,6 +751,9 @@ FIGURES = {
     "guide-window": window, "guide-order": order, "guide-one-sample": one_sample,
     "guide-coefficients": coefficients, "guide-cascade": cascade, "guide-weights": weights,
     "guide-split": split, "guide-tables": tables, "guide-interval": interval, "guide-matrix": matrix,
+    "guide-decoder-route": decoder_route, "guide-decoder-file": decoder_file, "guide-decoder-stream": decoder_stream,
+    "guide-decoder-windows": decoder_windows, "guide-decoder-sample": decoder_sample,
+    "guide-decoder-symbol": decoder_symbol,
     "guide-shift": shift_trick, "guide-delay": delay, "guide-stages": stages, "guide-timeline": timeline, "guide-mirror": mirror,
 }
 

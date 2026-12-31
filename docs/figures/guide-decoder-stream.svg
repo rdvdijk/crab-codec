@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="Frames are read ahead, decoded on several threads, and returned in order"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pa" x="10" y="58" width="130" height="50" rx="6"></rect>
+<text class="ink bold" x="75.0" y="79.0" text-anchor="middle">Source</text>
+<text class="dim small" x="75.0" y="96.0" text-anchor="middle">the .crab file</text>
+<polyline class="none sn" points="140.0,83.0 166.0,83.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="172.0,83.0 164.8,86.5 164.8,79.5"></polygon>
+<rect class="pn" x="176" y="58" width="150" height="50" rx="6"></rect>
+<text class="ink bold" x="251.0" y="79.0" text-anchor="middle">next_item</text>
+<text class="dim small" x="251.0" y="96.0" text-anchor="middle">checks the payload</text>
+<polyline class="none sn" points="326.0,83.0 352.0,83.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="358.0,83.0 350.8,86.5 350.8,79.5"></polygon>
+<rect class="pn" x="362" y="58" width="130" height="50" rx="6"></rect>
+<text class="ink bold" x="427.0" y="79.0" text-anchor="middle">read_ahead</text>
+<text class="dim small" x="427.0" y="96.0" text-anchor="middle">starts the jobs</text>
+<polyline class="none sn" points="492.0,83.0 520.0,83.0" stroke-width="1.5"></polyline>
+<text class="ink bold" x="560" y="24" text-anchor="start">ThreadPool</text>
+<rect class="pb" x="552" y="34" width="198" height="46" rx="6"></rect>
+<text class="ink bold" x="564" y="54" text-anchor="start">frame 0</text>
+<text class="dim small" x="564" y="71" text-anchor="start">decode_frame + CRC-32</text>
+<polyline class="none sn" points="520.0,83.0 520.0,57.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="520.0,57.0 542.0,57.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="548.0,57.0 540.8,60.5 540.8,53.5"></polygon>
+<rect class="pb" x="552" y="88" width="198" height="46" rx="6"></rect>
+<text class="ink bold" x="564" y="108" text-anchor="start">frame 1</text>
+<text class="dim small" x="564" y="125" text-anchor="start">decode_frame + CRC-32</text>
+<polyline class="none sn" points="520.0,83.0 520.0,111.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="520.0,111.0 542.0,111.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="548.0,111.0 540.8,114.5 540.8,107.5"></polygon>
+<rect class="pb" x="552" y="142" width="198" height="46" rx="6"></rect>
+<text class="ink bold" x="564" y="162" text-anchor="start">frame 2</text>
+<text class="dim small" x="564" y="179" text-anchor="start">decode_frame + CRC-32</text>
+<polyline class="none sn" points="520.0,83.0 520.0,165.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="520.0,165.0 542.0,165.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="548.0,165.0 540.8,168.5 540.8,161.5"></polygon>
+<polyline class="none sn" points="750.0,57.0 757.0,57.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="750.0,111.0 757.0,111.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="750.0,165.0 757.0,165.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="757.0,57.0 757.0,251.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="757.0,251.0 757.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="751.0,251.0 758.2,247.5 758.2,254.5"></polygon>
+<rect class="pn" x="552" y="226" width="198" height="50" rx="6"></rect>
+<text class="ink bold" x="651.0" y="247.0" text-anchor="middle">OrderedResults</text>
+<text class="dim small" x="651.0" y="264.0" text-anchor="middle">waits for the oldest frame</text>
+<polyline class="none sn" points="552.0,251.0 502.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="496.0,251.0 503.2,247.5 503.2,254.5"></polygon>
+<rect class="pc" x="362" y="226" width="130" height="50" rx="6"></rect>
+<text class="ink bold" x="427.0" y="247.0" text-anchor="middle">accept</text>
+<text class="dim small" x="427.0" y="264.0" text-anchor="middle">BLAKE3, in order</text>
+<polyline class="none sn" points="362.0,251.0 336.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="330.0,251.0 337.2,247.5 337.2,254.5"></polygon>
+<rect class="pa" x="176" y="226" width="150" height="50" rx="6"></rect>
+<text class="ink bold" x="251.0" y="247.0" text-anchor="middle">Block</text>
+<text class="dim small" x="251.0" y="264.0" text-anchor="middle">interleaved samples</text>
+<polyline class="none sn" points="176.0,251.0 150.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="144.0,251.0 151.2,247.5 151.2,254.5"></polygon>
+<rect class="pn" x="10" y="226" width="130" height="50" rx="6"></rect>
+<text class="ink bold" x="75.0" y="247.0" text-anchor="middle">write_wav</text>
+<text class="dim small" x="75.0" y="264.0" text-anchor="middle">the WAV file</text></svg>

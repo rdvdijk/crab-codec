@@ -22,13 +22,13 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <rect class="a" x="182" y="120" width="441.48" height="27" rx="3"></rect>
 <text class="ink bold" x="635.48" y="139" text-anchor="start">57.0</text>
 <text class="ink bold" x="170" y="175" text-anchor="end">After filter 1</text>
-<rect class="c" x="182" y="156" width="294.74" height="27" rx="3"></rect>
+<rect class="a" x="182" y="156" width="294.74" height="27" rx="3"></rect>
 <text class="ink bold" x="488.74" y="175" text-anchor="start">38.1</text>
 <text class="ink bold" x="170" y="211" text-anchor="end">After filter 2</text>
-<rect class="c" x="182" y="192" width="268.85" height="27" rx="3"></rect>
+<rect class="a" x="182" y="192" width="268.85" height="27" rx="3"></rect>
 <text class="ink bold" x="462.85" y="211" text-anchor="start">34.7</text>
 <text class="ink bold" x="170" y="247" text-anchor="end">After filter 3</text>
-<rect class="c" x="182" y="228" width="264.41" height="27" rx="3"></rect>
+<rect class="a" x="182" y="228" width="264.41" height="27" rx="3"></rect>
 <text class="ink bold" x="458.41" y="247" text-anchor="start">34.2</text>
 <text class="ink bold" x="170" y="283" text-anchor="end">The residual</text>
 <rect class="b" x="182" y="264" width="263.85" height="27" rx="3"></rect>

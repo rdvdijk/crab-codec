@@ -59,6 +59,13 @@ def facts(trace):
     yield from (f"{e[name]}" for name in ("prediction", "residual", "sample"))
     yield from (f"{symbol[0]:,}", f"{symbol[1]:,}", f"{trace['coded']:,}")
     yield from (f"{right[name] / count:.1f}" for name in ("long", "short", "first", "f1", "f2", "f3", "residual"))
+    decoder, coded = e["decoder"], trace["range_coded"]
+    yield f"`value` is {int(decoder[0]['offset']) // (int(decoder[0]['range']) >> 15):,}"
+    yield f"it has read {decoder[0]['read']:,} bytes, and the encoder had written {decoder[0]['read'] - 8:,} after"
+    yield f"read {coded['read']:,} bytes, {coded['read'] - coded['bytes']} more than"
+    yield f"the other {coded['bytes']:,} bytes"
+    yield f"at byte {trace['frames_start'] + 28 + trace['frames'][0][2]:,}"
+    yield f"a header of 44 bytes and {trace['wav_bytes'] - 44:,} bytes of audio"
     blocks = [block["bits"] / block["count"] for block in trace["blocks"][1][:2]]
     yield f"take {blocks[0]:.1f} bits each, and the next 1,024 take {blocks[1]:.1f}"
     left = trace["totals"][0]

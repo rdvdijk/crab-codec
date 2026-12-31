@@ -34,15 +34,16 @@ pre { background: var(--soft); border-radius: 8px; padding: 14px; overflow-x: au
 <main>
 <h1 id="crab-implementation-guide">CRAB implementation guide</h1>
 <p>This guide follows one frame of audio through the code of CRAB. For every step it shows which function does the work, what goes in, what comes out, and why the step can always be undone. At the end you should be able to read the source code without getting lost, and to explain why the decoder gets back exactly the same samples.</p>
-<p>This first part covers the <strong>encoder</strong> with the preset <strong><code>normal</code></strong>. The decoder, and the preset <code>fast</code>, will follow. The preset <code>max</code> does the same as <code>normal</code>, with more solvers and longer filters, and frames of 4 seconds.</p>
+<p>The first part follows the frame through the <strong>encoder</strong> with the preset <strong><code>normal</code></strong>. The second part follows it back through the <strong>decoder</strong>. The preset <code>fast</code> will come later. The preset <code>max</code> does the same as <code>normal</code>, with more solvers and longer filters, and frames of 4 seconds.</p>
 <p><a href="how-crab-works.html">How CRAB works</a> explains the ideas for readers who are new to them. This guide assumes that you know them. <a href="../SPEC.md">SPEC.md</a> has the exact rules of the format, and is right if the documents differ.</p>
 <h2 id="the-example">The example</h2>
 <p>All numbers in this guide are real. They come from the violin recording <code>testdata/audio/violin-live-16bit.flac</code>: five seconds of 16-bit stereo at 44.1 kHz, by Yael Bat-Shimon and Ariel Burger (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>). With <code>normal</code> it becomes a file of 418,169 bytes with three frames.</p>
 <p>We follow the second frame, from 2 to 4 seconds, in the middle of the music:</p>
 <ul><li><strong>In:</strong> 88,200 samples for each of the two channels, 352,800 bytes.</li><li><strong>Out:</strong> a payload of 163,583 bytes, which is 46.4% of that.</li></ul>
-<p>Inside the frame, we look closely at one sample: number 50,047 of the right channel, counted from 0. Its value is -529. It ends a block of 128 samples, so that every part of the encoder has something to do.</p>
-<p>The numbers were recorded with the reference decoder, which is a separate program in Python. It has the same state as the encoder at every sample, as the chapter <a href="#why-this-is-lossless">Why this is lossless</a> explains. To be sure, the recorded symbols were encoded again, and gave the same 163,583 bytes.</p>
-<h2 id="the-route">The route</h2>
+<p>Inside the frame, we look closely at one sample: number 50,047 of the right channel, counted from 0. Its value is -529. It ends a block of 128 samples, so that every part of the codec has something to do.</p>
+<p>The numbers were recorded with the reference decoder, which is a separate program in Python. It has the same state as the encoder and the decoder in Rust at every sample, as the chapter <a href="#why-this-is-lossless">Why this is lossless</a> explains. To be sure, the recorded symbols were encoded again, and gave the same 163,583 bytes.</p>
+<h2 id="the-encoder">The encoder</h2>
+<p>The encoder goes from the samples to the file. It has eleven steps, numbered E1 to E11:</p>
 <figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 690" role="img" aria-label="The path of a frame through the encoder, with the function that does each step"><style>
 .ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
 .pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
@@ -55,58 +56,58 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 </style><rect class="pn" x="28" y="246" width="716" height="356" rx="10"></rect>
 <text class="dim small" x="734" y="264" text-anchor="end">for every sample of both channels</text>
 <rect class="pn" x="60" y="10" width="230" height="42" rx="6"></rect>
-<text class="dim bold" x="74" y="36" text-anchor="start">1</text>
-<text class="ink bold" x="100" y="36" text-anchor="start">Fill a frame</text>
+<text class="dim bold" x="74" y="36" text-anchor="start">E1</text>
+<text class="ink bold" x="108" y="36" text-anchor="start">Fill a frame</text>
 <text class="mono ink" x="310" y="36" text-anchor="start">Encoder::write</text>
 <text class="dim small" x="530" y="36" text-anchor="start">2 s of packed samples</text>
 <rect class="pn" x="60" y="67" width="230" height="42" rx="6"></rect>
-<text class="dim bold" x="74" y="93" text-anchor="start">2</text>
-<text class="ink bold" x="100" y="93" text-anchor="start">Look for easy frames</text>
+<text class="dim bold" x="74" y="93" text-anchor="start">E2</text>
+<text class="ink bold" x="108" y="93" text-anchor="start">Look for easy frames</text>
 <text class="mono ink" x="310" y="93" text-anchor="start">encode_frame</text>
 <text class="dim small" x="530" y="93" text-anchor="start">constant? then stop here</text>
 <rect class="pn" x="60" y="124" width="230" height="42" rx="6"></rect>
-<text class="dim bold" x="74" y="150" text-anchor="start">3</text>
-<text class="ink bold" x="100" y="150" text-anchor="start">Find changes</text>
+<text class="dim bold" x="74" y="150" text-anchor="start">E3</text>
+<text class="ink bold" x="108" y="150" text-anchor="start">Find changes</text>
 <text class="mono ink" x="310" y="150" text-anchor="start">find_changes</text>
 <text class="dim small" x="530" y="150" text-anchor="start">Changes: gaps, copies, gain</text>
 <rect class="pn" x="60" y="181" width="230" height="42" rx="6"></rect>
-<text class="dim bold" x="74" y="207" text-anchor="start">4</text>
-<text class="ink bold" x="100" y="207" text-anchor="start">Write the settings</text>
+<text class="dim bold" x="74" y="207" text-anchor="start">E4</text>
+<text class="ink bold" x="108" y="207" text-anchor="start">Write the settings</text>
 <text class="mono ink" x="310" y="207" text-anchor="start">encode_adaptive</text>
 <text class="dim small" x="530" y="207" text-anchor="start">4,096 samples at a time</text>
 <rect class="pa" x="60" y="264" width="230" height="42" rx="6"></rect>
-<text class="dim bold" x="74" y="290" text-anchor="start">5</text>
-<text class="ink bold" x="100" y="290" text-anchor="start">Predict with solvers</text>
+<text class="dim bold" x="74" y="290" text-anchor="start">E5</text>
+<text class="ink bold" x="108" y="290" text-anchor="start">Predict with solvers</text>
 <text class="mono ink" x="310" y="290" text-anchor="start">LeastSquares::predict</text>
 <text class="dim small" x="530" y="290" text-anchor="start">first prediction, 1/256 steps</text>
 <rect class="pa" x="60" y="321" width="230" height="42" rx="6"></rect>
-<text class="dim bold" x="74" y="347" text-anchor="start">6</text>
-<text class="ink bold" x="100" y="347" text-anchor="start">Predict with filters</text>
+<text class="dim bold" x="74" y="347" text-anchor="start">E6</text>
+<text class="ink bold" x="108" y="347" text-anchor="start">Predict with filters</text>
 <text class="mono ink" x="310" y="347" text-anchor="start">Cascade::predict</text>
 <text class="dim small" x="530" y="347" text-anchor="start">what the solvers will miss</text>
 <rect class="pb" x="60" y="378" width="230" height="42" rx="6"></rect>
-<text class="dim bold" x="74" y="404" text-anchor="start">7</text>
-<text class="ink bold" x="100" y="404" text-anchor="start">Round and subtract</text>
+<text class="dim bold" x="74" y="404" text-anchor="start">E7</text>
+<text class="ink bold" x="108" y="404" text-anchor="start">Round and subtract</text>
 <text class="mono ink" x="310" y="404" text-anchor="start">CodeWindows::run</text>
 <text class="dim small" x="530" y="404" text-anchor="start">residual, a whole number</text>
 <rect class="pc" x="60" y="435" width="230" height="42" rx="6"></rect>
-<text class="dim bold" x="74" y="461" text-anchor="start">8</text>
-<text class="ink bold" x="100" y="461" text-anchor="start">Choose probabilities</text>
+<text class="dim bold" x="74" y="461" text-anchor="start">E8</text>
+<text class="ink bold" x="108" y="461" text-anchor="start">Choose probabilities</text>
 <text class="mono ink" x="310" y="461" text-anchor="start">ResidualModel::code</text>
 <text class="dim small" x="530" y="461" text-anchor="start">a symbol and low bits</text>
 <rect class="pc" x="60" y="492" width="230" height="42" rx="6"></rect>
-<text class="dim bold" x="74" y="518" text-anchor="start">9</text>
-<text class="ink bold" x="100" y="518" text-anchor="start">Write bits</text>
+<text class="dim bold" x="74" y="518" text-anchor="start">E9</text>
+<text class="ink bold" x="108" y="518" text-anchor="start">Write bits</text>
 <text class="mono ink" x="310" y="518" text-anchor="start">RangeEncoder::symbol</text>
 <text class="dim small" x="530" y="518" text-anchor="start">bytes of the payload</text>
 <rect class="pa" x="60" y="549" width="230" height="42" rx="6"></rect>
-<text class="dim bold" x="74" y="575" text-anchor="start">10</text>
-<text class="ink bold" x="100" y="575" text-anchor="start">Learn</text>
+<text class="dim bold" x="74" y="575" text-anchor="start">E10</text>
+<text class="ink bold" x="108" y="575" text-anchor="start">Learn</text>
 <text class="mono ink" x="310" y="575" text-anchor="start">Predictor::update</text>
 <text class="dim small" x="530" y="575" text-anchor="start">new weights and coefficients</text>
 <rect class="pn" x="60" y="628" width="230" height="42" rx="6"></rect>
-<text class="dim bold" x="74" y="654" text-anchor="start">11</text>
-<text class="ink bold" x="100" y="654" text-anchor="start">Finish</text>
+<text class="dim bold" x="74" y="654" text-anchor="start">E11</text>
+<text class="ink bold" x="108" y="654" text-anchor="start">Finish</text>
 <text class="mono ink" x="310" y="654" text-anchor="start">FrameHeader::new</text>
 <text class="dim small" x="530" y="654" text-anchor="start">header, checksums, payload</text>
 <polyline class="none sn" points="175.0,52.0 175.0,60.0" stroke-width="1.5"></polyline>
@@ -132,19 +133,19 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <polyline class="none sa" points="60.0,570.0 42.0,570.0 42.0,285.0" stroke-width="1.5"></polyline>
 <polyline class="none sa" points="42.0,285.0 52.0,285.0" stroke-width="1.5"></polyline>
 <polygon class="a" points="58.0,285.0 50.8,288.5 50.8,281.5"></polygon></svg>
-</div><figcaption>The eleven steps. Steps 5 to 10 run 176,400 times for this frame, once for each sample of each channel.</figcaption></figure>
+</div><figcaption>Steps E5 to E10 run 176,400 times for this frame, once for each sample of each channel.</figcaption></figure>
 <p>Each step starts with a table like this:</p>
-<div class=scroll><table><tr><td>Function</td><td>where to find it in the code</td></tr><tr><td>In</td><td>what it gets</td></tr><tr><td>Out</td><td>what it returns</td></tr><tr><td>State</td><td>what it remembers for the next sample, if anything</td></tr><tr><td>Specification</td><td>the section of SPEC.md with the exact rules</td></tr></table></div>
-<p>Three words come back in every chapter. A <strong>prediction</strong> is the encoder's guess of the next sample. The <strong>residual</strong> is the real sample minus that guess. The <strong>quotient</strong> is the residual divided by a power of two, so it tells roughly how large the residual is.</p>
+<div class=scroll><table><tr><td>Function</td><td>where to find it in the code</td></tr><tr><td>In</td><td>what it gets</td></tr><tr><td>Out</td><td>what it returns</td></tr><tr><td>State</td><td>what it remembers for the next sample or the next call, if anything</td></tr><tr><td>Specification</td><td>the section of SPEC.md with the exact rules</td></tr></table></div>
+<p>Three words come back in every chapter. A <strong>prediction</strong> is a guess of the next sample, which is the same in the encoder and the decoder. The <strong>residual</strong> is the real sample minus that guess. The <strong>quotient</strong> is what is left of the residual once its lowest bits are split off (<a href="#step-e8-choose-probabilities">step E8</a>). It tells roughly how large the residual is.</p>
 <p>Four units are used throughout the code:</p>
 <div class=scroll><table><tr><th>Unit</th><th>Used for</th></tr><tr><td>1</td><td>samples and residuals, always whole numbers (<code>i32</code>)</td></tr><tr><td>1/256</td><td>predictions, so that they can be more precise than a sample (<code>i64</code> or <code>f32</code>)</td></tr><tr><td>1/65,536</td><td>average sizes of residuals (<code>u64</code>)</td></tr><tr><td>1/32,768</td><td>probabilities of the quotients (<code>f32</code>, rounded to <code>u16</code>)</td></tr></table></div>
-<h2 id="step-1-fill-a-frame">Step 1: fill a frame</h2>
-<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/encoder.rs#L115"><code>Encoder::write</code></a>, then <a href="../crates/crab-codec/src/encoder.rs#L203"><code>Encoder::start_frame</code></a></td></tr><tr><td>In</td><td><code>samples: &amp;[i32]</code>, interleaved, in pieces of any size</td></tr><tr><td>Out</td><td>a job for the thread pool, for each full frame</td></tr><tr><td>State</td><td>the frame that is being filled, and the hash of all audio so far</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#23-frames">2.3</a></td></tr></table></div>
-<p>Before the first frame, <a href="../crates/crab-codec/src/encoder.rs#L65"><code>Encoder::with_options</code></a> has already written the start of the file: a line of readable text, the file header and the metadata, such as tags. In our file, that takes 4,339 bytes. The length and the compression are not always known yet, so the line of text can still change at the end (step 11).</p>
+<h2 id="step-e1-fill-a-frame">Step E1: fill a frame</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/encoder.rs#L115"><code>Encoder::write</code></a>, then <a href="../crates/crab-codec/src/encoder.rs#L203"><code>Encoder::start_frame</code></a></td></tr><tr><td>In</td><td><code>samples</code>, interleaved, in pieces of any size</td></tr><tr><td>Out</td><td>a job for the thread pool, for each full frame</td></tr><tr><td>State</td><td>the frame that is being filled, and the hash of all audio so far</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#23-frames">2.3</a></td></tr></table></div>
+<p>Before the first frame, <a href="../crates/crab-codec/src/encoder.rs#L65"><code>Encoder::with_options</code></a> has already written the start of the file: a line of readable text, the file header and the metadata, such as tags. In our file, that takes 4,339 bytes. The length and the compression are not always known yet, so the line of text can still change at the end (<a href="#step-e11-finish-the-frame">step E11</a>).</p>
 <p>The command line program reads pieces of a WAV or FLAC file with <a href="../crates/crab-cli/src/input.rs#L79"><code>AudioReader::read</code></a>, and gives them to <code>Encoder::write</code>. This first checks that every sample fits in the bit depth. Then it packs the samples into the buffer <code>pending</code>, as whole bytes with the lowest byte first (<a href="../crates/crab-codec/src/packed.rs#L30"><code>Packing::pack</code></a>). A 16-bit sample takes 2 bytes there, instead of the 4 of an <code>i32</code>. This matters because many frames can wait at the same time.</p>
 <p>Samples stay interleaved in this form: left, right, left, right. The samples of all channels at one time together are called a <strong>moment</strong>. Here a moment takes 4 bytes.</p>
 <p>A frame is full after 2 seconds, as <a href="../crates/crab-codec/src/settings.rs#L106"><code>Settings::frame_seconds</code></a> says for <code>normal</code>. The last frame of a file is usually shorter.</p>
-<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 342" role="img" aria-label="Samples fill a buffer, frames are encoded on several threads, and written in order"><style>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 324" role="img" aria-label="Samples fill a buffer, frames are encoded on several threads, and written in order"><style>
 .ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
 .pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
 .sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
@@ -192,8 +193,12 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <rect class="pn" x="552" y="226" width="198" height="50" rx="6"></rect>
 <text class="ink bold" x="651.0" y="247.0" text-anchor="middle">OrderedResults</text>
 <text class="dim small" x="651.0" y="264.0" text-anchor="middle">waits for the oldest frame</text>
-<polyline class="none sn" points="651.0,188.0 651.0,216.0" stroke-width="1.5"></polyline>
-<polygon class="dim" points="651.0,222.0 647.5,214.8 654.5,214.8"></polygon>
+<polyline class="none sn" points="750.0,57.0 757.0,57.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="750.0,111.0 757.0,111.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="750.0,165.0 757.0,165.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="757.0,57.0 757.0,251.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="757.0,251.0 757.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="751.0,251.0 758.2,247.5 758.2,254.5"></polygon>
 <polyline class="none sn" points="552.0,251.0 502.0,251.0" stroke-width="1.5"></polyline>
 <polygon class="dim" points="496.0,251.0 503.2,247.5 503.2,254.5"></polygon>
 <rect class="pn" x="352" y="226" width="140" height="50" rx="6"></rect>
@@ -204,13 +209,12 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <rect class="pa" x="176" y="226" width="140" height="50" rx="6"></rect>
 <text class="ink bold" x="246.0" y="247.0" text-anchor="middle">Output</text>
 <text class="dim small" x="246.0" y="264.0" text-anchor="middle">the .crab file</text>
-<text class="dim small" x="10" y="312" text-anchor="start">The frames don&#x27;t need each other, so they can be encoded at the same time.</text>
-<text class="dim small" x="10" y="330" text-anchor="start">The file does not depend on the number of threads.</text></svg>
+<text class="dim small" x="10" y="312" text-anchor="start">The file does not depend on the number of threads.</text></svg>
 </div><figcaption>Encoding a frame needs nothing from other frames, so each can go to another processor core.</figcaption></figure>
 <p><code>start_frame</code> adds the packed bytes to the BLAKE3 hash of the file, and gives the frame to the pool. The hash has to see the frames in order, so it runs outside of the pool. From here on, everything happens on one thread, in <a href="../crates/crab-codec/src/frame.rs#L25"><code>encode_frame</code></a>.</p>
-<p><strong>Undo:</strong> packing changes only how the samples are stored. <a href="../crates/crab-codec/src/packed.rs#L35"><code>Packing::unpack</code></a> gives the same numbers back.</p>
-<h2 id="step-2-look-for-easy-frames">Step 2: look for easy frames</h2>
-<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/frame.rs#L25"><code>encode_frame</code></a></td></tr><tr><td>In</td><td><code>data: &amp;[u8]</code>, the packed samples; <code>packing</code>, the number of channels and bits; <code>settings</code>, those of the preset</td></tr><tr><td>Out</td><td>the payload of the frame (<code>Vec&lt;u8&gt;</code>)</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#3-frame-payload">3</a></td></tr></table></div>
+<p><strong>Undo:</strong> packing changes only how the samples are stored. <a href="../crates/crab-codec/src/packed.rs#L35"><code>Packing::unpack</code></a> gives the same numbers back, in <a href="#step-d9-check-and-return-the-audio">step D9</a>.</p>
+<h2 id="step-e2-look-for-easy-frames">Step E2: look for easy frames</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/frame.rs#L25"><code>encode_frame</code></a></td></tr><tr><td>In</td><td><code>data</code>, the packed samples; <code>packing</code>, the number of channels and bits; <code>settings</code>, those of the preset</td></tr><tr><td>Out</td><td>the payload of the frame (<code>Vec&lt;u8&gt;</code>)</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#3-frame-payload">3</a></td></tr></table></div>
 <p>This function decides which of the kinds of frames to use. The first byte of the payload says which one it was:</p>
 <figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 376" role="img" aria-label="Which questions the encoder asks about a frame, and which kind of frame follows"><style>
 .ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
@@ -268,7 +272,7 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="dim small" x="143" y="262" text-anchor="start">choose takes the best Changes. In our frame nothing was found: DENSE</text>
 <rect class="pa" x="10" y="274" width="250" height="50" rx="6"></rect>
 <text class="ink bold" x="135.0" y="295.0" text-anchor="middle">encode</text>
-<text class="dim small" x="135.0" y="312.0" text-anchor="middle">steps 4 to 10</text>
+<text class="dim small" x="135.0" y="312.0" text-anchor="middle">steps E4 to E10</text>
 <polyline class="none sn" points="260.0,299.0 412.0,299.0" stroke-width="1.5"></polyline>
 <polygon class="dim" points="418.0,299.0 410.8,302.5 410.8,295.5"></polygon>
 <text class="dim small" x="338" y="292" text-anchor="middle">not larger</text>
@@ -280,12 +284,14 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <polygon class="dim" points="418.0,350.0 410.8,353.5 410.8,346.5"></polygon>
 <text class="dim small" x="338" y="343" text-anchor="middle">larger than the samples</text>
 <text class="ink" x="426" y="354" text-anchor="start">VERBATIM: the samples as they are</text></svg>
-</div><figcaption>The questions of steps 2 and 3. The figure leaves out <code>STORED</code>, which takes the place of <code>ADAPTIVE</code> in the preset <code>fast</code>.</figcaption></figure>
+</div><figcaption>The questions of steps E2 and E3. The figure leaves out <code>STORED</code>, which takes the place of <code>ADAPTIVE</code> in the preset <code>fast</code>.</figcaption></figure>
 <p>First it compares every moment with the first one. If all are the same, as in digital silence, one value for each channel is enough:</p>
 <pre><code>let mut moments = data.chunks_exact(packing.moment_bytes());
 let first = moments.next().expect(&quot;frames are not empty&quot;);
-if moments.all(|moment| moment == first) {</code></pre>
-<p>Otherwise it does steps 3 to 10, and compares the size of the result with that of the samples. The result is complete at this point, including the last bytes of the range coder (step 11):</p>
+if moments.all(|moment| moment == first) {
+    …
+}</code></pre>
+<p>Otherwise it does steps E3 to E10, and compares the size of the result with that of the samples. The result is complete at this point, including the last bytes of the range coder (<a href="#step-e11-finish-the-frame">step E11</a>):</p>
 <pre><code>let changes = find_changes(data, packing, settings);
 let compressed = encode(data, &amp;changes, settings);
 if compressed.len() &lt;= data.len() {
@@ -293,15 +299,16 @@ if compressed.len() &lt;= data.len() {
 }</code></pre>
 <p>If the result is larger, the samples are stored as they are, in a <code>VERBATIM</code> frame. Noise at full volume ends up there. So a payload is at most 1 byte larger than its audio, or 1 + 3 bytes for each channel in a tiny constant frame (<a href="../crates/crab-codec/src/frame.rs#L150"><code>max_frame_bytes</code></a>).</p>
 <p><strong>In our frame:</strong> the second moment already differs from the first, and 163,583 is less than 352,800. The frame becomes <code>ADAPTIVE</code>.</p>
-<h2 id="step-3-find-changes">Step 3: find changes</h2>
-<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/candidates.rs#L11"><code>find_changes</code></a></td></tr><tr><td>In</td><td><code>data</code>, <code>packing</code> and <code>settings</code>, the same as in step 2</td></tr><tr><td>Out</td><td>the <a href="../crates/crab-codec/src/changes.rs#L59"><code>Changes</code></a>: <code>unused_bits</code>, and a <a href="../crates/crab-codec/src/changes.rs#L18"><code>Numbering</code></a> for each channel</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#5-changed-channels">5</a> for the changes, <a href="../SPEC.md#8-notes-for-encoders">8</a> for finding them</td></tr></table></div>
+<p><strong>Undo:</strong> the first byte tells the decoder which kind it is (<a href="#step-d4-read-the-settings-and-make-windows">step D4</a>). <code>CONSTANT</code> and <code>VERBATIM</code> frames contain the samples themselves.</p>
+<h2 id="step-e3-find-changes">Step E3: find changes</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/candidates.rs#L11"><code>find_changes</code></a></td></tr><tr><td>In</td><td><code>data</code>, <code>packing</code> and <code>settings</code>, the same as in step E2</td></tr><tr><td>Out</td><td>the <a href="../crates/crab-codec/src/changes.rs#L59"><code>Changes</code></a>: <code>unused_bits</code>, and a <a href="../crates/crab-codec/src/changes.rs#L18"><code>Numbering</code></a> for each channel</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#5-changed-channels">5</a> for the changes, <a href="../SPEC.md#8-notes-for-encoders">8</a> for finding them</td></tr></table></div>
 <p>Some audio does not use all the values that it could. Then the samples can be made smaller before they are predicted. This function looks for four such cases:</p>
 <ul><li><strong>Unused bits.</strong> Sometimes the lowest bits of all samples are 0, for example in 16-bit audio in a 24-bit file. A bitwise OR of all samples shows how many. It usually stops after a few samples, at the first odd one.</li><li><strong>Copied channel.</strong> If a channel is the same as the one before it, nothing more is stored for it.</li><li><strong>Skipped values.</strong> <a href="../crates/crab-codec/src/sparse.rs#L35"><code>UsedValues::find</code></a> counts which values between minus and plus the average size occur. If more than 5% of them never do, it becomes a candidate to number only the used values. This also needs more samples than there are values between the lowest and the highest one, because otherwise values are skipped by chance.</li><li><strong>Amplification.</strong> <a href="../crates/crab-codec/src/amplified.rs#L293"><code>find</code></a> looks for a factor that explains gaps at regular distances. The samples are then divided by that factor.</li></ul>
 <p>The gaps can also be chance, so the function doesn't trust these signs blindly. It makes a list of candidates, and <a href="../crates/crab-codec/src/candidates.rs#L75"><code>choose</code></a> encodes about a quarter of the frame with each of them, with one solver and no filters. The smallest wins. If every channel was certainly amplified, there is nothing to compare. The first candidate leaves the values as they are, unless it is certain that a channel was amplified.</p>
 <p><strong>In our frame:</strong> the samples use all their bits, and the channels differ. Of the values near zero, 5,236 of 5,237 occur in the left channel, and all 4,737 in the right one. Nothing is found, so both channels are <code>DENSE</code>: they stay as they are.</p>
-<p><strong>Undo:</strong> three of the four changes have an exact opposite. Shifting back, copying a channel and looking up a used value give the same sample. Multiplying by a factor may not, because the program that amplified the audio may have rounded in another way. So <a href="../crates/crab-codec/src/changes.rs#L124"><code>Changes::write_corrections</code></a> stores the difference wherever it isn't 0. Finding a wrong factor costs space, but never changes a sample.</p>
-<h2 id="step-4-write-the-settings-and-make-windows">Step 4: write the settings and make windows</h2>
-<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/frame.rs#L107"><code>Audio::encode_adaptive</code></a></td></tr><tr><td>In</td><td><code>self</code>, with the packed samples and the <code>Changes</code>; <code>settings</code>, those of the solvers and filters</td></tr><tr><td>Out</td><td>the payload</td></tr><tr><td>State</td><td>a <a href="../crates/crab-codec/src/coder.rs#L32"><code>RangeEncoder</code></a> for the whole frame, and a <a href="../crates/crab-codec/src/adaptive.rs#L17"><code>State</code></a> for each channel</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#3-frame-payload">3</a> and <a href="../SPEC.md#6-samples">6</a></td></tr></table></div>
+<p><strong>Undo:</strong> three of the four changes have an exact opposite. Shifting back, copying a channel and looking up a used value give the same sample. Multiplying by a factor may not, because the program that amplified the audio may have rounded in another way. So <a href="../crates/crab-codec/src/changes.rs#L124"><code>Changes::write_corrections</code></a> stores the difference wherever it isn't 0. Finding a wrong factor costs space, but never changes a sample. The decoder does all of this in <a href="#step-d8-undo-the-changes">step D8</a>.</p>
+<h2 id="step-e4-write-the-settings-and-make-windows">Step E4: write the settings and make windows</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/frame.rs#L107"><code>Audio::encode_adaptive</code></a></td></tr><tr><td>In</td><td><code>self</code>, with the packed samples and the <code>Changes</code>; <code>settings</code>, those of the solvers and filters</td></tr><tr><td>Out</td><td>the payload (<code>Vec&lt;u8&gt;</code>)</td></tr><tr><td>State</td><td>a <a href="../crates/crab-codec/src/coder.rs#L32"><code>RangeEncoder</code></a> for the whole frame, and a <a href="../crates/crab-codec/src/adaptive.rs#L17"><code>State</code></a> for each channel</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#3-frame-payload">3</a> and <a href="../SPEC.md#6-samples">6</a></td></tr></table></div>
 <p>The payload starts with what the decoder has to know before the first sample:</p>
 <figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 146" role="img" aria-label="The 30 bytes at the start of the payload"><style>
 .ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
@@ -329,18 +336,18 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="mono ink" x="343.0" y="28" text-anchor="middle">80</text>
 <text class="mono ink" x="417.0" y="28" text-anchor="middle">04</text>
 <text class="ink small" x="343.0" y="51" text-anchor="middle">solver A</text>
-<text class="dim small" x="343.0" y="65" text-anchor="middle">16, 128, 4</text>
+<text class="dim small" x="343.0" y="65" text-anchor="middle">16 · 128 · 4</text>
 <rect class="pa" x="455" y="10" width="219" height="26" rx="4"></rect>
 <text class="mono ink" x="491.0" y="28" text-anchor="middle">08</text>
 <text class="mono ink" x="565.0" y="28" text-anchor="middle">80</text>
 <text class="mono ink" x="639.0" y="28" text-anchor="middle">02</text>
 <text class="ink small" x="565.0" y="51" text-anchor="middle">solver B</text>
-<text class="dim small" x="565.0" y="65" text-anchor="middle">8, 128, 2</text>
-<rect class="pc" x="677" y="10" width="71" height="26" rx="4"></rect>
+<text class="dim small" x="565.0" y="65" text-anchor="middle">8 · 128 · 2</text>
+<rect class="pa" x="677" y="10" width="71" height="26" rx="4"></rect>
 <text class="mono ink" x="713.0" y="28" text-anchor="middle">03</text>
 <text class="ink small" x="713.0" y="51" text-anchor="middle">filters</text>
 <text class="dim small" x="713.0" y="65" text-anchor="middle">3</text>
-<rect class="pc" x="11" y="80" width="219" height="26" rx="4"></rect>
+<rect class="pa" x="11" y="80" width="219" height="26" rx="4"></rect>
 <text class="mono ink" x="28.5" y="98" text-anchor="middle">00</text>
 <text class="mono ink" x="65.5" y="98" text-anchor="middle">02</text>
 <text class="mono ink" x="102.5" y="98" text-anchor="middle">80</text>
@@ -348,8 +355,8 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="mono ink" x="176.5" y="98" text-anchor="middle">7c</text>
 <text class="mono ink" x="213.5" y="98" text-anchor="middle">15</text>
 <text class="ink small" x="121.0" y="121" text-anchor="middle">filter 1</text>
-<text class="dim small" x="121.0" y="135" text-anchor="middle">512, 128, 5500</text>
-<rect class="pc" x="233" y="80" width="219" height="26" rx="4"></rect>
+<text class="dim small" x="121.0" y="135" text-anchor="middle">512 · 128 · 5,500</text>
+<rect class="pa" x="233" y="80" width="219" height="26" rx="4"></rect>
 <text class="mono ink" x="250.5" y="98" text-anchor="middle">00</text>
 <text class="mono ink" x="287.5" y="98" text-anchor="middle">01</text>
 <text class="mono ink" x="324.5" y="98" text-anchor="middle">20</text>
@@ -357,8 +364,8 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="mono ink" x="398.5" y="98" text-anchor="middle">7c</text>
 <text class="mono ink" x="435.5" y="98" text-anchor="middle">15</text>
 <text class="ink small" x="343.0" y="121" text-anchor="middle">filter 2</text>
-<text class="dim small" x="343.0" y="135" text-anchor="middle">256, 32, 5500</text>
-<rect class="pc" x="455" y="80" width="219" height="26" rx="4"></rect>
+<text class="dim small" x="343.0" y="135" text-anchor="middle">256 · 32 · 5,500</text>
+<rect class="pa" x="455" y="80" width="219" height="26" rx="4"></rect>
 <text class="mono ink" x="472.5" y="98" text-anchor="middle">10</text>
 <text class="mono ink" x="509.5" y="98" text-anchor="middle">00</text>
 <text class="mono ink" x="546.5" y="98" text-anchor="middle">00</text>
@@ -366,7 +373,7 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="mono ink" x="620.5" y="98" text-anchor="middle">85</text>
 <text class="mono ink" x="657.5" y="98" text-anchor="middle">0b</text>
 <text class="ink small" x="565.0" y="121" text-anchor="middle">filter 3</text>
-<text class="dim small" x="565.0" y="135" text-anchor="middle">16, 0, 2949</text>
+<text class="dim small" x="565.0" y="135" text-anchor="middle">16 · 0 · 2,949</text>
 <rect class="pb" x="677" y="80" width="71" height="26" rx="4"></rect>
 <text class="mono ink" x="694.5" y="98" text-anchor="middle">00</text>
 <text class="mono ink" x="731.5" y="98" text-anchor="middle">00</text>
@@ -391,7 +398,7 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
     self.changes
         .write_corrections(&amp;mut coder, &amp;mut corrections, pair, &amp;windows, data);
 }</code></pre>
-<p>The last call writes the corrections of step 3 after each window, for amplified channels only.</p>
+<p>The last call writes the corrections of <a href="#step-e3-find-changes">step E3</a> after each window, for amplified channels only.</p>
 <figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 250" role="img" aria-label="The windows of a channel, and one of them in detail. It starts with the last 33 samples of the one before it"><style>
 .ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
 .pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
@@ -435,12 +442,13 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="dim small" x="10" y="164" text-anchor="start">Windows::advance keeps these</text>
 <text class="dim small" x="425" y="164" text-anchor="middle">Changes::apply adds these, as i32</text>
 <text class="dim small" x="10" y="200" text-anchor="start">Prediction at the first new sample already needs older ones: 16 in normal, and up to 32 in max.</text>
-<text class="dim small" x="10" y="218" text-anchor="start">One more is needed for the shortcut of step 10. Before the start of a frame, all 33 are 0.</text></svg>
+<text class="dim small" x="10" y="218" text-anchor="start">One more is needed for the shortcut of step E10. Before the start of a frame, all 33 are 0.</text></svg>
 </div><figcaption>Our sample is in the thirteenth of the 22 windows.</figcaption></figure>
-<p><a href="../crates/crab-codec/src/changes.rs#L155"><code>Changes::apply</code></a> makes the changes of step 3 while it unpacks. <a href="../crates/crab-codec/src/simd.rs#L19"><code>run</code></a> then picks the version of the code that suits the processor. All versions give the same result.</p>
+<p><a href="../crates/crab-codec/src/changes.rs#L155"><code>Changes::apply</code></a> makes the changes of step E3 while it unpacks. <a href="../crates/crab-codec/src/simd.rs#L19"><code>run</code></a> then picks the version of the code that suits the processor. All versions give the same result.</p>
+<p><strong>Undo:</strong> the decoder reads the same settings, and makes the same solvers, filters and windows (<a href="#step-d4-read-the-settings-and-make-windows">step D4</a>).</p>
 <h2 id="the-loop-over-the-samples">The loop over the samples</h2>
 <div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/adaptive.rs#L41"><code>CodeWindows::run</code></a></td></tr><tr><td>In</td><td><code>windows</code>, one for each channel of the pair; <code>states</code>; <code>coder</code>; <code>limit</code>, which is 32,768 for 16-bit samples; and <code>kernels</code>, the versions of the long sums for this processor</td></tr><tr><td>Out</td><td>nothing: the bits go to the coder, and the states have learned</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#6-samples">6</a></td></tr></table></div>
-<p>This loop is the heart of CRAB. Steps 5 to 10 are all inside it. Without the details, it is short:</p>
+<p>This loop is the heart of CRAB. Steps E5 to E10 are all inside it. Without the details, it is short:</p>
 <pre><code>let prediction = predictor.predict(own, other, other_error, at, limit);
 // Rounded up, because the residual model expects as many errors of -1 as of 0.
 let rounded = (prediction + (1 &lt;&lt; PREDICTION_BITS) - 1) &gt;&gt; PREDICTION_BITS;
@@ -450,7 +458,7 @@ let residual = residuals.code(coder, own[at].wrapping_sub(prediction));
 let sample = i64::from(prediction.wrapping_add(residual));
 own[at] = sample.clamp(-limit, limit - 1) as i32;
 predictor.update(kernels, own, other, at);</code></pre>
-<p>The decoder runs exactly this code too. That is why it adds the residual to the prediction and stores the sample. In the encoder, this changes nothing: step 1 refused samples outside of the bit depth, so the limits never cut anything off.</p>
+<p>The decoder runs exactly this code too. That is why it adds the residual to the prediction and stores the sample. In the encoder, this changes nothing: <a href="#step-e1-fill-a-frame">step E1</a> refused samples outside of the bit depth, so the limits never cut anything off.</p>
 <p>The channels take turns:</p>
 <figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 268" role="img" aria-label="The order in which the samples of two channels are coded, and what the newest one can use"><style>
 .ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
@@ -619,7 +627,7 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="dim small" x="626.0" y="496.0" text-anchor="middle">24 + 12 new ones, every 128 samples</text>
 <text class="dim small" x="10" y="540" text-anchor="start">Right channel, sample 50,047 of the frame. Predictions are shown in sample steps; the code counts in units of 1/256.</text></svg>
 </div><figcaption>The next chapters explain these numbers one by one.</figcaption></figure>
-<h2 id="step-5-predict-with-solvers">Step 5: predict with solvers</h2>
+<h2 id="step-e5-predict-with-solvers">Step E5: predict with solvers</h2>
 <div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/least_squares.rs#L100"><code>LeastSquares::predict</code></a></td></tr><tr><td>In</td><td><code>own</code> and <code>other</code>, the windows of both channels; <code>at</code>, the place of the sample; <code>limit</code>, now in units of 1/256</td></tr><tr><td>Out</td><td>the first prediction, in units of 1/256 (<code>i64</code>)</td></tr><tr><td>State</td><td>the coefficients, and how well each solver did lately</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#61-least-squares-prediction">6.1</a></td></tr></table></div>
 <p>The windows also hold samples that the decoder doesn't know yet. So the function first cuts them off:</p>
 <pre><code>let other = other.map(|other| &amp;other[..at + self.ahead]);
@@ -703,8 +711,9 @@ sum += weight * record.prediction as f64;
 weights += weight;</code></pre>
 <p><strong>For our sample:</strong> solver A predicts -586.54 and solver B -583.78. Solver A did slightly better lately, and gets 57.2% of the weight. The first prediction is -585.36.</p>
 <p>The real sample is -529, so this is wrong by 56.36. The filters have to find out why.</p>
-<h2 id="step-6-predict-with-filters">Step 6: predict with filters</h2>
-<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/predictor.rs#L85"><code>Cascade::predict</code></a></td></tr><tr><td>In</td><td><code>other_error</code>, the latest one of the other channel</td></tr><tr><td>Out</td><td>how much the solvers will probably miss, in units of 1/256</td></tr><tr><td>State</td><td>the weights and latest inputs of three filters, and how much each counts</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#63-cascade-of-adaptive-filters">6.3</a></td></tr></table></div>
+<p><strong>Undo:</strong> there is nothing to undo. The decoder makes the same prediction, from the same samples (<a href="#step-d5-predict">step D5</a>).</p>
+<h2 id="step-e6-predict-with-filters">Step E6: predict with filters</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/predictor.rs#L85"><code>Cascade::predict</code></a></td></tr><tr><td>In</td><td><code>other_error</code>, the latest error of the solvers of the other channel</td></tr><tr><td>Out</td><td>how much the solvers will probably miss, in units of 1/256 (<code>i64</code>)</td></tr><tr><td>State</td><td>the weights and latest inputs of three filters, and how much each counts</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#63-cascade-of-adaptive-filters">6.3</a></td></tr></table></div>
 <p>The filters don't look at samples. They look at what the solvers left over, and search for a pattern in that. Their inputs reach much further back: 512 samples are 11.6 ms, long enough for a complete period of a low tone. The number of inputs of a filter is called its number of <strong>taps</strong>.</p>
 <figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 396" role="img" aria-label="Each filter predicts what is left after the one before it, and its error goes to the next one"><style>
 .ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
@@ -773,7 +782,7 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 }
 self.combined as i64</code></pre>
 <p><strong>For our sample:</strong> 23.74 × 0.953 + 18.57 × 0.924 + 6.18 × 0.655 = 43.83.</p>
-<p><a href="../crates/crab-codec/src/filter.rs#L56"><code>Filter::predict</code></a> has very little to do. The long sum over all weights was already made while the filter learned from the sample before this one (step 10). Only the newest input of the other channel is still missing, and is added here.</p>
+<p><a href="../crates/crab-codec/src/filter.rs#L56"><code>Filter::predict</code></a> has very little to do. The long sum over all weights was already made while the filter learned from the sample before this one (<a href="#step-e10-learn">step E10</a>). Only the newest input of the other channel is still missing, and is added here.</p>
 <figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="The 512 and 128 weights of the first filter, which are largest for the newest inputs"><style>
 .ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
 .pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
@@ -793,11 +802,12 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="dim small" x="10" y="292" text-anchor="start">512 inputs ago (11.6 ms)</text></svg>
 </div><figcaption>The weights of filter 1 at our sample, on the same scale. The filter learned them during the 50,047 samples before. The peaks come back every 88 or 89 inputs, which is the period of a tone of about 500 Hz.</figcaption></figure>
 <p><strong>Rounding.</strong> The filters calculate with 32-bit floating-point numbers, but every input and every prediction is a whole number in units of 1/256: <code>sum.trunc()</code>. If a filter goes wild after a loud click, a prediction of more than 2^32 is replaced by 0.</p>
-<h2 id="step-7-round-and-subtract">Step 7: round and subtract</h2>
+<p><strong>Undo:</strong> here too, the decoder does the same (<a href="#step-d5-predict">step D5</a>).</p>
+<h2 id="step-e7-round-and-subtract">Step E7: round and subtract</h2>
 <div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/adaptive.rs#L41"><code>CodeWindows::run</code></a></td></tr><tr><td>In</td><td>the sum of both predictions, and the real sample</td></tr><tr><td>Out</td><td>the residual (<code>i32</code>)</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#6-samples">6</a></td></tr></table></div>
-<p>The sum for our sample is -585.36 + 43.83 = -541.53. It is rounded up to a whole number, -541, and limited to the values that a sample can have. Then:</p>
+<p><strong>For our sample:</strong> the sum is -585.36 + 43.83 = -541.53. It is rounded up to a whole number, -541, and limited to the values that a sample can have. Then:</p>
 <pre><code>residual = sample - prediction = -529 - (-541) = 12</code></pre>
-<p>Inside the loop, this subtraction is the only place where the real sample decides what is written for it. Step 10 uses the sample too, but only for the predictions of later ones.</p>
+<p>Inside the loop, this subtraction is the only place where the real sample decides what is written for it. Step E10 uses the sample too, but only for the predictions of later ones.</p>
 <p>The rounding happens <strong>before</strong> the subtraction. So the prediction can be anything, but the residual is always the exact difference of two whole numbers.</p>
 <p><strong>Why round up?</strong> The next step gives the residuals 0 and -1 the numbers 0 and 1, so both are equally cheap as soon as at least one low bit is split off. Rounding up shifts the errors by half a step, which makes them equally likely too.</p>
 <p>The average size of what is left shows what each part contributes:</p>
@@ -825,13 +835,13 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <rect class="a" x="182" y="120" width="441.48" height="27" rx="3"></rect>
 <text class="ink bold" x="635.48" y="139" text-anchor="start">57.0</text>
 <text class="ink bold" x="170" y="175" text-anchor="end">After filter 1</text>
-<rect class="c" x="182" y="156" width="294.74" height="27" rx="3"></rect>
+<rect class="a" x="182" y="156" width="294.74" height="27" rx="3"></rect>
 <text class="ink bold" x="488.74" y="175" text-anchor="start">38.1</text>
 <text class="ink bold" x="170" y="211" text-anchor="end">After filter 2</text>
-<rect class="c" x="182" y="192" width="268.85" height="27" rx="3"></rect>
+<rect class="a" x="182" y="192" width="268.85" height="27" rx="3"></rect>
 <text class="ink bold" x="462.85" y="211" text-anchor="start">34.7</text>
 <text class="ink bold" x="170" y="247" text-anchor="end">After filter 3</text>
-<rect class="c" x="182" y="228" width="264.41" height="27" rx="3"></rect>
+<rect class="a" x="182" y="228" width="264.41" height="27" rx="3"></rect>
 <text class="ink bold" x="458.41" y="247" text-anchor="start">34.2</text>
 <text class="ink bold" x="170" y="283" text-anchor="end">The residual</text>
 <rect class="b" x="182" y="264" width="263.85" height="27" rx="3"></rect>
@@ -840,8 +850,9 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 </div><figcaption>For all 88,200 samples of the right channel. The first bar is cut off: it should be more than 30 times as long.</figcaption></figure>
 <ul><li><strong>The solvers</strong> do most of the work: from 2,369 to 57.0. Together they are better than each alone, with 59.6 and 58.7.</li><li><strong>The filters</strong> take off another 40%. Filter 1 reaches 38.1, filter 2 reaches 34.7 and filter 3 reaches 34.2.</li><li><strong>The mix</strong> makes almost no difference in this frame. The residual is 34.1 in the right channel, where simply adding the filters gives 34.2. In the left channel it is even slightly worse: 36.8 instead of 36.7. It is meant for moments when a filter is on the wrong track.</li></ul>
 <p>Making a residual half as large saves about one bit. From 2,369 to 34.1 is a factor of about 70, so more than 6 bits for each sample.</p>
-<h2 id="step-8-choose-probabilities">Step 8: choose probabilities</h2>
-<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/residual.rs#L45"><code>ResidualModel::code</code></a></td></tr><tr><td>In</td><td><code>coder</code>, and <code>value</code>, the residual</td></tr><tr><td>Out</td><td>the same residual, after its bits went to the coder</td></tr><tr><td>State</td><td>4 averages of recent sizes, and 386 tables of probabilities</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#64-residuals">6.4</a> and <a href="../SPEC.md#44-reading-one-of-16-symbols">4.4</a></td></tr></table></div>
+<p><strong>Undo:</strong> the decoder rounds the same sum in the same way, and adds the residual instead of subtracting (<a href="#step-d7-restore-the-sample-and-learn">step D7</a>).</p>
+<h2 id="step-e8-choose-probabilities">Step E8: choose probabilities</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/residual.rs#L45"><code>ResidualModel::code</code></a></td></tr><tr><td>In</td><td><code>coder</code>, and <code>value</code>, the residual</td></tr><tr><td>Out</td><td>the same residual (<code>i32</code>), after its bits went to the coder</td></tr><tr><td>State</td><td>4 averages of recent sizes, and 386 tables of probabilities</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#64-residuals">6.4</a> and <a href="../SPEC.md#44-reading-one-of-16-symbols">4.4</a></td></tr></table></div>
 <p>A residual of 12 has to be written in few bits. That takes four small steps.</p>
 <p><strong>Number it.</strong> <a href="../crates/crab-codec/src/coder.rs#L133"><code>to_number</code></a> puts the residuals in order of their size, so that there is no sign any more. The residual 12 gets the number 24.</p>
 <p><strong>Split it.</strong> The quotient holds the interesting part, how large the residual is. The low bits are nearly random, so they are only copied.</p>
@@ -910,8 +921,10 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <p>The model keeps four running averages of the size of the residuals: over roughly 4, 16, 64 and 512 samples. Before our sample they are 13.43, 16.08, 19.02 and 20.63. The split uses the two in the middle:</p>
 <pre><code>let [fastest, fast, slow, slowest] = self.averages;
 let split = log2_quarters((slow * 5 + fast * 3) / 8) / 4;</code></pre>
-<p><a href="../crates/crab-codec/src/residual.rs#L100"><code>log2_quarters</code></a> is a quick logarithm for whole numbers. It gives about 4 × log2(average + 1/4), rounded down, and never less than 0. The result counts in quarter steps: 4 more means that the average is twice as large. Divided by 4, it says how many times 2 fits in the average.</p>
-<p>Here the average is (19.02 × 5 + 16.08 × 3) / 8 = 17.9. The logarithm is 16, so 4 bits are split off, and 24 = 1 × 16 + 8.</p>
+<p><a href="../crates/crab-codec/src/residual.rs#L100"><code>log2_quarters</code></a> is a quick logarithm for whole numbers. It gives about 4 × log2(average + 1/4), and never less than 0. The result counts in quarter steps: 4 more means that the average is twice as large. Divided by 4 and rounded down, it says how often the average can be halved before it gets below 1.</p>
+<p>It is not exactly a logarithm, because the four steps between two powers of two are equally large. Between 16 and 32, for example, the result goes up at 20, 24, 28 and 32:</p>
+<div class=scroll><table><tr><th>Average + 1/4</th><th class=right>from 8</th><th class=right>10</th><th class=right>12</th><th class=right>14</th><th class=right>16</th><th class=right>20</th><th class=right>24</th><th class=right>28</th><th class=right>32</th></tr><tr><td><code>log2_quarters</code></td><td class=right>12</td><td class=right>13</td><td class=right>14</td><td class=right>15</td><td class=right>16</td><td class=right>17</td><td class=right>18</td><td class=right>19</td><td class=right>20</td></tr></table></div>
+<p><strong>For our sample:</strong> the average is (19.02 × 5 + 16.08 × 3) / 8 = 17.9. <code>log2_quarters</code> gives 16, so 4 bits are split off, and 24 = 1 × 16 + 8.</p>
 <p><strong>Choose two tables.</strong> Each table has the probabilities of the 16 possible quotients. One table is not enough: a quotient of 1 means something else after a quiet moment than after a loud one. So there are 192 tables in each of two groups:</p>
 <pre><code>let contexts = [
     level(fast, 4, 2, LEVELS as u32) * 8 + level(slowest, 2, 2, 8),
@@ -1000,7 +1013,7 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <rect class="pb" x="10.0" y="234" width="201.3" height="34" rx="1"></rect>
 <text class="ink bold" x="111.15" y="256" text-anchor="middle">0</text>
 <rect class="b" x="212.3" y="234" width="168.42" height="34" rx="1"></rect>
-<text class="ink bold" x="297.01" y="256" text-anchor="middle">1</text>
+<text class="bold" x="297.01" y="256" text-anchor="middle">1</text>
 <rect class="pb" x="381.72" y="234" width="134.09" height="34" rx="1"></rect>
 <text class="ink bold" x="449.26" y="256" text-anchor="middle">2</text>
 <rect class="pb" x="516.81" y="234" width="95.16" height="34" rx="1"></rect>
@@ -1030,10 +1043,10 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <p>Two details keep this safe and quick:</p>
 <ul><li><strong>No probability is ever 0.</strong> Every quotient keeps at least 1 part of the 32,768, so each residual can be written, however unlikely.</li><li><strong>Tables don't start empty.</strong> <a href="../crates/crab-codec/src/choice.rs#L67"><code>Learner::expecting</code></a> fills them with a sensible guess, as if they had already seen 60 quotients.</li></ul>
 <p>The quotient 15 stands for "15 or more", and is followed by a second symbol from two tables of its own, and if needed by the number of extra bits and the bits themselves. In our frame this happened for only 186 of the 176,400 samples.</p>
-<p><strong>Undo:</strong> <a href="../crates/crab-codec/src/coder.rs#L138"><code>from_number</code></a> is the exact opposite of <code>to_number</code>, and quotient × 16 + low bits gives the number back. No information is lost.</p>
-<h2 id="step-9-write-bits">Step 9: write bits</h2>
+<p><strong>Undo:</strong> <a href="../crates/crab-codec/src/coder.rs#L138"><code>from_number</code></a> is the exact opposite of <code>to_number</code>, and quotient × 16 + low bits gives the number back. No information is lost. The decoder does this in <a href="#step-d6-read-the-residual">step D6</a>.</p>
+<h2 id="step-e9-write-bits">Step E9: write bits</h2>
 <div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/coder.rs#L121"><code>RangeEncoder::symbol</code></a> and <a href="../crates/crab-codec/src/coder.rs#L112"><code>RangeEncoder::raw</code></a></td></tr><tr><td>In</td><td><code>symbol</code>, the quotient, with <code>ends</code>, the averaged table; then <code>value</code>, the low bits, with <code>count</code>, how many there are</td></tr><tr><td>Out</td><td>now and then 4 bytes of the payload</td></tr><tr><td>State</td><td><code>low</code> and <code>range</code>, both 64 bits</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#4-range-decoder">4</a> for the decoder, <a href="../SPEC.md#8-notes-for-encoders">8</a> for the encoder</td></tr></table></div>
-<p>This step happens inside step 8. <code>ResidualModel::code</code> calls the coder itself, in this order: the quotient is written, the two tables learn, the low bits are written, and the averages follow.</p>
+<p>This step happens inside <a href="#step-e8-choose-probabilities">step E8</a>. <code>ResidualModel::code</code> calls the coder itself, in this order: the quotient is written, the two tables learn, the low bits are written, and the averages follow.</p>
 <p>A range coder writes the whole frame as one enormous number. It keeps track of an interval in which that number will be: it starts at <code>low</code> and is <code>range</code> wide. Every symbol cuts the interval down to the part that belongs to it:</p>
 <pre><code>let (start, end) = interval(symbol, ends);
 self.range &gt;&gt;= SYMBOL_BITS;
@@ -1051,11 +1064,17 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 .pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
 </style><text class="ink bold" x="10" y="20" text-anchor="start">The range before this sample, divided by the table</text>
 <rect class="pb" x="10.0" y="30" width="201.3" height="34" rx="1"></rect>
+<text class="ink bold" x="111.15" y="52" text-anchor="middle">0</text>
 <rect class="b" x="212.3" y="30" width="168.42" height="34" rx="1"></rect>
+<text class="bold" x="297.01" y="52" text-anchor="middle">1</text>
 <rect class="pb" x="381.72" y="30" width="134.09" height="34" rx="1"></rect>
+<text class="ink bold" x="449.26" y="52" text-anchor="middle">2</text>
 <rect class="pb" x="516.81" y="30" width="95.16" height="34" rx="1"></rect>
+<text class="ink bold" x="564.89" y="52" text-anchor="middle">3</text>
 <rect class="pb" x="612.97" y="30" width="61.17" height="34" rx="1"></rect>
+<text class="ink bold" x="644.05" y="52" text-anchor="middle">4</text>
 <rect class="pb" x="675.14" y="30" width="37.12" height="34" rx="1"></rect>
+<text class="ink bold" x="694.2" y="52" text-anchor="middle">5</text>
 <rect class="pb" x="713.26" y="30" width="18.29" height="34" rx="1"></rect>
 <rect class="pb" x="732.54" y="30" width="9.57" height="34" rx="1"></rect>
 <rect class="pb" x="743.11" y="30" width="3.02" height="34" rx="1"></rect>
@@ -1066,45 +1085,45 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <rect class="pb" x="749.84" y="30" width="0.5" height="34" rx="1"></rect>
 <rect class="pb" x="749.89" y="30" width="0.5" height="34" rx="1"></rect>
 <rect class="pb" x="749.93" y="30" width="0.5" height="34" rx="1"></rect>
-<polyline class="none sg" points="212.3,64.0 10.0,112.0" stroke-width="1.2"></polyline>
-<polyline class="none sg" points="381.7,64.0 750.0,112.0" stroke-width="1.2"></polyline>
-<rect class="pc" x="10.0" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="33.12" y="134" text-anchor="middle">0</text>
-<rect class="pc" x="56.25" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="79.38" y="134" text-anchor="middle">1</text>
-<rect class="pc" x="102.5" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="125.62" y="134" text-anchor="middle">2</text>
-<rect class="pc" x="148.75" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="171.88" y="134" text-anchor="middle">3</text>
-<rect class="pc" x="195.0" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="218.12" y="134" text-anchor="middle">4</text>
-<rect class="pc" x="241.25" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="264.38" y="134" text-anchor="middle">5</text>
-<rect class="pc" x="287.5" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="310.62" y="134" text-anchor="middle">6</text>
-<rect class="pc" x="333.75" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="356.88" y="134" text-anchor="middle">7</text>
-<rect class="c" x="380.0" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="403.12" y="134" text-anchor="middle">8</text>
-<rect class="pc" x="426.25" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="449.38" y="134" text-anchor="middle">9</text>
-<rect class="pc" x="472.5" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="495.62" y="134" text-anchor="middle">10</text>
-<rect class="pc" x="518.75" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="541.88" y="134" text-anchor="middle">11</text>
-<rect class="pc" x="565.0" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="588.12" y="134" text-anchor="middle">12</text>
-<rect class="pc" x="611.25" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="634.38" y="134" text-anchor="middle">13</text>
-<rect class="pc" x="657.5" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="680.62" y="134" text-anchor="middle">14</text>
-<rect class="pc" x="703.75" y="112" width="44.25" height="34" rx="1"></rect>
-<text class="ink small" x="726.88" y="134" text-anchor="middle">15</text>
-<text class="ink bold" x="10" y="164" text-anchor="start">The part of quotient 1, divided into 16 equal parts for the low bits</text>
-<polyline class="none sg" points="380.0,172.0 10.0,196.0" stroke-width="1.2"></polyline>
-<polyline class="none sg" points="426.2,172.0 750.0,196.0" stroke-width="1.2"></polyline>
-<rect class="c" x="10" y="196" width="740" height="34" rx="1"></rect>
-<text class="ink bold" x="10" y="248" text-anchor="start">What is left is the range for the next sample</text>
+<polyline class="none sg" points="212.3,64.0 10.0,122.0" stroke-width="1.2"></polyline>
+<polyline class="none sg" points="381.7,64.0 750.0,122.0" stroke-width="1.2"></polyline>
+<rect class="pc" x="10.0" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="33.12" y="144" text-anchor="middle">0</text>
+<rect class="pc" x="56.25" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="79.38" y="144" text-anchor="middle">1</text>
+<rect class="pc" x="102.5" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="125.62" y="144" text-anchor="middle">2</text>
+<rect class="pc" x="148.75" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="171.88" y="144" text-anchor="middle">3</text>
+<rect class="pc" x="195.0" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="218.12" y="144" text-anchor="middle">4</text>
+<rect class="pc" x="241.25" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="264.38" y="144" text-anchor="middle">5</text>
+<rect class="pc" x="287.5" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="310.62" y="144" text-anchor="middle">6</text>
+<rect class="pc" x="333.75" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="356.88" y="144" text-anchor="middle">7</text>
+<rect class="c" x="380.0" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="small" x="403.12" y="144" text-anchor="middle">8</text>
+<rect class="pc" x="426.25" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="449.38" y="144" text-anchor="middle">9</text>
+<rect class="pc" x="472.5" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="495.62" y="144" text-anchor="middle">10</text>
+<rect class="pc" x="518.75" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="541.88" y="144" text-anchor="middle">11</text>
+<rect class="pc" x="565.0" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="588.12" y="144" text-anchor="middle">12</text>
+<rect class="pc" x="611.25" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="634.38" y="144" text-anchor="middle">13</text>
+<rect class="pc" x="657.5" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="680.62" y="144" text-anchor="middle">14</text>
+<rect class="pc" x="703.75" y="122" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="726.88" y="144" text-anchor="middle">15</text>
+<text class="ink bold" x="355" y="113" text-anchor="middle">The part of quotient 1, divided into 16 equal parts for the low bits</text>
+<polyline class="none sg" points="380.0,156.0 10.0,214.0" stroke-width="1.2"></polyline>
+<polyline class="none sg" points="426.2,156.0 750.0,214.0" stroke-width="1.2"></polyline>
+<rect class="c" x="10" y="214" width="740" height="34" rx="1"></rect>
+<text class="ink bold" x="390" y="205" text-anchor="middle">What is left is the range for the next sample</text>
 <text class="ink" x="10" y="278" text-anchor="start">range before</text>
 <text class="mono ink" x="320" y="278" text-anchor="end">1,148,068,899,695,099,904</text>
 <text class="ink" x="10" y="298" text-anchor="start">range after</text>
@@ -1113,19 +1132,20 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 </div><figcaption>Our sample makes the range about 70 times as small.</figcaption></figure>
 <p>A likely symbol has a large part, so the range hardly shrinks. An unlikely one makes it much smaller. The cost in bits is the number of times that the range is halved:</p>
 <ul><li><strong>Quotient 1</strong> has 7,502 of the 32,768 parts, which costs 2.13 bits.</li><li><strong>The low bits</strong> <code>1000</code> have one of 16 equal parts, which costs exactly 4 bits.</li></ul>
-<p>So our sample takes 6.13 bits instead of 16. A sample doesn't need a whole number of bits, which is the advantage over codes with fixed lengths.</p>
+<p><strong>For our sample:</strong> that is 6.13 bits together, instead of 16. A sample doesn't need a whole number of bits, which is the advantage over codes with fixed lengths.</p>
 <p><strong>When bytes come out.</strong> As soon as <code>range</code> is smaller than 2^32, the highest 32 bits of <code>low</code> are written, and both numbers move up by 32 bits (<a href="../crates/crab-codec/src/coder.rs#L86"><code>RangeEncoder::renormalize</code></a>). Our sample didn't cause that: 93,342 bytes were written before it, and still 93,342 after it.</p>
 <p><strong>The carry.</strong> Later additions to <code>low</code> can still overflow into bytes that were already written. <a href="../crates/crab-codec/src/coder.rs#L77"><code>RangeEncoder::propagate_carry</code></a> then adds 1 to the last byte, and to the one before it if that overflows as well. The payload is still in memory, so this is possible.</p>
-<p><strong>Undo:</strong> the decoder has the same table. It looks in which part the number lies, finds the symbol, and cuts its own range in the same way. Every part is at least 1 wide, and they never overlap. So there is always exactly one answer.</p>
-<h2 id="step-10-learn">Step 10: learn</h2>
-<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/predictor.rs#L54"><code>Predictor::update</code></a></td></tr><tr><td>In</td><td><code>kernels</code>; <code>own</code>, which now includes the real sample; <code>other</code>; and <code>at</code></td></tr><tr><td>Out</td><td>nothing</td></tr><tr><td>State</td><td>everything that steps 5 and 6 use</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#61-least-squares-prediction">6.1</a>, <a href="../SPEC.md#62-updating-the-coefficients">6.2</a> and <a href="../SPEC.md#63-cascade-of-adaptive-filters">6.3</a></td></tr></table></div>
+<p><strong>Undo:</strong> the decoder has the same table (<a href="#step-d6-read-the-residual">step D6</a>). It looks in which part the number lies, finds the symbol, and cuts its own range in the same way. Every part is at least 1 wide, and they never overlap. So there is always exactly one answer.</p>
+<h2 id="step-e10-learn">Step E10: learn</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/predictor.rs#L54"><code>Predictor::update</code></a></td></tr><tr><td>In</td><td><code>kernels</code>; <code>own</code>, which now includes the real sample; <code>other</code>; and <code>at</code></td></tr><tr><td>Out</td><td>nothing</td></tr><tr><td>State</td><td>everything that steps E5 and E6 use</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#61-least-squares-prediction">6.1</a>, <a href="../SPEC.md#62-updating-the-coefficients">6.2</a> and <a href="../SPEC.md#63-cascade-of-adaptive-filters">6.3</a></td></tr></table></div>
 <p>Now that the sample is known, all predictors find out how wrong they were. Nothing of what they learn is stored in the file. The decoder learns the same from the same sample.</p>
 <pre><code>let sample = i64::from(own[at]) &lt;&lt; PREDICTION_BITS;
 self.first_error = (sample - self.first_prediction) as f32;
 self.cascade.update(kernels, self.first_error);
 self.first.update(own, other, at);</code></pre>
 <h3 id="the-mix">The mix</h3>
-<p><a href="../crates/crab-codec/src/predictor.rs#L105"><code>Cascade::update_mix</code></a> looks at how wrong the weighted sum of the filters was. If a filter pointed in the right direction, its share goes up a little, and otherwise down. For our sample, all three filters predicted more than 0, and the total was still too low. So all shares went up: to 0.957, 0.926 and 0.656.</p>
+<p><a href="../crates/crab-codec/src/predictor.rs#L105"><code>Cascade::update_mix</code></a> looks at how wrong the weighted sum of the filters was. If a filter pointed in the right direction, its share goes up a little, and otherwise down.</p>
+<p><strong>For our sample:</strong> all three filters predicted more than 0, and the total was still too low. So all shares went up: to 0.957, 0.926 and 0.656.</p>
 <pre><code>power = average error² + sum of the squares of the three predictions
 share = share + error / 64 × prediction / power          (always from 0 to 2)</code></pre>
 <p><code>error</code> is what the solvers left over minus the weighted sum: 56.36 - 43.83 = 12.53 for our sample. This is not the 7.88 at the end of the chain, where the predictions count in full. <code>average error</code> follows the size of <code>error</code>, for 1/512 at a time. Because of it, the shares hardly move as long as the predictions are small compared with the errors.</p>
@@ -1203,10 +1223,10 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="a small" x="647" y="180" text-anchor="start">the sum</text>
 <text class="dim small" x="10" y="312" text-anchor="start">So the prediction of the next sample has learned from all errors up to the sample before ours.</text></svg>
 </div><figcaption>The step of our own sample waits, and is used after the next one.</figcaption></figure>
-<p>In the same pass over memory, <code>adapt</code> multiplies each new weight by the input that it will meet at the next sample, which is two places further. The old step belongs to the inputs of the sample before ours, and the sum is for the sample after ours. In between, every input has moved up two places. The sum of those products is the next prediction. Only the newest input is missing, and <code>push</code> adds that one. Without the delay, the processor would have to wait for the error before it could start on this long sum.</p>
+<p>In the same pass over memory, <code>adapt</code> multiplies each new weight by the input that it will meet at the next sample, two places further. The sum of those products is the next prediction. Only the newest input is missing, and <code>push</code> adds that one. Without the delay, the processor would have to wait for the error before it could start on this long sum.</p>
 <p>With 944 weights for each sample, this is the hottest loop of the program. It has a version written by hand for processors with AVX2.</p>
 <h3 id="the-solvers">The solvers</h3>
-<p><a href="../crates/crab-codec/src/least_squares.rs#L128"><code>LeastSquares::update</code></a> does two things. After every sample, it updates how well each solver did, which decides the weights in step 5:</p>
+<p><a href="../crates/crab-codec/src/least_squares.rs#L128"><code>LeastSquares::update</code></a> does two things. After every sample, it updates how well each solver did, which decides the weights in <a href="#step-e5-predict-with-solvers">step E5</a>:</p>
 <pre><code>record.square += (error * error + LEAST - record.square) * RATE;</code></pre>
 <p><code>RATE</code> is 1/64, so this is an average over roughly the last 64 samples.</p>
 <p>After each 128 samples, it also calculates new coefficients. At the start of a frame it also does so after 16, 32 and 64 samples, because the first coefficients are all 0. Counted from 1, our sample is number 50,048, which is 391 × 128. So it is time again.</p>
@@ -1643,7 +1663,8 @@ let weight = 1.0 / (average + LEAST_ERROR).sqrt();</code></pre>
 <p><strong>Finally, new coefficients.</strong> The question is: which 24 coefficients would have given the smallest squared errors over the recent past, with old blocks counting for less? The sums contain all that is needed to answer it. They form 24 equations with 24 unknowns, and <a href="../crates/crab-codec/src/least_squares.rs#L465"><code>Equations::solve</code></a> solves them.</p>
 <p>It uses a standard method, the Cholesky decomposition. You can treat it as a black box here, with three details that matter for CRAB:</p>
 <ul><li>Before solving, a small number is added to the sum of each input with itself. This keeps the equations solvable when inputs are silent or exactly alike.</li><li>The results are cut off to whole numbers in units of 2^-24. These are the coefficients for the next 128 samples.</li><li>If there is still no solution, the old coefficients stay.</li></ul>
-<h2 id="step-11-finish-the-frame">Step 11: finish the frame</h2>
+<p><strong>Undo:</strong> there is nothing to undo. The decoder learns the same (<a href="#step-d7-restore-the-sample-and-learn">step D7</a>).</p>
+<h2 id="step-e11-finish-the-frame">Step E11: finish the frame</h2>
 <div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/coder.rs#L47"><code>RangeEncoder::finish</code></a>, then <a href="../crates/crab-codec/src/container.rs#L202"><code>FrameHeader::new</code></a> and <a href="../crates/crab-codec/src/encoder.rs#L232"><code>Encoder::write_frame</code></a></td></tr><tr><td>In</td><td>the last state of the coder; then <code>number</code>, <code>samples</code>, <code>payload</code> and <code>audio_checksum</code></td></tr><tr><td>Out</td><td>28 bytes of header, and the payload</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#23-frames">2.3</a> and <a href="../SPEC.md#24-footer">2.4</a> for the file, <a href="../SPEC.md#8-notes-for-encoders">8</a> for <code>finish</code></td></tr></table></div>
 <p>After the last sample, <code>finish</code> writes just enough bytes to land inside the final interval. The decoder acts as if zeros follow.</p>
 <p>The job in the pool then calculates two checksums. The finished frame waits in a queue. As soon as that is full, <code>start_frame</code> calls <code>write_frame</code>, which waits for the oldest frame and writes it. So frames always come in the right order. Without a pool, everything happens on the same thread, and each frame is written at once.</p>
@@ -1651,6 +1672,7 @@ let weight = 1.0 / (average + LEAST_ERROR).sqrt();</code></pre>
 <div class=scroll><table><tr><th class=right>Bytes</th><th>Field</th><th>Our frame</th></tr><tr><td class=right>4</td><td>marker</td><td><code>CB A7 5D 46</code></td></tr><tr><td class=right>4</td><td>number of the frame, counted from 0</td><td>1</td></tr><tr><td class=right>4</td><td>samples for each channel</td><td>88,200</td></tr><tr><td class=right>4</td><td>size of the payload</td><td>163,583</td></tr><tr><td class=right>4</td><td>CRC-32 of the payload</td><td>finds damage before decoding</td></tr><tr><td class=right>4</td><td>CRC-32 of the packed samples</td><td>shows a mistake in the decoded samples</td></tr><tr><td class=right>4</td><td>checksum of this header</td><td>finds a damaged header</td></tr></table></div>
 <p>At the end of the audio, <a href="../crates/crab-codec/src/encoder.rs#L174"><code>Encoder::write_rest</code></a> encodes what is left as a last, shorter frame, and writes all frames that are still in the queue. Then it writes the footer, with the size of each frame and the BLAKE3 hash of all audio.</p>
 <p>Now the length and the compression are known. If the output can go back to its start, as a file can, <a href="../crates/crab-codec/src/encoder.rs#L159"><code>Encoder::finish_with_summary</code></a> writes the line of text there once more, now complete. It keeps the same size, so nothing else moves.</p>
+<p><strong>Undo:</strong> the decoder finds the frame by its header (<a href="#step-d2-find-the-frame">step D2</a>), and adds the zeros that <code>finish</code> left out (<a href="#step-d8-undo-the-changes">step D8</a>).</p>
 <h2 id="the-whole-frame">The whole frame</h2>
 <p>These are the 163,583 bytes of our frame:</p>
 <div class=scroll><table><tr><th>Part</th><th class=right>Size</th><th class=right>Share</th></tr><tr><td>Settings</td><td class=right>30 bytes</td><td class=right>0.02%</td></tr><tr><td>Quotients</td><td class=right>64,500 bytes</td><td class=right>39.4%</td></tr><tr><td>Low bits</td><td class=right>98,994 bytes</td><td class=right>60.5%</td></tr><tr><td>Extra for quotients of 15 or more</td><td class=right>57 bytes</td><td class=right>0.03%</td></tr></table></div>
@@ -1696,8 +1718,540 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <p>The frame starts without any knowledge, and pays for that. The first 1,024 samples take 9.3 bits each, and the next 1,024 take 8.4, while both are equally loud. So learning costs almost 1 bit for each sample at first. The rest of the difference with the average of 7.4 is probably mostly there because the music starts loud.</p>
 <p>This is the price of frames that can be decoded on their own, and the reason that they are not much shorter than two seconds.</p>
 <p>In total, 352,992 values went to the range coder: a quotient and low bits for each of the 176,400 samples, and a few extra.</p>
+<h2 id="the-decoder">The decoder</h2>
+<p>The decoder goes the other way: from the file back to the samples. It has nine steps of its own, numbered D1 to D9:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 576" role="img" aria-label="The path of a frame through the decoder, with the function that does each step"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pn" x="28" y="246" width="716" height="185" rx="10"></rect>
+<text class="dim small" x="734" y="264" text-anchor="end">for every sample of both channels</text>
+<rect class="pn" x="60" y="10" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="36" text-anchor="start">D1</text>
+<text class="ink bold" x="108" y="36" text-anchor="start">Open the file</text>
+<text class="mono ink" x="310" y="36" text-anchor="start">Decoder::open</text>
+<text class="dim small" x="530" y="36" text-anchor="start">format, metadata</text>
+<rect class="pn" x="60" y="67" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="93" text-anchor="start">D2</text>
+<text class="ink bold" x="108" y="93" text-anchor="start">Find the frame</text>
+<text class="mono ink" x="310" y="93" text-anchor="start">Source::next_item</text>
+<text class="dim small" x="530" y="93" text-anchor="start">header and intact payload</text>
+<rect class="pn" x="60" y="124" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="150" text-anchor="start">D3</text>
+<text class="ink bold" x="108" y="150" text-anchor="start">Give to a thread</text>
+<text class="mono ink" x="310" y="150" text-anchor="start">Decoder::read_ahead</text>
+<text class="dim small" x="530" y="150" text-anchor="start">a job in the pool</text>
+<rect class="pn" x="60" y="181" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="207" text-anchor="start">D4</text>
+<text class="ink bold" x="108" y="207" text-anchor="start">Read the settings</text>
+<text class="mono ink" x="310" y="207" text-anchor="start">decode_adaptive</text>
+<text class="dim small" x="530" y="207" text-anchor="start">4,096 samples at a time</text>
+<rect class="pa" x="60" y="264" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="290" text-anchor="start">D5</text>
+<text class="ink bold" x="108" y="290" text-anchor="start">Predict</text>
+<text class="mono ink" x="310" y="290" text-anchor="start">Predictor::predict</text>
+<text class="dim small" x="530" y="290" text-anchor="start">the same as steps E5 and E6</text>
+<rect class="pc" x="60" y="321" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="347" text-anchor="start">D6</text>
+<text class="ink bold" x="108" y="347" text-anchor="start">Read the residual</text>
+<text class="mono ink" x="310" y="347" text-anchor="start">ResidualModel::code</text>
+<text class="dim small" x="530" y="347" text-anchor="start">bits to a whole number</text>
+<rect class="pa" x="60" y="378" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="404" text-anchor="start">D7</text>
+<text class="ink bold" x="108" y="404" text-anchor="start">Restore and learn</text>
+<text class="mono ink" x="310" y="404" text-anchor="start">CodeWindows::run</text>
+<text class="dim small" x="530" y="404" text-anchor="start">the sample, and step E10 again</text>
+<rect class="pn" x="60" y="457" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="483" text-anchor="start">D8</text>
+<text class="ink bold" x="108" y="483" text-anchor="start">Undo the changes</text>
+<text class="mono ink" x="310" y="483" text-anchor="start">Changes::undo</text>
+<text class="dim small" x="530" y="483" text-anchor="start">packed samples, for each window</text>
+<rect class="pn" x="60" y="514" width="230" height="42" rx="6"></rect>
+<text class="dim bold" x="74" y="540" text-anchor="start">D9</text>
+<text class="ink bold" x="108" y="540" text-anchor="start">Check and return</text>
+<text class="mono ink" x="310" y="540" text-anchor="start">Decoder::read</text>
+<text class="dim small" x="530" y="540" text-anchor="start">checksum, hash, samples</text>
+<polyline class="none sn" points="175.0,52.0 175.0,60.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,66.0 171.5,58.8 178.5,58.8"></polygon>
+<polyline class="none sn" points="175.0,109.0 175.0,117.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,123.0 171.5,115.8 178.5,115.8"></polygon>
+<polyline class="none sn" points="175.0,166.0 175.0,174.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,180.0 171.5,172.8 178.5,172.8"></polygon>
+<polyline class="none sn" points="175.0,223.0 175.0,257.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,263.0 171.5,255.8 178.5,255.8"></polygon>
+<polyline class="none sn" points="175.0,306.0 175.0,314.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,320.0 171.5,312.8 178.5,312.8"></polygon>
+<polyline class="none sn" points="175.0,363.0 175.0,371.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,377.0 171.5,369.8 178.5,369.8"></polygon>
+<polyline class="none sn" points="175.0,420.0 175.0,450.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,456.0 171.5,448.8 178.5,448.8"></polygon>
+<polyline class="none sn" points="175.0,499.0 175.0,507.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="175.0,513.0 171.5,505.8 178.5,505.8"></polygon>
+<polyline class="none sa" points="60.0,399.0 42.0,399.0 42.0,285.0" stroke-width="1.5"></polyline>
+<polyline class="none sa" points="42.0,285.0 52.0,285.0" stroke-width="1.5"></polyline>
+<polygon class="a" points="58.0,285.0 50.8,288.5 50.8,281.5"></polygon></svg>
+</div><figcaption>Steps D5 to D7 run 176,400 times for this frame, as steps E5 to E10 did in the encoder. Step D8 comes after each window, so 22 times.</figcaption></figure>
+<p>Two things are different from the encoder:</p>
+<ul><li><strong>It decides nothing.</strong> There are no candidates to compare. Everything that the encoder chose is in the file.</li><li><strong>It trusts nothing.</strong> A file can be damaged, or made to cause trouble. So every number from the file is checked, or limited to what is possible.</li></ul>
+<p>The loop in the middle is the same code as in the encoder. This part explains only what is different there.</p>
+<h2 id="step-d1-open-the-file">Step D1: open the file</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/decoder.rs#L88"><code>Decoder::open</code></a></td></tr><tr><td>In</td><td><code>input</code>, something that can be read, such as a file; <code>pool</code>, the threads to use, if any</td></tr><tr><td>Out</td><td>a <a href="../crates/crab-codec/src/decoder.rs#L28"><code>Decoder</code></a>, which knows the audio format and the metadata</td></tr><tr><td>State</td><td>the place in the file, the next sample to return, and the hash of the audio so far</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#21-summary-and-file-header">2.1</a> and <a href="../SPEC.md#22-metadata-blocks">2.2</a></td></tr></table></div>
+<p><code>crab decode</code> opens the file, and calls this function through <a href="../crates/crab-codec/src/decoder.rs#L84"><code>Decoder::with_pool</code></a>. This is what it finds in our file:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 262" role="img" aria-label="The parts of the file, and the parts of our frame in it"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="18" text-anchor="start">The whole file: 418,169 bytes</text>
+<rect class="c" x="10.0" y="48" width="6.68" height="40" rx="1"></rect>
+<rect class="pn" x="17.68" y="48" width="295.7" height="40" rx="3"></rect>
+<text class="ink" x="166.53" y="73" text-anchor="middle">frame 0</text>
+<text class="dim small" x="17.68" y="104" text-anchor="start">4,339</text>
+<rect class="pa" x="315.38" y="48" width="287.53" height="40" rx="3"></rect>
+<text class="a bold" x="460.15" y="73" text-anchor="middle">frame 1</text>
+<text class="dim small" x="315.38" y="104" text-anchor="start">172,569</text>
+<polyline class="none sg" points="315.4,110.0 10.0,158.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="602.9,110.0 750.0,158.0" stroke-width="1"></polyline>
+<rect class="pn" x="604.91" y="48" width="142.92" height="40" rx="3"></rect>
+<text class="ink" x="677.37" y="73" text-anchor="middle">frame 2</text>
+<text class="dim small" x="604.91" y="104" text-anchor="start">336,180</text>
+<rect class="b" x="747" y="48" width="3" height="40" rx="1"></rect>
+<text class="dim small" x="10" y="40" text-anchor="start">text, file header, metadata</text>
+<text class="b small" x="750" y="40" text-anchor="end">footer, 96 bytes</text>
+<rect class="pn" x="10" y="158" width="148" height="50" rx="6"></rect>
+<text class="ink bold" x="84.0" y="179.0" text-anchor="middle">Frame header</text>
+<text class="dim small" x="84.0" y="196.0" text-anchor="middle">28 bytes</text>
+<rect class="pc" x="160" y="158" width="168" height="50" rx="6"></rect>
+<text class="ink bold" x="244.0" y="179.0" text-anchor="middle">Settings</text>
+<text class="dim small" x="244.0" y="196.0" text-anchor="middle">30 bytes</text>
+<rect class="pa" x="330" y="158" width="418" height="50" rx="6"></rect>
+<text class="ink bold" x="539.0" y="179.0" text-anchor="middle">Quotients and low bits</text>
+<text class="dim small" x="539.0" y="196.0" text-anchor="middle">163,553 bytes, range coded</text>
+<text class="dim small" x="10" y="232" text-anchor="start">position, checksums</text>
+<polyline class="none sn" points="160.0,214.0 160.0,220.0 748.0,220.0 748.0,214.0" stroke-width="1.2"></polyline>
+<text class="dim small" x="454" y="238" text-anchor="middle">the payload: 163,583 bytes</text></svg>
+</div><figcaption>The upper bar is drawn to scale. The lower one is not: the frame header and the settings would be invisible.</figcaption></figure>
+<p>The first 128 bytes are the line of text for people, which the decoder skips. <a href="../crates/crab-codec/src/container.rs#L64"><code>FileHeader::parse_start</code></a> then reads the 24 bytes after it: the type and number of bits of the samples, the channels and their speakers, the sample rate, and the number of samples in a full frame. The version comes first, because another version may have other fields. After that comes the checksum, and only then the rest.</p>
+<p><a href="../crates/crab-codec/src/container.rs#L422"><code>Source::read_metadata</code></a> reads the tags and other blocks. The <code>Decoder</code> remembers if any of it was damaged, and can still decode the audio. <code>crab decode</code> does stop in that case when it makes a WAV file, because the damaged block could be the one that restores the original WAV file. It continues only if that block is there and intact.</p>
+<p>The command line program also needs the length of the audio, for the progress display and the header of the WAV file. <a href="../crates/crab-codec/src/decoder.rs#L307"><code>Decoder::total_samples</code></a> looks for it in the footer at the end of the file, and then goes back.</p>
+<h2 id="step-d2-find-the-frame">Step D2: find the frame</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/container.rs#L464"><code>Source::next_item</code></a></td></tr><tr><td>In</td><td><code>file</code>, the file header</td></tr><tr><td>Out</td><td>an <a href="../crates/crab-codec/src/container.rs#L334"><code>Item</code></a>: a frame header with its payload, the footer, or the end of the file</td></tr><tr><td>State</td><td>the place in the file</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#23-frames">2.3</a> and <a href="../SPEC.md#25-damaged-files">2.5</a></td></tr></table></div>
+<p><a href="../crates/crab-codec/src/container.rs#L223"><code>FrameHeader::parse</code></a> reads 28 bytes. It accepts them only if the marker and the checksum of the header are right, and the sizes are possible. Then the payload is read, and compared with its own CRC-32:</p>
+<pre><code>if bytes.len() == total
+    &amp;&amp; checksums.of(bytes, offset, FrameHeader::BYTES) == header.payload_checksum
+{
+    let payload = bytes[FrameHeader::BYTES..].to_vec();
+    self.consume(total);
+    return Ok(Item::Frame(header, payload));
+}</code></pre>
+<p>If there is no frame here, but the footer, the audio ends normally, and <code>next_item</code> returns the footer. If anything is wrong, <a href="../crates/crab-codec/src/container.rs#L499"><code>Source::find_marker</code></a> searches for the next <code>CB A7 5D</code>, starting one byte further. This is what the marker is for: after damage, the decoder can find the next frame without knowing where it starts.</p>
+<p><strong>In our frame:</strong> the header is at byte 172,569, directly after the first frame. It says that this is frame 1, with 88,200 samples for each channel and a payload of 163,583 bytes. Both checksums are right.</p>
+<h2 id="step-d3-give-the-frame-to-a-thread">Step D3: give the frame to a thread</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/decoder.rs#L199"><code>Decoder::read_ahead</code></a></td></tr><tr><td>In</td><td>nothing: it uses the state of the <code>Decoder</code></td></tr><tr><td>Out</td><td>nothing: the jobs are in the queue <code>parts</code></td></tr><tr><td>State</td><td><code>parts</code>, the frames that are being decoded or wait to be returned</td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#23-frames">2.3</a></td></tr></table></div>
+<p>A frame needs nothing from other frames, so several can be decoded at the same time. This function reads frames from the file until enough of them are in the queue, which is one and a half for each thread:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="Frames are read ahead, decoded on several threads, and returned in order"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pa" x="10" y="58" width="130" height="50" rx="6"></rect>
+<text class="ink bold" x="75.0" y="79.0" text-anchor="middle">Source</text>
+<text class="dim small" x="75.0" y="96.0" text-anchor="middle">the .crab file</text>
+<polyline class="none sn" points="140.0,83.0 166.0,83.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="172.0,83.0 164.8,86.5 164.8,79.5"></polygon>
+<rect class="pn" x="176" y="58" width="150" height="50" rx="6"></rect>
+<text class="ink bold" x="251.0" y="79.0" text-anchor="middle">next_item</text>
+<text class="dim small" x="251.0" y="96.0" text-anchor="middle">checks the payload</text>
+<polyline class="none sn" points="326.0,83.0 352.0,83.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="358.0,83.0 350.8,86.5 350.8,79.5"></polygon>
+<rect class="pn" x="362" y="58" width="130" height="50" rx="6"></rect>
+<text class="ink bold" x="427.0" y="79.0" text-anchor="middle">read_ahead</text>
+<text class="dim small" x="427.0" y="96.0" text-anchor="middle">starts the jobs</text>
+<polyline class="none sn" points="492.0,83.0 520.0,83.0" stroke-width="1.5"></polyline>
+<text class="ink bold" x="560" y="24" text-anchor="start">ThreadPool</text>
+<rect class="pb" x="552" y="34" width="198" height="46" rx="6"></rect>
+<text class="ink bold" x="564" y="54" text-anchor="start">frame 0</text>
+<text class="dim small" x="564" y="71" text-anchor="start">decode_frame + CRC-32</text>
+<polyline class="none sn" points="520.0,83.0 520.0,57.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="520.0,57.0 542.0,57.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="548.0,57.0 540.8,60.5 540.8,53.5"></polygon>
+<rect class="pb" x="552" y="88" width="198" height="46" rx="6"></rect>
+<text class="ink bold" x="564" y="108" text-anchor="start">frame 1</text>
+<text class="dim small" x="564" y="125" text-anchor="start">decode_frame + CRC-32</text>
+<polyline class="none sn" points="520.0,83.0 520.0,111.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="520.0,111.0 542.0,111.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="548.0,111.0 540.8,114.5 540.8,107.5"></polygon>
+<rect class="pb" x="552" y="142" width="198" height="46" rx="6"></rect>
+<text class="ink bold" x="564" y="162" text-anchor="start">frame 2</text>
+<text class="dim small" x="564" y="179" text-anchor="start">decode_frame + CRC-32</text>
+<polyline class="none sn" points="520.0,83.0 520.0,165.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="520.0,165.0 542.0,165.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="548.0,165.0 540.8,168.5 540.8,161.5"></polygon>
+<polyline class="none sn" points="750.0,57.0 757.0,57.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="750.0,111.0 757.0,111.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="750.0,165.0 757.0,165.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="757.0,57.0 757.0,251.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="757.0,251.0 757.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="751.0,251.0 758.2,247.5 758.2,254.5"></polygon>
+<rect class="pn" x="552" y="226" width="198" height="50" rx="6"></rect>
+<text class="ink bold" x="651.0" y="247.0" text-anchor="middle">OrderedResults</text>
+<text class="dim small" x="651.0" y="264.0" text-anchor="middle">waits for the oldest frame</text>
+<polyline class="none sn" points="552.0,251.0 502.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="496.0,251.0 503.2,247.5 503.2,254.5"></polygon>
+<rect class="pc" x="362" y="226" width="130" height="50" rx="6"></rect>
+<text class="ink bold" x="427.0" y="247.0" text-anchor="middle">accept</text>
+<text class="dim small" x="427.0" y="264.0" text-anchor="middle">BLAKE3, in order</text>
+<polyline class="none sn" points="362.0,251.0 336.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="330.0,251.0 337.2,247.5 337.2,254.5"></polygon>
+<rect class="pa" x="176" y="226" width="150" height="50" rx="6"></rect>
+<text class="ink bold" x="251.0" y="247.0" text-anchor="middle">Block</text>
+<text class="dim small" x="251.0" y="264.0" text-anchor="middle">interleaved samples</text>
+<polyline class="none sn" points="176.0,251.0 150.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="144.0,251.0 151.2,247.5 151.2,254.5"></polygon>
+<rect class="pn" x="10" y="226" width="130" height="50" rx="6"></rect>
+<text class="ink bold" x="75.0" y="247.0" text-anchor="middle">write_wav</text>
+<text class="dim small" x="75.0" y="264.0" text-anchor="middle">the WAV file</text></svg>
+</div><figcaption>The mirror image of step E1. The order is restored by <code>OrderedResults</code>, which always gives the oldest frame first.</figcaption></figure>
+<p>The frame number tells where the frame belongs. All frames have the same length, except the last one:</p>
+<pre><code>let first = u64::from(header.number) * u64::from(self.header.frame_length);
+let end = first + u64::from(header.samples);</code></pre>
+<p>Our frame starts at sample 1 × 88,200, which is at 2 seconds. This works even if the frame before it is missing. If a damaged file has the same frame twice, the second one waits, and is only decoded if the first one turns out to be invalid. Without a pool, the queue holds one frame, and everything happens on one thread.</p>
+<h2 id="step-d4-read-the-settings-and-make-windows">Step D4: read the settings and make windows</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/frame.rs#L158"><code>decode_frame</code></a>, then <a href="../crates/crab-codec/src/frame.rs#L261"><code>decode_adaptive</code></a></td></tr><tr><td>In</td><td><code>payload</code>; <code>out</code>, an empty buffer for the packed samples; <code>packing</code>, the number of channels and bits; <code>samples</code>, the number for each channel</td></tr><tr><td>Out</td><td><code>Some(())</code> with the samples in <code>out</code>, or <code>None</code> if the payload is invalid</td></tr><tr><td>State</td><td>a <a href="../crates/crab-codec/src/coder.rs#L163"><code>RangeDecoder</code></a> for the whole frame, and a <a href="../crates/crab-codec/src/adaptive.rs#L17"><code>State</code></a> for each channel</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#3-frame-payload">3</a> and <a href="../SPEC.md#4-range-decoder">4</a></td></tr></table></div>
+<p>The first byte says which kind of frame it is. Three kinds are not our subject here: <code>CONSTANT</code> repeats one moment, <code>VERBATIM</code> copies the samples, and <code>STORED</code> belongs to the preset <code>fast</code>. Ours is 1, <code>ADAPTIVE</code>.</p>
+<p>The next 29 bytes are the settings from <a href="#step-e4-write-the-settings-and-make-windows">step E4</a>: two solvers, three filters, and two channels that are <code>DENSE</code>. The decoder makes exactly those solvers and filters. It doesn't have to know that this is called <code>normal</code>.</p>
+<p><a href="../crates/crab-codec/src/coder.rs#L173"><code>RangeDecoder::new</code></a> gets the other 163,553 bytes, and reads the first 8 of them as one large number, the <code>offset</code>. If any channel had skipped values or was amplified, <a href="../crates/crab-codec/src/changes.rs#L220"><code>read_numberings</code></a> would now read the used values or the factor.</p>
+<p>As in step E4, the channels are decoded in pairs, and stereo is one pair. Each pair gets fresh solvers, filters and tables (<code>states</code>) and empty <code>windows</code>. A pair is decoded up to the end of the frame before the next one starts. This happens in pieces of 4,096 samples for each channel:</p>
+<pre><code>for part in out.chunks_mut(adaptive::WINDOW * packing.moment_bytes()) {
+    windows.advance_empty(part.len() / packing.moment_bytes());
+    simd::run(CodeWindows {
+        coder: &amp;mut coder,
+        windows: &amp;mut windows.channels,
+        states: &amp;mut states,
+        limit,
+    });
+    changes.undo(&amp;mut coder, &amp;mut corrections, pair, &amp;windows, part);
+    …
+}</code></pre>
+<p>The part that is left out stops if the decoder has read more than 8 bytes past the end of the payload. An intact frame never needs more than that (<a href="#step-d8-undo-the-changes">step D8</a>). Otherwise, a tiny damaged frame could claim a lot of audio, and keep the decoder busy for a long time.</p>
+<p>Compare this with the excerpt in step E4. The encoder fills each window with samples, and then calls <code>CodeWindows</code>. The decoder makes a window with zeros (<a href="../crates/crab-codec/src/changes.rs#L259"><code>Windows::advance_empty</code></a>), calls the same <code>CodeWindows</code>, and finds the samples in it afterwards:</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="The windows of the encoder and the decoder just before our sample"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="22" text-anchor="start">Encoder</text>
+<text class="dim small" x="10" y="55" text-anchor="start">left</text>
+<rect class="pc" x="70" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="106" y="55" text-anchor="middle">−258</text>
+<rect class="pc" x="146" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="182" y="55" text-anchor="middle">−340</text>
+<rect class="pc" x="222" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="258" y="55" text-anchor="middle">−274</text>
+<rect class="pc" x="298" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="334" y="55" text-anchor="middle">−76</text>
+<rect class="pc" x="374" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="410" y="55" text-anchor="middle">263</text>
+<rect class="pc" x="450" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="486" y="55" text-anchor="middle">669</text>
+<rect class="pn" x="526" y="32" width="72" height="36" rx="4"></rect>
+<text class="dim" x="562" y="55" text-anchor="middle">1,155</text>
+<rect class="pn" x="602" y="32" width="72" height="36" rx="4"></rect>
+<text class="dim" x="638" y="55" text-anchor="middle">1,603</text>
+<rect class="pn" x="678" y="32" width="72" height="36" rx="4"></rect>
+<text class="dim" x="714" y="55" text-anchor="middle">1,857</text>
+<text class="dim small" x="10" y="97" text-anchor="start">right</text>
+<rect class="pa" x="70" y="74" width="72" height="36" rx="4"></rect>
+<text class="ink" x="106" y="97" text-anchor="middle">−957</text>
+<rect class="pa" x="146" y="74" width="72" height="36" rx="4"></rect>
+<text class="ink" x="182" y="97" text-anchor="middle">−1,239</text>
+<rect class="pa" x="222" y="74" width="72" height="36" rx="4"></rect>
+<text class="ink" x="258" y="97" text-anchor="middle">−1,354</text>
+<rect class="pa" x="298" y="74" width="72" height="36" rx="4"></rect>
+<text class="ink" x="334" y="97" text-anchor="middle">−1,269</text>
+<rect class="pa" x="374" y="74" width="72" height="36" rx="4"></rect>
+<text class="ink" x="410" y="97" text-anchor="middle">−991</text>
+<rect class="pb" x="450" y="74" width="72" height="36" rx="4"></rect>
+<text class="b bold" x="486" y="97" text-anchor="middle">−529</text>
+<rect class="pn" x="526" y="74" width="72" height="36" rx="4"></rect>
+<text class="dim" x="562" y="97" text-anchor="middle">82</text>
+<rect class="pn" x="602" y="74" width="72" height="36" rx="4"></rect>
+<text class="dim" x="638" y="97" text-anchor="middle">729</text>
+<rect class="pn" x="678" y="74" width="72" height="36" rx="4"></rect>
+<text class="dim" x="714" y="97" text-anchor="middle">1,276</text>
+<text class="ink bold" x="10" y="150" text-anchor="start">Decoder</text>
+<text class="dim small" x="10" y="183" text-anchor="start">left</text>
+<rect class="pc" x="70" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="106" y="183" text-anchor="middle">−258</text>
+<rect class="pc" x="146" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="182" y="183" text-anchor="middle">−340</text>
+<rect class="pc" x="222" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="258" y="183" text-anchor="middle">−274</text>
+<rect class="pc" x="298" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="334" y="183" text-anchor="middle">−76</text>
+<rect class="pc" x="374" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="410" y="183" text-anchor="middle">263</text>
+<rect class="pc" x="450" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="486" y="183" text-anchor="middle">669</text>
+<rect class="pn" x="526" y="160" width="72" height="36" rx="4"></rect>
+<text class="dim" x="562" y="183" text-anchor="middle">0</text>
+<rect class="pn" x="602" y="160" width="72" height="36" rx="4"></rect>
+<text class="dim" x="638" y="183" text-anchor="middle">0</text>
+<rect class="pn" x="678" y="160" width="72" height="36" rx="4"></rect>
+<text class="dim" x="714" y="183" text-anchor="middle">0</text>
+<text class="dim small" x="10" y="225" text-anchor="start">right</text>
+<rect class="pa" x="70" y="202" width="72" height="36" rx="4"></rect>
+<text class="ink" x="106" y="225" text-anchor="middle">−957</text>
+<rect class="pa" x="146" y="202" width="72" height="36" rx="4"></rect>
+<text class="ink" x="182" y="225" text-anchor="middle">−1,239</text>
+<rect class="pa" x="222" y="202" width="72" height="36" rx="4"></rect>
+<text class="ink" x="258" y="225" text-anchor="middle">−1,354</text>
+<rect class="pa" x="298" y="202" width="72" height="36" rx="4"></rect>
+<text class="ink" x="334" y="225" text-anchor="middle">−1,269</text>
+<rect class="pa" x="374" y="202" width="72" height="36" rx="4"></rect>
+<text class="ink" x="410" y="225" text-anchor="middle">−991</text>
+<rect class="pb" x="450" y="202" width="72" height="36" rx="4"></rect>
+<text class="b bold" x="486" y="225" text-anchor="middle">0</text>
+<rect class="pn" x="526" y="202" width="72" height="36" rx="4"></rect>
+<text class="dim" x="562" y="225" text-anchor="middle">0</text>
+<rect class="pn" x="602" y="202" width="72" height="36" rx="4"></rect>
+<text class="dim" x="638" y="225" text-anchor="middle">0</text>
+<rect class="pn" x="678" y="202" width="72" height="36" rx="4"></rect>
+<text class="dim" x="714" y="225" text-anchor="middle">0</text>
+<text class="dim small" x="106" y="262" text-anchor="middle">at − 5</text>
+<text class="dim small" x="182" y="262" text-anchor="middle">at − 4</text>
+<text class="dim small" x="258" y="262" text-anchor="middle">at − 3</text>
+<text class="dim small" x="334" y="262" text-anchor="middle">at − 2</text>
+<text class="dim small" x="410" y="262" text-anchor="middle">at − 1</text>
+<text class="b bold" x="486" y="262" text-anchor="middle">at</text>
+<text class="dim small" x="562" y="262" text-anchor="middle">at + 1</text>
+<text class="dim small" x="638" y="262" text-anchor="middle">at + 2</text>
+<text class="dim small" x="714" y="262" text-anchor="middle">at + 3</text>
+<text class="dim small" x="10" y="290" text-anchor="start">Blue and green: known to both sides. Grey: known only to the encoder. Orange: our sample, at place 928 of the window.</text></svg>
+</div><figcaption>The samples around ours, just before it is decoded. The decoder has the same past, and zeros for everything that it doesn't know yet.</figcaption></figure>
+<p>This figure also shows why <a href="#step-e5-predict-with-solvers">step E5</a> cuts the windows off: at <code>at</code> for the right channel, and one later for the left one, which is already known there. A prediction that used one sample more would see a real value in the encoder, and a 0 in the decoder.</p>
+<h2 id="the-loop-seen-from-the-decoder">The loop, seen from the decoder</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/adaptive.rs#L41"><code>CodeWindows::run</code></a></td></tr><tr><td>In</td><td>the same as in the encoder, but <code>windows</code> has zeros in place of the new samples, and <code>coder</code> is a <code>RangeDecoder</code></td></tr><tr><td>Out</td><td>nothing: the samples are now in <code>windows</code></td></tr><tr><td>Specification</td><td>section <a href="../SPEC.md#6-samples">6</a></td></tr></table></div>
+<p>These are the same lines as in <a href="#the-loop-over-the-samples">the encoder</a>, without the comments and the rounding:</p>
+<pre><code>let prediction = predictor.predict(own, other, other_error, at, limit);
+…
+let residual = residuals.code(coder, own[at].wrapping_sub(prediction));
+…
+let sample = i64::from(prediction.wrapping_add(residual));
+own[at] = sample.clamp(-limit, limit - 1) as i32;
+predictor.update(kernels, own, other, at);</code></pre>
+<p>Only the second line does something else, because <code>coder</code> is of another type. In the encoder, it writes the residual and returns it. In the decoder, it reads the residual and returns that.</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" role="img" aria-label="The numbers of our sample in the decoder, from the payload to the restored sample"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><rect class="pa" x="24" y="20" width="190" height="62" rx="6"></rect>
+<text class="ink bold" x="119.0" y="38.5" text-anchor="middle">Solvers and filters</text>
+<text class="dim small" x="119.0" y="55.5" text-anchor="middle">−585.36 + 43.83</text>
+<text class="dim small" x="119.0" y="72.5" text-anchor="middle">steps E5 and E6</text>
+<polyline class="none sn" points="214.0,51.0 490.0,51.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="496.0,51.0 488.8,54.5 488.8,47.5"></polygon>
+<rect class="pa" x="500" y="26" width="232" height="50" rx="6"></rect>
+<text class="ink bold" x="616.0" y="47.0" text-anchor="middle">Prediction −541</text>
+<text class="dim small" x="616.0" y="64.0" text-anchor="middle">rounded up</text>
+<rect class="pc" x="24" y="120" width="190" height="62" rx="6"></rect>
+<text class="ink bold" x="119.0" y="138.5" text-anchor="middle">The payload</text>
+<text class="dim small" x="119.0" y="155.5" text-anchor="middle">93,320 bytes read,</text>
+<text class="dim small" x="119.0" y="172.5" text-anchor="middle">the last 8 are in offset</text>
+<polyline class="none sn" points="214.0,151.0 236.0,151.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="242.0,151.0 234.8,154.5 234.8,147.5"></polygon>
+<rect class="pc" x="246" y="104" width="228" height="44" rx="6"></rect>
+<text class="ink bold" x="360.0" y="122.0" text-anchor="middle">12,782 of 32,768</text>
+<text class="dim small" x="360.0" y="139.0" text-anchor="middle">quotient 1</text>
+<rect class="pc" x="246" y="154" width="228" height="44" rx="6"></rect>
+<text class="ink bold" x="360.0" y="172.0" text-anchor="middle">part 8 of 16</text>
+<text class="dim small" x="360.0" y="189.0" text-anchor="middle">low bits 8</text>
+<polyline class="none sn" points="474.0,126.0 492.3,140.3" stroke-width="1.5"></polyline>
+<polygon class="dim" points="497.0,144.0 489.2,142.3 493.5,136.8"></polygon>
+<polyline class="none sn" points="474.0,176.0 492.3,161.7" stroke-width="1.5"></polyline>
+<polygon class="dim" points="497.0,158.0 493.5,165.2 489.2,159.7"></polygon>
+<rect class="pc" x="500" y="126" width="232" height="50" rx="6"></rect>
+<text class="ink bold" x="616.0" y="147.0" text-anchor="middle">Residual 12</text>
+<text class="dim small" x="616.0" y="164.0" text-anchor="middle">from number 1 × 16 + 8 = 24</text>
+<polyline class="none sn" points="616.0,176.0 616.0,220.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="616.0,226.0 612.5,218.8 619.5,218.8"></polygon>
+<polyline class="none sn" points="732.0,51.0 750.0,51.0 750.0,253.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="750.0,253.0 740.0,253.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="734.0,253.0 741.2,249.5 741.2,256.5"></polygon>
+<rect class="pb" x="500" y="228" width="232" height="50" rx="6"></rect>
+<text class="ink bold" x="616.0" y="249.0" text-anchor="middle">Sample −529</text>
+<text class="dim small" x="616.0" y="266.0" text-anchor="middle">−541 + 12</text>
+<polyline class="none sn" points="500.0,253.0 483.0,253.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="477.0,253.0 484.2,249.5 484.2,256.5"></polygon>
+<rect class="pa" x="246" y="228" width="228" height="50" rx="6"></rect>
+<text class="ink bold" x="360.0" y="249.0" text-anchor="middle">Everything learns from it</text>
+<text class="dim small" x="360.0" y="266.0" text-anchor="middle">step E10</text>
+<polyline class="none sa" points="246.0,253.0 8.0,253.0 8.0,51.0" stroke-width="1.5"></polyline>
+<polyline class="none sa" points="8.0,51.0 16.0,51.0" stroke-width="1.5"></polyline>
+<polygon class="a" points="22.0,51.0 14.8,54.5 14.8,47.5"></polygon>
+<text class="dim small" x="10" y="314" text-anchor="start">The blue line goes to the next sample.</text></svg>
+</div><figcaption>Our sample in the decoder. Only the green boxes run other code than in the encoder.</figcaption></figure>
+<h2 id="step-d5-predict">Step D5: predict</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/predictor.rs#L40"><code>Predictor::predict</code></a></td></tr><tr><td>In</td><td><code>own</code>, <code>other</code>, <code>other_error</code>, <code>at</code> and <code>limit</code>, the same as in the encoder</td></tr><tr><td>Out</td><td>the prediction, in units of 1/256 (<code>i64</code>)</td></tr><tr><td>State</td><td>that of steps E5 and E6</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#61-least-squares-prediction">6.1</a> and <a href="../SPEC.md#63-cascade-of-adaptive-filters">6.3</a></td></tr></table></div>
+<p>This is <a href="#step-e5-predict-with-solvers">step E5</a> and <a href="#step-e6-predict-with-filters">step E6</a> again. The decoder restored the 50,047 samples before ours, and its solvers and filters learned from each of them. So it has the same coefficients, weights and shares as the encoder had.</p>
+<p><strong>For our sample:</strong> the results are the same too, -585.36 from the solvers and 43.83 from the filters. <code>CodeWindows::run</code> then rounds the sum up to -541, as in <a href="#step-e7-round-and-subtract">step E7</a>.</p>
+<p>This is also why decoding can't be much faster than encoding. All the work of predicting and learning has to be done again.</p>
+<h2 id="step-d6-read-the-residual">Step D6: read the residual</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/residual.rs#L45"><code>ResidualModel::code</code></a>, which calls <a href="../crates/crab-codec/src/coder.rs#L245"><code>RangeDecoder::symbol</code></a> and <a href="../crates/crab-codec/src/coder.rs#L235"><code>RangeDecoder::raw</code></a></td></tr><tr><td>In</td><td><code>coder</code>; and <code>value</code>, which the decoder ignores</td></tr><tr><td>Out</td><td>the residual (<code>i32</code>)</td></tr><tr><td>State</td><td>the averages and tables of step E8; in the coder, <code>offset</code> and <code>range</code>, both 64 bits</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#64-residuals">6.4</a>, <a href="../SPEC.md#42-reading-raw-bits">4.2</a> and <a href="../SPEC.md#44-reading-one-of-16-symbols">4.4</a></td></tr></table></div>
+<p>First the model chooses a split and two tables. It has the same four averages as the encoder: 13.43, 16.08, 19.02 and 20.63. So it also splits after 4 bits, and takes tables 68 and 66. Only then does it ask the coder which quotient comes next.</p>
+<p><strong>What the decoder keeps.</strong> The encoder had <code>low</code> and <code>range</code>: where the interval starts, and how wide it is. The decoder has the same <code>range</code>. In place of <code>low</code>, it has <code>offset</code>, which tells how far the number in the file lies from the start of the interval. So it doesn't need to know <code>low</code> itself.</p>
+<p><strong>Reading the quotient.</strong> The decoder looks in which part of the table the number lies:</p>
+<pre><code>self.range &gt;&gt;= SYMBOL_BITS;
+// Only damaged input can exceed the range.
+let value = (self.offset / self.range).min((1 &lt;&lt; SYMBOL_BITS) - 1) as u16;
+let symbol: u16 = ends.iter().map(|&amp;end| u16::from(end &lt;= value)).sum();</code></pre>
+<p><code>value</code> is a place on the line of 32,768 parts. The quotient is the number of ends that are at or before that place. The code compares all 16 of them. That is faster than a search, because the processor doesn't have to guess where a search will stop.</p>
+<figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" role="img" aria-label="The place of the number in the file on the line of the table, and then in the part of the low bits"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="20" text-anchor="start">The range, divided by the averaged table</text>
+<rect class="pb" x="10.0" y="60" width="201.3" height="34" rx="1"></rect>
+<text class="ink bold" x="111.15" y="82" text-anchor="middle">0</text>
+<rect class="b" x="212.3" y="60" width="168.42" height="34" rx="1"></rect>
+<text class="bold" x="297.01" y="82" text-anchor="middle">1</text>
+<rect class="pb" x="381.72" y="60" width="134.09" height="34" rx="1"></rect>
+<text class="ink bold" x="449.26" y="82" text-anchor="middle">2</text>
+<rect class="pb" x="516.81" y="60" width="95.16" height="34" rx="1"></rect>
+<text class="ink bold" x="564.89" y="82" text-anchor="middle">3</text>
+<rect class="pb" x="612.97" y="60" width="61.17" height="34" rx="1"></rect>
+<text class="ink bold" x="644.05" y="82" text-anchor="middle">4</text>
+<rect class="pb" x="675.14" y="60" width="37.12" height="34" rx="1"></rect>
+<text class="ink bold" x="694.2" y="82" text-anchor="middle">5</text>
+<rect class="pb" x="713.26" y="60" width="18.29" height="34" rx="1"></rect>
+<rect class="pb" x="732.54" y="60" width="9.57" height="34" rx="1"></rect>
+<rect class="pb" x="743.11" y="60" width="3.02" height="34" rx="1"></rect>
+<rect class="pb" x="747.13" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="748.58" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.16" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.8" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.84" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.89" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.93" y="60" width="0.5" height="34" rx="1"></rect>
+<polyline class="none sn" points="298.7,38.0 298.7,53.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="298.7,59.0 295.2,51.8 302.1,51.8"></polygon>
+<text class="ink" x="306.66" y="48" text-anchor="start">offset is here: value 12,782</text>
+<text class="dim small" x="212.3" y="110" text-anchor="middle">8,958</text>
+<text class="dim small" x="381.72" y="110" text-anchor="middle">16,460</text>
+<polyline class="none sg" points="212.3,116.0 10.0,180.0" stroke-width="1.2"></polyline>
+<polyline class="none sg" points="381.7,116.0 750.0,180.0" stroke-width="1.2"></polyline>
+<rect class="pc" x="10.0" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="33.12" y="202" text-anchor="middle">0</text>
+<rect class="pc" x="56.25" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="79.38" y="202" text-anchor="middle">1</text>
+<rect class="pc" x="102.5" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="125.62" y="202" text-anchor="middle">2</text>
+<rect class="pc" x="148.75" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="171.88" y="202" text-anchor="middle">3</text>
+<rect class="pc" x="195.0" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="218.12" y="202" text-anchor="middle">4</text>
+<rect class="pc" x="241.25" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="264.38" y="202" text-anchor="middle">5</text>
+<rect class="pc" x="287.5" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="310.62" y="202" text-anchor="middle">6</text>
+<rect class="pc" x="333.75" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="356.88" y="202" text-anchor="middle">7</text>
+<rect class="c" x="380.0" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="small" x="403.12" y="202" text-anchor="middle">8</text>
+<rect class="pc" x="426.25" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="449.38" y="202" text-anchor="middle">9</text>
+<rect class="pc" x="472.5" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="495.62" y="202" text-anchor="middle">10</text>
+<rect class="pc" x="518.75" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="541.88" y="202" text-anchor="middle">11</text>
+<rect class="pc" x="565.0" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="588.12" y="202" text-anchor="middle">12</text>
+<rect class="pc" x="611.25" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="634.38" y="202" text-anchor="middle">13</text>
+<rect class="pc" x="657.5" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="680.62" y="202" text-anchor="middle">14</text>
+<rect class="pc" x="703.75" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="726.88" y="202" text-anchor="middle">15</text>
+<polyline class="none sn" points="387.2,158.0 387.2,173.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="387.2,179.0 383.7,171.8 390.7,171.8"></polygon>
+<text class="ink" x="395.21" y="168" text-anchor="start">and now here: part 8</text>
+<text class="ink bold" x="10" y="236" text-anchor="start">The part of quotient 1, divided into 16 equal parts</text>
+<text class="dim small" x="10" y="260" text-anchor="start">The number in the file never changes. The decoder only looks at it more and more closely.</text></svg>
+</div><figcaption>The same bars as in step E9, now read instead of written.</figcaption></figure>
+<p><strong>For our sample:</strong> <code>value</code> is 12,782. Only the first end, 8,958, is before that, because the second one is 16,460. So the quotient is 1.</p>
+<p>Then the decoder makes its interval smaller in the same way as the encoder did:</p>
+<pre><code>let (start, end) = interval(symbol, ends);
+self.offset -= self.range * start;
+self.range *= end - start;
+self.renormalize();</code></pre>
+<p>The encoder added <code>range × start</code> to <code>low</code>, and the decoder subtracts it from <code>offset</code>. Now the two tables learn that the quotient was 1, as they did in the encoder.</p>
+<p><strong>Reading the low bits.</strong> <code>raw</code> does the same with 16 equal parts. The number in the file lies in part 8, so the low bits are 8. The number of the residual is then 1 × 16 + 8 = 24, and <a href="../crates/crab-codec/src/coder.rs#L138"><code>from_number</code></a> makes that the residual 12.</p>
+<p><strong>A quotient of 15</strong> means "15 or more". Then the decoder first reads a second symbol from two other tables, and if needed the number of extra bits and the bits themselves, as in <a href="#step-e8-choose-probabilities">step E8</a>. In this frame, that happens 186 times.</p>
+<p><strong>The averages follow at the end.</strong> The four averages move towards the size 12, with the formula of step E8. Without this, the decoder would choose another split or other tables than the encoder at the next samples.</p>
+<p><strong>When bytes go in.</strong> As soon as <code>range</code> is smaller than 2^32, the decoder moves both numbers up by 32 bits, and puts the next 4 bytes of the payload in the empty place in <code>offset</code> (<a href="../crates/crab-codec/src/coder.rs#L209"><code>RangeDecoder::renormalize</code></a>). Its <code>range</code> is always the same as that of the encoder, so this happens at exactly the same samples. The decoder is always 8 bytes ahead: at our sample it has read 93,320 bytes, and the encoder had written 93,312 after the settings.</p>
+<p><strong>What about the input <code>value</code>?</strong> This is not the <code>value</code> in the excerpt above. The window has a 0 where our sample will be, so the loop calls this function with 0 - (-541) = 541. That number has no meaning. It is passed on to the coder, which ignores it: the parameter has no name in <code>RangeDecoder</code>, so the code can't use it by accident.</p>
+<h2 id="step-d7-restore-the-sample-and-learn">Step D7: restore the sample and learn</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/adaptive.rs#L41"><code>CodeWindows::run</code></a>, which calls <a href="../crates/crab-codec/src/predictor.rs#L54"><code>Predictor::update</code></a></td></tr><tr><td>In</td><td>the prediction and the residual</td></tr><tr><td>Out</td><td>the sample, in its place in the window</td></tr><tr><td>State</td><td>everything that steps E5 and E6 use</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#6-samples">6</a>, <a href="../SPEC.md#61-least-squares-prediction">6.1</a>, <a href="../SPEC.md#62-updating-the-coefficients">6.2</a> and <a href="../SPEC.md#63-cascade-of-adaptive-filters">6.3</a></td></tr></table></div>
+<p><strong>For our sample:</strong></p>
+<pre><code>sample = prediction + residual = -541 + 12 = -529</code></pre>
+<p>This is the exact opposite of the subtraction in <a href="#step-e7-round-and-subtract">step E7</a>, and gives the sample that we started with. It is limited to the possible values, which only matters for damaged input.</p>
+<p>The sample goes into the window, in the place of the 0. Then <code>Predictor::update</code> does <a href="#step-e10-learn">step E10</a>: the shares, the 944 weights and the 24 + 12 coefficients change in exactly the same way as in the encoder. The coefficients are included because our sample ends a block of 128. Now both are ready for the next sample.</p>
+<p>Everything depends on what came before. If one sample were wrong, all later predictions in this frame would be wrong too. That is one reason to keep frames short, and why each has its own checksums.</p>
+<h2 id="step-d8-undo-the-changes">Step D8: undo the changes</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/changes.rs#L171"><code>Changes::undo</code></a>, then <a href="../crates/crab-codec/src/changes.rs#L100"><code>Changes::copy_channels</code></a> and <a href="../crates/crab-codec/src/coder.rs#L192"><code>RangeDecoder::finish</code></a></td></tr><tr><td>In</td><td><code>coder</code>; <code>corrections</code>, how each amplified channel is corrected; <code>pair</code>, the channels; <code>windows</code>, with the decoded numbers</td></tr><tr><td>Out</td><td><code>out</code>, the packed samples of this window</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#3-frame-payload">3</a>, <a href="../SPEC.md#4-range-decoder">4</a> and <a href="../SPEC.md#5-changed-channels">5</a></td></tr></table></div>
+<p><code>undo</code> runs after each window, not once at the end. The corrections of a window come directly after its samples in the payload, so they have to be read before the next window. It does the opposite of <a href="#step-e3-find-changes">step E3</a>:</p>
+<div class=scroll><table><tr><th>Channel</th><th>How a decoded number becomes a sample</th></tr><tr><td><code>DENSE</code></td><td>it is the sample</td></tr><tr><td><code>SPARSE</code></td><td>look up the used value with this number</td></tr><tr><td><code>AMPLIFIED</code></td><td>multiply by the factor, and add the correction that follows in the payload</td></tr><tr><td><code>COPIED</code></td><td>copy the channel before it, once the whole frame is decoded</td></tr></table></div>
+<p>Then the unused bits are added again as zeros, with a shift. The samples are packed into <code>out</code>, first those of the left channel and then those of the right one. Each goes to its own place, so that left and right alternate in <code>out</code>.</p>
+<p>At the end of the frame, <code>finish</code> checks that the whole payload was used. The encoder leaves out zeros at the end, so the decoder may read up to 8 bytes too many.</p>
+<p><strong>In our frame:</strong> both channels are <code>DENSE</code> and there are no unused bits, so the samples are only packed. The decoder read 163,560 bytes, 7 more than there were. So the encoder had left out 7 zeros.</p>
+<h2 id="step-d9-check-and-return-the-audio">Step D9: check and return the audio</h2>
+<div class=scroll><table><tr><td>Function</td><td><a href="../crates/crab-codec/src/decoder.rs#L149"><code>Decoder::read</code></a>, which calls <a href="../crates/crab-codec/src/decoder.rs#L264"><code>Decoder::accept</code></a></td></tr><tr><td>In</td><td>nothing: it uses the state of the <code>Decoder</code></td></tr><tr><td>Out</td><td>a <a href="../crates/crab-codec/src/decoder.rs#L15"><code>Block</code></a> with interleaved samples (<code>Vec&lt;i32&gt;</code>) and their position, or <code>None</code> at the end</td></tr><tr><td>State</td><td>the next sample to return, and the hash of the audio so far</td></tr><tr><td>Specification</td><td>sections <a href="../SPEC.md#23-frames">2.3</a> and <a href="../SPEC.md#24-footer">2.4</a></td></tr></table></div>
+<p>The thread that decoded the frame first compares the packed samples with the CRC-32 from the frame header:</p>
+<pre><code>let valid = decoded.is_some()
+    &amp;&amp; (cfg!(fuzzing)
+        || crc32fast::hash(&amp;data) == header.audio_checksum);</code></pre>
+<p>This is the check of the decoder itself. The checksum of the payload showed that the bytes are right. This one shows that the calculations gave the same samples as in the encoder, for example on another processor. The fuzzer skips it, because its damaged frames would otherwise all be refused here.</p>
+<p><code>read</code> then takes the oldest frame from the queue. It compares its position with the end of the previous one, so that missing audio is noticed. If a frame in a damaged file starts too early, the part that was already returned is cut off. <code>accept</code> adds the packed samples to the BLAKE3 hash, unpacks them, and returns them.</p>
+<p>After the last frame comes the footer. It has the number of samples and the hash of all audio, and both must be right. The hash can only be compared if no audio was skipped:</p>
+<pre><code>if let Some(hasher) = &amp;self.hasher
+    &amp;&amp; hasher.finish() != footer.hash
+{
+    return Err(Error::HashMismatch);
+}</code></pre>
+<p><strong>Writing the result.</strong> <code>crab decode</code> calls <a href="../crates/crab-codec/src/wav.rs#L321"><code>write_wav</code></a>. If the original was a WAV file, that file is restored byte for byte, including everything around the audio, and compared with its own hash. Our recording was a FLAC file, so it becomes a new WAV file: a header of 44 bytes and 882,000 bytes of audio.</p>
+<h3 id="if-something-is-damaged">If something is damaged</h3>
+<p>Each part of the file has its own check, except the line of text, which is only for people. So the decoder can tell what is wrong and continue with the rest. Section <a href="../SPEC.md#25-damaged-files">2.5</a> of the specification has the rules.</p>
+<div class=scroll><table><tr><th>Check</th><th>Covers</th><th>If it fails</th></tr><tr><td>checksum of the file header</td><td>format and frame length</td><td>the copy in the footer can be used</td></tr><tr><td>checksum of a metadata block</td><td>tags, pictures and so on</td><td>that block is left out</td></tr><tr><td>checksum of the frame header</td><td>position and sizes</td><td>search for the next marker</td></tr><tr><td>CRC-32 of the payload</td><td>the compressed frame</td><td>search for the next marker</td></tr><tr><td>CRC-32 of the samples</td><td>the result of decoding</td><td>the frame is left out, as when its payload can't be decoded</td></tr><tr><td>checksum of the footer</td><td>length, hash and frame sizes</td><td>the file counts as incomplete</td></tr><tr><td>last 8 bytes: size of the footer and <code>BARC</code></td><td>finding the footer from the end</td><td>an error, but no audio is lost</td></tr><tr><td>BLAKE3 hash</td><td>all audio in the file</td><td>the audio is not what was encoded</td></tr></table></div>
+<p>If a frame is missing, <code>read</code> returns <code>DamagedAudio</code>, an <a href="../crates/crab-codec/src/error.rs#L5"><code>Error</code></a>, with the first missing position and the first one after the damage. The next call continues with the audio after the damage. So a damaged spot costs at most the frames that it touches, here 2 seconds each. <code>crab decode</code> stops at the first problem, unless it gets the option <code>--salvage</code>. Then it writes everything that is intact, with silence in place of what is missing.</p>
 <h2 id="why-this-is-lossless">Why this is lossless</h2>
-<p>The encoder uses rounded predictions, floating-point numbers and guesses. Still, every sample comes back exactly. This is the reasoning, with the place in the code for each part.</p>
+<p>Both parts use rounded predictions, floating-point numbers and guesses. Still, every sample comes back exactly. This is the reasoning, with the place in the code for each part. It is about <code>ADAPTIVE</code> frames, because <code>CONSTANT</code> and <code>VERBATIM</code> frames contain the samples themselves.</p>
 <figure><div class=scroll><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" role="img" aria-label="Encoder and decoder run the same loop with the same state, and differ only in one step"><style>
 .ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
 .pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
@@ -1745,22 +2299,22 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <polygon class="b" points="398.0,183.0 390.8,186.5 390.8,179.5"></polygon>
 <text class="b small" x="380" y="172" text-anchor="middle">file</text></svg>
 </div><figcaption>Both sides at our sample.</figcaption></figure>
-<p><strong>1. A wrong prediction does no harm.</strong> The file has <code>sample - prediction</code>, and the decoder calculates <code>prediction + residual</code>. For whole numbers, that is always the sample again, however bad the prediction is. A bad prediction only costs more bits. The decoder also limits the result to the values that the bit depth allows. That changes nothing, because step 1 refuses all other samples.</p>
+<p><strong>1. A wrong prediction does no harm.</strong> The file has <code>sample - prediction</code>, and the decoder calculates <code>prediction + residual</code>. For whole numbers, that is always the sample again, however bad the prediction is. A bad prediction only costs more bits. The decoder also limits the result to the values that the bit depth allows. That changes nothing, because <a href="#step-e1-fill-a-frame">step E1</a> refuses all other samples, and the changes of <a href="#step-e3-find-changes">step E3</a> keep them within the limits. For amplified channels, even a limited number would do no harm: the encoder calculates the corrections afterwards, from the numbers that the decoder will have.</p>
 <p><strong>2. Both sides make the same prediction.</strong> This is the hardest requirement. It holds step by step:</p>
 <ul><li>At the start of a frame, both sides have the same state: the settings from the payload, and starting values that are part of the format. The coefficients and weights start at 0, the shares in the mix at 1, the averages of the errors at small fixed values, and the tables with a guess.</li><li>If the state is the same before a sample, then the prediction and the tables are the same. So the decoder reads the right residual (see point 6), and gets the right sample.</li><li>Both sides learn from that same sample, so the state is the same before the next one.</li></ul>
 <p>So if it goes right for one sample, it goes right for the next one, up to the end of the frame.</p>
 <p><strong>3. Predictions use only what the decoder knows.</strong> In the encoder, the window also holds the real sample and those after it. A predictor that looked at them would work perfectly in the encoder, and fail in the decoder. This is where a bug could really break CRAB, so look closely at the three inputs:</p>
 <ul><li><strong>Samples:</strong> <code>LeastSquares::predict</code> first cuts the windows to <code>own[..at]</code> and <code>other[..at + self.ahead]</code>. Here <code>ahead</code> is 1 only for the second channel of a pair, because the first one is decoded just before it.</li><li><strong>Errors of the other channel:</strong> <code>other_error</code> belongs to the latest sample of the other channel that was already coded. Again, that is the same moment for the second channel, and the moment before for the first one.</li><li><strong>Split and tables:</strong> <code>ResidualModel::code</code> does have the residual, but chooses both from the averages before it looks at it.</li></ul>
-<p><strong>4. It is the same code.</strong> The trait <a href="../crates/crab-codec/src/coder.rs#L13"><code>Coder</code></a> has the same functions for encoding and decoding. The encoder writes the value that it is given. The decoder ignores that value, and returns the one that it reads. So <code>CodeWindows::run</code>, <code>ResidualModel::code</code> and all predictors exist only once, and can't get out of step.</p>
+<p><strong>4. It is the same code.</strong> The trait <a href="../crates/crab-codec/src/coder.rs#L13"><code>Coder</code></a> has the same functions for encoding and decoding. The encoder writes the value that it is given. The decoder ignores that value, and returns the one that it reads. So <code>CodeWindows::run</code>, <code>ResidualModel::code</code> and all predictors exist only once. A change to them always changes both sides. Only the long sums have several versions, for different processors (see point 5).</p>
 <p><strong>5. The same calculations on every computer.</strong> Floating-point numbers are rounded, but the IEEE 754 standard says exactly how for <code>+</code>, <code>-</code>, <code>×</code>, <code>÷</code> and the square root. CRAB uses only those, together with cutting off the fraction and converting between types of numbers, which are just as strictly defined (a number that is too large for a whole number type becomes the largest one that fits), always in a fixed order. This holds for the filters, the solvers, the probability tables, and undoing an amplification. Three things need extra care:</p>
 <ul><li><strong>Fused multiply-add</strong> rounds differently and isn't available everywhere, so CRAB avoids it.</li><li><strong>Vectors</strong> change the order of a sum. That is why the 16 separate sums in <code>Kernels::adapt</code> are part of the format. A processor with short vectors gets the same result as one with long vectors.</li><li><strong>Tiny numbers</strong> are replaced by 0 on some processors, if a program asks for that. The calculations are designed so that this doesn't change the result. For example, <code>age</code> itself replaces sums below 2^-63 by 0.</li></ul>
-<p><strong>6. The coder loses nothing.</strong> Each residual becomes a quotient and low bits, and back. Each of them has its own part of the range, never empty and never shared.</p>
-<p><strong>7. The changes of step 3 can be undone,</strong> with corrections where that would not be exact.</p>
+<p><strong>6. The coder loses nothing.</strong> Each residual becomes a quotient and low bits, and back. Each of them has its own part of the range, never empty and never shared, so the decoder can always tell which one it was. It also always finds the number in the right part. Each new interval lies inside the one before it, and <code>finish</code> chooses a number inside the last interval, so that number lies in all of them. The bytes that <code>finish</code> leaves out are zeros, which the decoder adds again.</p>
+<p><strong>7. The changes of step E3 can be undone,</strong> with corrections where that would not be exact.</p>
 <h3 id="and-if-there-is-a-bug">And if there is a bug?</h3>
 <p>Reasoning is good, but checking is better:</p>
 <ul><li><strong>While encoding:</strong> after writing a file, <code>crab encode</code> reads it back, decodes it, and compares it with the hash of the original audio (<a href="../crates/crab-cli/src/convert.rs#L33"><code>encode_file</code></a>). The file only gets its final name if that succeeds. This check is part of the command line program, not of the library. It is skipped with <code>--no-verify</code>, and when the output goes to a pipe, which can't be read back. It uses the same code on the same computer, so it can't find differences between computers. The last two points below are there for that.</li><li><strong>While decoding:</strong> the CRC-32 of every frame and the BLAKE3 hash of the whole file are compared with the decoded samples.</li><li><strong>In the tests:</strong> <code>all_processors_give_the_same_frame</code> compares the versions for different processors, and the fuzzer sends random audio through the encoder and back.</li><li><strong>With a second program:</strong> the reference decoder was written from the specification, in another language, and gives the same samples.</li></ul>
 <h2 id="functions-in-this-guide">Functions in this guide</h2>
-<div class=scroll><table><tr><th>Step</th><th>Function</th><th>In one line</th></tr><tr><td>1</td><td><a href="../crates/crab-codec/src/encoder.rs#L115"><code>Encoder::write</code></a></td><td>samples to packed frames</td></tr><tr><td>1</td><td><a href="../crates/crab-codec/src/encoder.rs#L203"><code>Encoder::start_frame</code></a></td><td>packed frame to a job in the pool</td></tr><tr><td>2</td><td><a href="../crates/crab-codec/src/frame.rs#L25"><code>encode_frame</code></a></td><td>packed frame to payload</td></tr><tr><td>3</td><td><a href="../crates/crab-codec/src/candidates.rs#L11"><code>find_changes</code></a></td><td>packed frame to <code>Changes</code></td></tr><tr><td>3</td><td><a href="../crates/crab-codec/src/changes.rs#L155"><code>Changes::apply</code></a></td><td>packed samples to numbers in a window</td></tr><tr><td>4</td><td><a href="../crates/crab-codec/src/frame.rs#L107"><code>Audio::encode_adaptive</code></a></td><td>packed frame and <code>Changes</code> to payload</td></tr><tr><td>5–10</td><td><a href="../crates/crab-codec/src/adaptive.rs#L41"><code>CodeWindows::run</code></a></td><td>one window to bits</td></tr><tr><td>5–6</td><td><a href="../crates/crab-codec/src/predictor.rs#L40"><code>Predictor::predict</code></a></td><td>past samples to a prediction</td></tr><tr><td>5</td><td><a href="../crates/crab-codec/src/least_squares.rs#L100"><code>LeastSquares::predict</code></a></td><td>past samples to the first prediction</td></tr><tr><td>6</td><td><a href="../crates/crab-codec/src/predictor.rs#L85"><code>Cascade::predict</code></a></td><td>past errors to the second prediction</td></tr><tr><td>8</td><td><a href="../crates/crab-codec/src/residual.rs#L45"><code>ResidualModel::code</code></a></td><td>residual to quotient and low bits</td></tr><tr><td>8</td><td><a href="../crates/crab-codec/src/choice.rs#L97"><code>code</code></a></td><td>quotient to a part of the range</td></tr><tr><td>9</td><td><a href="../crates/crab-codec/src/coder.rs#L121"><code>RangeEncoder::symbol</code></a></td><td>part of the range to bytes</td></tr><tr><td>10</td><td><a href="../crates/crab-codec/src/predictor.rs#L54"><code>Predictor::update</code></a></td><td>real sample to new state</td></tr><tr><td>10</td><td><a href="../crates/crab-codec/src/filter.rs#L74"><code>Filter::update</code></a></td><td>error to new weights</td></tr><tr><td>10</td><td><a href="../crates/crab-codec/src/least_squares.rs#L128"><code>LeastSquares::update</code></a></td><td>block of samples to new coefficients</td></tr><tr><td>11</td><td><a href="../crates/crab-codec/src/coder.rs#L47"><code>RangeEncoder::finish</code></a></td><td>last bytes of the payload</td></tr><tr><td>11</td><td><a href="../crates/crab-codec/src/container.rs#L202"><code>FrameHeader::new</code></a></td><td>payload to header with checksums</td></tr></table></div>
+<div class=scroll><table><tr><th>Step</th><th>Function</th><th>In one line</th></tr><tr><td>E1</td><td><a href="../crates/crab-codec/src/encoder.rs#L115"><code>Encoder::write</code></a></td><td>samples to packed frames</td></tr><tr><td>E1</td><td><a href="../crates/crab-codec/src/encoder.rs#L203"><code>Encoder::start_frame</code></a></td><td>packed frame to a job in the pool</td></tr><tr><td>E2</td><td><a href="../crates/crab-codec/src/frame.rs#L25"><code>encode_frame</code></a></td><td>packed frame to payload</td></tr><tr><td>E3</td><td><a href="../crates/crab-codec/src/candidates.rs#L11"><code>find_changes</code></a></td><td>packed frame to <code>Changes</code></td></tr><tr><td>E4</td><td><a href="../crates/crab-codec/src/frame.rs#L107"><code>Audio::encode_adaptive</code></a></td><td>packed frame and <code>Changes</code> to payload</td></tr><tr><td>E4</td><td><a href="../crates/crab-codec/src/changes.rs#L155"><code>Changes::apply</code></a></td><td>packed samples to numbers in a window</td></tr><tr><td>E5–E10</td><td><a href="../crates/crab-codec/src/adaptive.rs#L41"><code>CodeWindows::run</code></a></td><td>one window to bits</td></tr><tr><td>E5–E6</td><td><a href="../crates/crab-codec/src/predictor.rs#L40"><code>Predictor::predict</code></a></td><td>past samples to a prediction</td></tr><tr><td>E5</td><td><a href="../crates/crab-codec/src/least_squares.rs#L100"><code>LeastSquares::predict</code></a></td><td>past samples to the first prediction</td></tr><tr><td>E6</td><td><a href="../crates/crab-codec/src/predictor.rs#L85"><code>Cascade::predict</code></a></td><td>past errors to the second prediction</td></tr><tr><td>E8</td><td><a href="../crates/crab-codec/src/residual.rs#L45"><code>ResidualModel::code</code></a></td><td>residual to quotient and low bits</td></tr><tr><td>E8</td><td><a href="../crates/crab-codec/src/choice.rs#L97"><code>code</code></a></td><td>quotient to a part of the range</td></tr><tr><td>E9</td><td><a href="../crates/crab-codec/src/coder.rs#L121"><code>RangeEncoder::symbol</code></a></td><td>part of the range to bytes</td></tr><tr><td>E9</td><td><a href="../crates/crab-codec/src/coder.rs#L112"><code>RangeEncoder::raw</code></a></td><td>low bits to bytes</td></tr><tr><td>E10</td><td><a href="../crates/crab-codec/src/predictor.rs#L54"><code>Predictor::update</code></a></td><td>real sample to new state</td></tr><tr><td>E10</td><td><a href="../crates/crab-codec/src/filter.rs#L74"><code>Filter::update</code></a></td><td>error to new weights</td></tr><tr><td>E10</td><td><a href="../crates/crab-codec/src/least_squares.rs#L128"><code>LeastSquares::update</code></a></td><td>block of samples to new coefficients</td></tr><tr><td>E11</td><td><a href="../crates/crab-codec/src/coder.rs#L47"><code>RangeEncoder::finish</code></a></td><td>last bytes of the payload</td></tr><tr><td>E11</td><td><a href="../crates/crab-codec/src/container.rs#L202"><code>FrameHeader::new</code></a></td><td>payload to header with checksums</td></tr><tr><td>E11</td><td><a href="../crates/crab-codec/src/encoder.rs#L232"><code>Encoder::write_frame</code></a></td><td>finished frames to the file, in order</td></tr><tr><td>D1</td><td><a href="../crates/crab-codec/src/decoder.rs#L88"><code>Decoder::open</code></a></td><td>start of the file to format and metadata</td></tr><tr><td>D2</td><td><a href="../crates/crab-codec/src/container.rs#L464"><code>Source::next_item</code></a></td><td>bytes of the file to a frame</td></tr><tr><td>D3</td><td><a href="../crates/crab-codec/src/decoder.rs#L199"><code>Decoder::read_ahead</code></a></td><td>frames to jobs in the pool</td></tr><tr><td>D4</td><td><a href="../crates/crab-codec/src/frame.rs#L158"><code>decode_frame</code></a></td><td>payload to packed samples</td></tr><tr><td>D4</td><td><a href="../crates/crab-codec/src/frame.rs#L261"><code>decode_adaptive</code></a></td><td>settings and range-coded data to packed samples</td></tr><tr><td>D5–D7</td><td><a href="../crates/crab-codec/src/adaptive.rs#L41"><code>CodeWindows::run</code></a></td><td>bits to one window</td></tr><tr><td>D5</td><td><a href="../crates/crab-codec/src/predictor.rs#L40"><code>Predictor::predict</code></a></td><td>past samples to a prediction</td></tr><tr><td>D6</td><td><a href="../crates/crab-codec/src/residual.rs#L45"><code>ResidualModel::code</code></a></td><td>quotient and low bits to a residual</td></tr><tr><td>D6</td><td><a href="../crates/crab-codec/src/coder.rs#L245"><code>RangeDecoder::symbol</code></a></td><td>place in the range to a quotient</td></tr><tr><td>D6</td><td><a href="../crates/crab-codec/src/coder.rs#L235"><code>RangeDecoder::raw</code></a></td><td>place in the range to low bits</td></tr><tr><td>D7</td><td><a href="../crates/crab-codec/src/predictor.rs#L54"><code>Predictor::update</code></a></td><td>restored sample to new state</td></tr><tr><td>D8</td><td><a href="../crates/crab-codec/src/changes.rs#L171"><code>Changes::undo</code></a></td><td>numbers in a window to packed samples</td></tr><tr><td>D8</td><td><a href="../crates/crab-codec/src/changes.rs#L100"><code>Changes::copy_channels</code></a></td><td>copied channels to packed samples</td></tr><tr><td>D8</td><td><a href="../crates/crab-codec/src/coder.rs#L192"><code>RangeDecoder::finish</code></a></td><td>whether the payload was used completely</td></tr><tr><td>D9</td><td><a href="../crates/crab-codec/src/decoder.rs#L149"><code>Decoder::read</code></a></td><td>finished frames to samples in order</td></tr><tr><td>D9</td><td><a href="../crates/crab-codec/src/decoder.rs#L264"><code>Decoder::accept</code></a></td><td>packed samples to a <code>Block</code>, and to the hash</td></tr></table></div>
 <h2 id="keeping-this-guide-up-to-date">Keeping this guide up to date</h2>
 <p><code>python3 tools/documentation/build.py</code> makes the web page and the figures. It also finds the line of every function that the guide links to, and stops if a function, an excerpt or an important number no longer matches the code. After a change to the codec, add <code>--trace</code> to record the frame again, which takes about a minute.</p>
 </main>

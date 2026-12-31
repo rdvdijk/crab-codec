@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" role="img" aria-label="The place of the number in the file on the line of the table, and then in the part of the low bits"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="20" text-anchor="start">The range, divided by the averaged table</text>
+<rect class="pb" x="10.0" y="60" width="201.3" height="34" rx="1"></rect>
+<text class="ink bold" x="111.15" y="82" text-anchor="middle">0</text>
+<rect class="b" x="212.3" y="60" width="168.42" height="34" rx="1"></rect>
+<text class="bold" x="297.01" y="82" text-anchor="middle">1</text>
+<rect class="pb" x="381.72" y="60" width="134.09" height="34" rx="1"></rect>
+<text class="ink bold" x="449.26" y="82" text-anchor="middle">2</text>
+<rect class="pb" x="516.81" y="60" width="95.16" height="34" rx="1"></rect>
+<text class="ink bold" x="564.89" y="82" text-anchor="middle">3</text>
+<rect class="pb" x="612.97" y="60" width="61.17" height="34" rx="1"></rect>
+<text class="ink bold" x="644.05" y="82" text-anchor="middle">4</text>
+<rect class="pb" x="675.14" y="60" width="37.12" height="34" rx="1"></rect>
+<text class="ink bold" x="694.2" y="82" text-anchor="middle">5</text>
+<rect class="pb" x="713.26" y="60" width="18.29" height="34" rx="1"></rect>
+<rect class="pb" x="732.54" y="60" width="9.57" height="34" rx="1"></rect>
+<rect class="pb" x="743.11" y="60" width="3.02" height="34" rx="1"></rect>
+<rect class="pb" x="747.13" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="748.58" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.16" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.8" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.84" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.89" y="60" width="0.5" height="34" rx="1"></rect>
+<rect class="pb" x="749.93" y="60" width="0.5" height="34" rx="1"></rect>
+<polyline class="none sn" points="298.7,38.0 298.7,53.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="298.7,59.0 295.2,51.8 302.1,51.8"></polygon>
+<text class="ink" x="306.66" y="48" text-anchor="start">offset is here: value 12,782</text>
+<text class="dim small" x="212.3" y="110" text-anchor="middle">8,958</text>
+<text class="dim small" x="381.72" y="110" text-anchor="middle">16,460</text>
+<polyline class="none sg" points="212.3,116.0 10.0,180.0" stroke-width="1.2"></polyline>
+<polyline class="none sg" points="381.7,116.0 750.0,180.0" stroke-width="1.2"></polyline>
+<rect class="pc" x="10.0" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="33.12" y="202" text-anchor="middle">0</text>
+<rect class="pc" x="56.25" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="79.38" y="202" text-anchor="middle">1</text>
+<rect class="pc" x="102.5" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="125.62" y="202" text-anchor="middle">2</text>
+<rect class="pc" x="148.75" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="171.88" y="202" text-anchor="middle">3</text>
+<rect class="pc" x="195.0" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="218.12" y="202" text-anchor="middle">4</text>
+<rect class="pc" x="241.25" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="264.38" y="202" text-anchor="middle">5</text>
+<rect class="pc" x="287.5" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="310.62" y="202" text-anchor="middle">6</text>
+<rect class="pc" x="333.75" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="356.88" y="202" text-anchor="middle">7</text>
+<rect class="c" x="380.0" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="small" x="403.12" y="202" text-anchor="middle">8</text>
+<rect class="pc" x="426.25" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="449.38" y="202" text-anchor="middle">9</text>
+<rect class="pc" x="472.5" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="495.62" y="202" text-anchor="middle">10</text>
+<rect class="pc" x="518.75" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="541.88" y="202" text-anchor="middle">11</text>
+<rect class="pc" x="565.0" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="588.12" y="202" text-anchor="middle">12</text>
+<rect class="pc" x="611.25" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="634.38" y="202" text-anchor="middle">13</text>
+<rect class="pc" x="657.5" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="680.62" y="202" text-anchor="middle">14</text>
+<rect class="pc" x="703.75" y="180" width="44.25" height="34" rx="1"></rect>
+<text class="ink small" x="726.88" y="202" text-anchor="middle">15</text>
+<polyline class="none sn" points="387.2,158.0 387.2,173.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="387.2,179.0 383.7,171.8 390.7,171.8"></polygon>
+<text class="ink" x="395.21" y="168" text-anchor="start">and now here: part 8</text>
+<text class="ink bold" x="10" y="236" text-anchor="start">The part of quotient 1, divided into 16 equal parts</text>
+<text class="dim small" x="10" y="260" text-anchor="start">The number in the file never changes. The decoder only looks at it more and more closely.</text></svg>

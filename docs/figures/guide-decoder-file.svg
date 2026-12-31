@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 262" role="img" aria-label="The parts of the file, and the parts of our frame in it"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="18" text-anchor="start">The whole file: 418,169 bytes</text>
+<rect class="c" x="10.0" y="48" width="6.68" height="40" rx="1"></rect>
+<rect class="pn" x="17.68" y="48" width="295.7" height="40" rx="3"></rect>
+<text class="ink" x="166.53" y="73" text-anchor="middle">frame 0</text>
+<text class="dim small" x="17.68" y="104" text-anchor="start">4,339</text>
+<rect class="pa" x="315.38" y="48" width="287.53" height="40" rx="3"></rect>
+<text class="a bold" x="460.15" y="73" text-anchor="middle">frame 1</text>
+<text class="dim small" x="315.38" y="104" text-anchor="start">172,569</text>
+<polyline class="none sg" points="315.4,110.0 10.0,158.0" stroke-width="1"></polyline>
+<polyline class="none sg" points="602.9,110.0 750.0,158.0" stroke-width="1"></polyline>
+<rect class="pn" x="604.91" y="48" width="142.92" height="40" rx="3"></rect>
+<text class="ink" x="677.37" y="73" text-anchor="middle">frame 2</text>
+<text class="dim small" x="604.91" y="104" text-anchor="start">336,180</text>
+<rect class="b" x="747" y="48" width="3" height="40" rx="1"></rect>
+<text class="dim small" x="10" y="40" text-anchor="start">text, file header, metadata</text>
+<text class="b small" x="750" y="40" text-anchor="end">footer, 96 bytes</text>
+<rect class="pn" x="10" y="158" width="148" height="50" rx="6"></rect>
+<text class="ink bold" x="84.0" y="179.0" text-anchor="middle">Frame header</text>
+<text class="dim small" x="84.0" y="196.0" text-anchor="middle">28 bytes</text>
+<rect class="pc" x="160" y="158" width="168" height="50" rx="6"></rect>
+<text class="ink bold" x="244.0" y="179.0" text-anchor="middle">Settings</text>
+<text class="dim small" x="244.0" y="196.0" text-anchor="middle">30 bytes</text>
+<rect class="pa" x="330" y="158" width="418" height="50" rx="6"></rect>
+<text class="ink bold" x="539.0" y="179.0" text-anchor="middle">Quotients and low bits</text>
+<text class="dim small" x="539.0" y="196.0" text-anchor="middle">163,553 bytes, range coded</text>
+<text class="dim small" x="10" y="232" text-anchor="start">position, checksums</text>
+<polyline class="none sn" points="160.0,214.0 160.0,220.0 748.0,220.0 748.0,214.0" stroke-width="1.2"></polyline>
+<text class="dim small" x="454" y="238" text-anchor="middle">the payload: 163,583 bytes</text></svg>

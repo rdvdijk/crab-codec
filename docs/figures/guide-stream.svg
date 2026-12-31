@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 342" role="img" aria-label="Samples fill a buffer, frames are encoded on several threads, and written in order"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 324" role="img" aria-label="Samples fill a buffer, frames are encoded on several threads, and written in order"><style>
 .ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
 .pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
 .sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
@@ -46,8 +46,12 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <rect class="pn" x="552" y="226" width="198" height="50" rx="6"></rect>
 <text class="ink bold" x="651.0" y="247.0" text-anchor="middle">OrderedResults</text>
 <text class="dim small" x="651.0" y="264.0" text-anchor="middle">waits for the oldest frame</text>
-<polyline class="none sn" points="651.0,188.0 651.0,216.0" stroke-width="1.5"></polyline>
-<polygon class="dim" points="651.0,222.0 647.5,214.8 654.5,214.8"></polygon>
+<polyline class="none sn" points="750.0,57.0 757.0,57.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="750.0,111.0 757.0,111.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="750.0,165.0 757.0,165.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="757.0,57.0 757.0,251.0" stroke-width="1.5"></polyline>
+<polyline class="none sn" points="757.0,251.0 757.0,251.0" stroke-width="1.5"></polyline>
+<polygon class="dim" points="751.0,251.0 758.2,247.5 758.2,254.5"></polygon>
 <polyline class="none sn" points="552.0,251.0 502.0,251.0" stroke-width="1.5"></polyline>
 <polygon class="dim" points="496.0,251.0 503.2,247.5 503.2,254.5"></polygon>
 <rect class="pn" x="352" y="226" width="140" height="50" rx="6"></rect>
@@ -58,5 +62,4 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <rect class="pa" x="176" y="226" width="140" height="50" rx="6"></rect>
 <text class="ink bold" x="246.0" y="247.0" text-anchor="middle">Output</text>
 <text class="dim small" x="246.0" y="264.0" text-anchor="middle">the .crab file</text>
-<text class="dim small" x="10" y="312" text-anchor="start">The frames don&#x27;t need each other, so they can be encoded at the same time.</text>
-<text class="dim small" x="10" y="330" text-anchor="start">The file does not depend on the number of threads.</text></svg>
+<text class="dim small" x="10" y="312" text-anchor="start">The file does not depend on the number of threads.</text></svg>

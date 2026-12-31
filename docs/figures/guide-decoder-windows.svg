@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="The windows of the encoder and the decoder just before our sample"><style>
+.ink{fill:#191919}.dim{fill:#666}.a{fill:#257de0}.b{fill:#d1600a}.c{fill:#1c8a6a}.none{fill:none}
+.pa{fill:#257de022}.pb{fill:#d1600a22}.pc{fill:#1c8a6a22}.pn{fill:#8883}
+.sa{stroke:#257de0}.sb{stroke:#d1600a}.sc{stroke:#1c8a6a}.sn{stroke:#8f8f8f}.sg{stroke:#8884}
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12px}.bold{font-weight:600}
+.mono{font:14px ui-monospace,Consolas,monospace}
+@media(prefers-color-scheme:dark){.ink{fill:#efefef}.dim{fill:#a5a5a5}
+.a{fill:#4f9df2}.b{fill:#ee8434}.c{fill:#37b28c}.sa{stroke:#4f9df2}.sb{stroke:#ee8434}.sc{stroke:#37b28c}
+.pa{fill:#4f9df233}.pb{fill:#ee843433}.pc{fill:#37b28c33}}
+</style><text class="ink bold" x="10" y="22" text-anchor="start">Encoder</text>
+<text class="dim small" x="10" y="55" text-anchor="start">left</text>
+<rect class="pc" x="70" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="106" y="55" text-anchor="middle">−258</text>
+<rect class="pc" x="146" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="182" y="55" text-anchor="middle">−340</text>
+<rect class="pc" x="222" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="258" y="55" text-anchor="middle">−274</text>
+<rect class="pc" x="298" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="334" y="55" text-anchor="middle">−76</text>
+<rect class="pc" x="374" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="410" y="55" text-anchor="middle">263</text>
+<rect class="pc" x="450" y="32" width="72" height="36" rx="4"></rect>
+<text class="ink" x="486" y="55" text-anchor="middle">669</text>
+<rect class="pn" x="526" y="32" width="72" height="36" rx="4"></rect>
+<text class="dim" x="562" y="55" text-anchor="middle">1,155</text>
+<rect class="pn" x="602" y="32" width="72" height="36" rx="4"></rect>
+<text class="dim" x="638" y="55" text-anchor="middle">1,603</text>
+<rect class="pn" x="678" y="32" width="72" height="36" rx="4"></rect>
+<text class="dim" x="714" y="55" text-anchor="middle">1,857</text>
+<text class="dim small" x="10" y="97" text-anchor="start">right</text>
+<rect class="pa" x="70" y="74" width="72" height="36" rx="4"></rect>
+<text class="ink" x="106" y="97" text-anchor="middle">−957</text>
+<rect class="pa" x="146" y="74" width="72" height="36" rx="4"></rect>
+<text class="ink" x="182" y="97" text-anchor="middle">−1,239</text>
+<rect class="pa" x="222" y="74" width="72" height="36" rx="4"></rect>
+<text class="ink" x="258" y="97" text-anchor="middle">−1,354</text>
+<rect class="pa" x="298" y="74" width="72" height="36" rx="4"></rect>
+<text class="ink" x="334" y="97" text-anchor="middle">−1,269</text>
+<rect class="pa" x="374" y="74" width="72" height="36" rx="4"></rect>
+<text class="ink" x="410" y="97" text-anchor="middle">−991</text>
+<rect class="pb" x="450" y="74" width="72" height="36" rx="4"></rect>
+<text class="b bold" x="486" y="97" text-anchor="middle">−529</text>
+<rect class="pn" x="526" y="74" width="72" height="36" rx="4"></rect>
+<text class="dim" x="562" y="97" text-anchor="middle">82</text>
+<rect class="pn" x="602" y="74" width="72" height="36" rx="4"></rect>
+<text class="dim" x="638" y="97" text-anchor="middle">729</text>
+<rect class="pn" x="678" y="74" width="72" height="36" rx="4"></rect>
+<text class="dim" x="714" y="97" text-anchor="middle">1,276</text>
+<text class="ink bold" x="10" y="150" text-anchor="start">Decoder</text>
+<text class="dim small" x="10" y="183" text-anchor="start">left</text>
+<rect class="pc" x="70" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="106" y="183" text-anchor="middle">−258</text>
+<rect class="pc" x="146" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="182" y="183" text-anchor="middle">−340</text>
+<rect class="pc" x="222" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="258" y="183" text-anchor="middle">−274</text>
+<rect class="pc" x="298" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="334" y="183" text-anchor="middle">−76</text>
+<rect class="pc" x="374" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="410" y="183" text-anchor="middle">263</text>
+<rect class="pc" x="450" y="160" width="72" height="36" rx="4"></rect>
+<text class="ink" x="486" y="183" text-anchor="middle">669</text>
+<rect class="pn" x="526" y="160" width="72" height="36" rx="4"></rect>
+<text class="dim" x="562" y="183" text-anchor="middle">0</text>
+<rect class="pn" x="602" y="160" width="72" height="36" rx="4"></rect>
+<text class="dim" x="638" y="183" text-anchor="middle">0</text>
+<rect class="pn" x="678" y="160" width="72" height="36" rx="4"></rect>
+<text class="dim" x="714" y="183" text-anchor="middle">0</text>
+<text class="dim small" x="10" y="225" text-anchor="start">right</text>
+<rect class="pa" x="70" y="202" width="72" height="36" rx="4"></rect>
+<text class="ink" x="106" y="225" text-anchor="middle">−957</text>
+<rect class="pa" x="146" y="202" width="72" height="36" rx="4"></rect>
+<text class="ink" x="182" y="225" text-anchor="middle">−1,239</text>
+<rect class="pa" x="222" y="202" width="72" height="36" rx="4"></rect>
+<text class="ink" x="258" y="225" text-anchor="middle">−1,354</text>
+<rect class="pa" x="298" y="202" width="72" height="36" rx="4"></rect>
+<text class="ink" x="334" y="225" text-anchor="middle">−1,269</text>
+<rect class="pa" x="374" y="202" width="72" height="36" rx="4"></rect>
+<text class="ink" x="410" y="225" text-anchor="middle">−991</text>
+<rect class="pb" x="450" y="202" width="72" height="36" rx="4"></rect>
+<text class="b bold" x="486" y="225" text-anchor="middle">0</text>
+<rect class="pn" x="526" y="202" width="72" height="36" rx="4"></rect>
+<text class="dim" x="562" y="225" text-anchor="middle">0</text>
+<rect class="pn" x="602" y="202" width="72" height="36" rx="4"></rect>
+<text class="dim" x="638" y="225" text-anchor="middle">0</text>
+<rect class="pn" x="678" y="202" width="72" height="36" rx="4"></rect>
+<text class="dim" x="714" y="225" text-anchor="middle">0</text>
+<text class="dim small" x="106" y="262" text-anchor="middle">at − 5</text>
+<text class="dim small" x="182" y="262" text-anchor="middle">at − 4</text>
+<text class="dim small" x="258" y="262" text-anchor="middle">at − 3</text>
+<text class="dim small" x="334" y="262" text-anchor="middle">at − 2</text>
+<text class="dim small" x="410" y="262" text-anchor="middle">at − 1</text>
+<text class="b bold" x="486" y="262" text-anchor="middle">at</text>
+<text class="dim small" x="562" y="262" text-anchor="middle">at + 1</text>
+<text class="dim small" x="638" y="262" text-anchor="middle">at + 2</text>
+<text class="dim small" x="714" y="262" text-anchor="middle">at + 3</text>
+<text class="dim small" x="10" y="290" text-anchor="start">Blue and green: known to both sides. Grey: known only to the encoder. Orange: our sample, at place 928 of the window.</text></svg>

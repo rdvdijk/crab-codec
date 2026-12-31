@@ -25,14 +25,20 @@ class LoggingDecoder(crab.RangeDecoder):
     def __init__(self, data):
         super().__init__(data)
         self.log = []
+        self.states = []
+
+    def state(self):
+        return {"offset": str(self.offset), "range": str(self.range), "read": self.at}
 
     def raw(self, count):
+        self.states = [*self.states[-1:], self.state()]
         value = super().raw(count)
         self.log.append((value, 1, count))
         return value
 
     def symbol(self, a, limit_a, b, limit_b):
         self.tables = [list(a.numbers), list(b.numbers)]
+        self.states = [self.state()]
         end = [round(x * 0.5) for x in crab.f32s(map(float.__add__, *self.tables))]
         symbol = super().symbol(a, limit_a, b, limit_b)
         self.ends = end
@@ -117,6 +123,7 @@ class Follower:
                     self.example |= {
                         "second": second, "prediction": prediction, "residual": residual, "sample": sample,
                         "log": coder.log[logged:], "logged": logged, "ends": coder.ends, "tables": coder.tables,
+                        "decoder": [*coder.states, coder.state()],
                     }
                 self.count(i, sample, first, first_stage, cascade, residual, coder.log[logged:], split)
                 cascade.update(sample * 256 - first)
@@ -224,6 +231,7 @@ def record_guide():
         if chosen:
             steps[-1] |= {"after_low": str(encoder.low), "after_range": str(encoder.range), "after_bytes": len(encoder.out)}
     assert encoder.finish() == payload, "encoding the same symbols gave a different frame"
+    assert [state["range"] for state in example["decoder"]] == [*(step["range"] for step in steps), steps[-1]["after_range"]]
     example["coder"] = steps
 
     return {
@@ -233,5 +241,6 @@ def record_guide():
         "totals": follower.totals, "quotients": follower.quotients, "bits": follower.bits,
         "coefficients": follower.coefficients, "mix": follower.learned, "example": example,
         "used": [used_near_zero(channel) for channel in decoded],
-        "coded": len(log),
+        "coded": len(log), "wav_bytes": len(record.run("decode", "-q", "-", "-o", "-", data=file)),
+        "range_coded": {"bytes": size - len(settings), "read": follower.coder.at},
     }

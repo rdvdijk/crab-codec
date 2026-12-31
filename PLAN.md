@@ -345,7 +345,7 @@ Milestones 9 and 10 were planned before version 1.0, because they can change the
 A technical guide to the code, in [docs/implementation-guide.md](docs/implementation-guide.md).
 
 - [x] The encoder with the preset `normal`, with one real frame as the example
-- [ ] The decoder with the preset `normal`
+- [x] The decoder with the preset `normal`, with the same frame
 - [ ] The preset `fast`: stored coefficients and the ANS coder
 
 **Done when** a reader can follow every step of the encoder and the decoder in the code.

@@ -74,7 +74,7 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <rect class="pb" x="10.0" y="234" width="201.3" height="34" rx="1"></rect>
 <text class="ink bold" x="111.15" y="256" text-anchor="middle">0</text>
 <rect class="b" x="212.3" y="234" width="168.42" height="34" rx="1"></rect>
-<text class="ink bold" x="297.01" y="256" text-anchor="middle">1</text>
+<text class="bold" x="297.01" y="256" text-anchor="middle">1</text>
 <rect class="pb" x="381.72" y="234" width="134.09" height="34" rx="1"></rect>
 <text class="ink bold" x="449.26" y="256" text-anchor="middle">2</text>
 <rect class="pb" x="516.81" y="234" width="95.16" height="34" rx="1"></rect>

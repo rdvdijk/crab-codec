@@ -41,4 +41,4 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="dim small" x="10" y="164" text-anchor="start">Windows::advance keeps these</text>
 <text class="dim small" x="425" y="164" text-anchor="middle">Changes::apply adds these, as i32</text>
 <text class="dim small" x="10" y="200" text-anchor="start">Prediction at the first new sample already needs older ones: 16 in normal, and up to 32 in max.</text>
-<text class="dim small" x="10" y="218" text-anchor="start">One more is needed for the shortcut of step 10. Before the start of a frame, all 33 are 0.</text></svg>
+<text class="dim small" x="10" y="218" text-anchor="start">One more is needed for the shortcut of step E10. Before the start of a frame, all 33 are 0.</text></svg>

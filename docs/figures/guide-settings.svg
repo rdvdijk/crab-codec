@@ -24,18 +24,18 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="mono ink" x="343.0" y="28" text-anchor="middle">80</text>
 <text class="mono ink" x="417.0" y="28" text-anchor="middle">04</text>
 <text class="ink small" x="343.0" y="51" text-anchor="middle">solver A</text>
-<text class="dim small" x="343.0" y="65" text-anchor="middle">16, 128, 4</text>
+<text class="dim small" x="343.0" y="65" text-anchor="middle">16 · 128 · 4</text>
 <rect class="pa" x="455" y="10" width="219" height="26" rx="4"></rect>
 <text class="mono ink" x="491.0" y="28" text-anchor="middle">08</text>
 <text class="mono ink" x="565.0" y="28" text-anchor="middle">80</text>
 <text class="mono ink" x="639.0" y="28" text-anchor="middle">02</text>
 <text class="ink small" x="565.0" y="51" text-anchor="middle">solver B</text>
-<text class="dim small" x="565.0" y="65" text-anchor="middle">8, 128, 2</text>
-<rect class="pc" x="677" y="10" width="71" height="26" rx="4"></rect>
+<text class="dim small" x="565.0" y="65" text-anchor="middle">8 · 128 · 2</text>
+<rect class="pa" x="677" y="10" width="71" height="26" rx="4"></rect>
 <text class="mono ink" x="713.0" y="28" text-anchor="middle">03</text>
 <text class="ink small" x="713.0" y="51" text-anchor="middle">filters</text>
 <text class="dim small" x="713.0" y="65" text-anchor="middle">3</text>
-<rect class="pc" x="11" y="80" width="219" height="26" rx="4"></rect>
+<rect class="pa" x="11" y="80" width="219" height="26" rx="4"></rect>
 <text class="mono ink" x="28.5" y="98" text-anchor="middle">00</text>
 <text class="mono ink" x="65.5" y="98" text-anchor="middle">02</text>
 <text class="mono ink" x="102.5" y="98" text-anchor="middle">80</text>
@@ -43,8 +43,8 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="mono ink" x="176.5" y="98" text-anchor="middle">7c</text>
 <text class="mono ink" x="213.5" y="98" text-anchor="middle">15</text>
 <text class="ink small" x="121.0" y="121" text-anchor="middle">filter 1</text>
-<text class="dim small" x="121.0" y="135" text-anchor="middle">512, 128, 5500</text>
-<rect class="pc" x="233" y="80" width="219" height="26" rx="4"></rect>
+<text class="dim small" x="121.0" y="135" text-anchor="middle">512 · 128 · 5,500</text>
+<rect class="pa" x="233" y="80" width="219" height="26" rx="4"></rect>
 <text class="mono ink" x="250.5" y="98" text-anchor="middle">00</text>
 <text class="mono ink" x="287.5" y="98" text-anchor="middle">01</text>
 <text class="mono ink" x="324.5" y="98" text-anchor="middle">20</text>
@@ -52,8 +52,8 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="mono ink" x="398.5" y="98" text-anchor="middle">7c</text>
 <text class="mono ink" x="435.5" y="98" text-anchor="middle">15</text>
 <text class="ink small" x="343.0" y="121" text-anchor="middle">filter 2</text>
-<text class="dim small" x="343.0" y="135" text-anchor="middle">256, 32, 5500</text>
-<rect class="pc" x="455" y="80" width="219" height="26" rx="4"></rect>
+<text class="dim small" x="343.0" y="135" text-anchor="middle">256 · 32 · 5,500</text>
+<rect class="pa" x="455" y="80" width="219" height="26" rx="4"></rect>
 <text class="mono ink" x="472.5" y="98" text-anchor="middle">10</text>
 <text class="mono ink" x="509.5" y="98" text-anchor="middle">00</text>
 <text class="mono ink" x="546.5" y="98" text-anchor="middle">00</text>
@@ -61,7 +61,7 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="mono ink" x="620.5" y="98" text-anchor="middle">85</text>
 <text class="mono ink" x="657.5" y="98" text-anchor="middle">0b</text>
 <text class="ink small" x="565.0" y="121" text-anchor="middle">filter 3</text>
-<text class="dim small" x="565.0" y="135" text-anchor="middle">16, 0, 2949</text>
+<text class="dim small" x="565.0" y="135" text-anchor="middle">16 · 0 · 2,949</text>
 <rect class="pb" x="677" y="80" width="71" height="26" rx="4"></rect>
 <text class="mono ink" x="694.5" y="98" text-anchor="middle">00</text>
 <text class="mono ink" x="731.5" y="98" text-anchor="middle">00</text>

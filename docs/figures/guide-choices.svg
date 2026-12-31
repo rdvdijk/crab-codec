@@ -54,7 +54,7 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="dim small" x="143" y="262" text-anchor="start">choose takes the best Changes. In our frame nothing was found: DENSE</text>
 <rect class="pa" x="10" y="274" width="250" height="50" rx="6"></rect>
 <text class="ink bold" x="135.0" y="295.0" text-anchor="middle">encode</text>
-<text class="dim small" x="135.0" y="312.0" text-anchor="middle">steps 4 to 10</text>
+<text class="dim small" x="135.0" y="312.0" text-anchor="middle">steps E4 to E10</text>
 <polyline class="none sn" points="260.0,299.0 412.0,299.0" stroke-width="1.5"></polyline>
 <polygon class="dim" points="418.0,299.0 410.8,302.5 410.8,295.5"></polygon>
 <text class="dim small" x="338" y="292" text-anchor="middle">not larger</text>
