@@ -4,6 +4,7 @@
 //! Numbering only the used values makes the prediction errors smaller.
 
 use crate::coder::Coder;
+use crate::fit::log2;
 use crate::probability::Probability;
 
 /// The number of previous values whose use predicts the use of the next one.
@@ -29,8 +30,9 @@ impl UsedValues {
         (count > 0 && ((max - min) as usize) < count).then_some((min, max, count))
     }
 
-    /// Finds the used values, if skipping the others is likely to be worthwhile.
-    pub fn find(samples: impl Iterator<Item = i32> + Clone) -> Option<Self> {
+    /// Finds the used values, if skipping the others is likely to be worthwhile. Also gives how many
+    /// bits smaller that makes the usual samples.
+    pub fn find(samples: impl Iterator<Item = i32> + Clone) -> Option<(Self, f64)> {
         let (min, max, count) = Self::range(samples.clone())?;
         let mut used = vec![false; (max - min) as usize + 1];
         let mut total = 0;
@@ -47,8 +49,10 @@ impl UsedValues {
         if used_count * 20 >= center.len() * 19 {
             return None;
         }
+        let saved = log2(center.len() as f64) - log2(used_count.max(1) as f64);
         let values = (min..=max).zip(used).filter(|&(_, used)| used);
-        Some(Self::new(values.map(|(value, _)| value).collect()))
+        let values = Self::new(values.map(|(value, _)| value).collect());
+        Some((values, saved))
     }
 
     fn new(values: Vec<i32>) -> Self {
@@ -117,7 +121,7 @@ mod tests {
     fn regular_gaps_are_cheap_to_describe() {
         for (numerator, denominator) in [(3, 1), (3, 2), (137, 100)] {
             let samples = amplified(numerator, denominator);
-            let used = UsedValues::find(samples.iter().copied()).unwrap();
+            let used = UsedValues::find(samples.iter().copied()).unwrap().0;
             let mut encoder = RangeEncoder::new(Vec::new());
             UsedValues::code(&mut encoder, Some(&used), 1 << 15, samples.len());
             let bytes = encoder.finish();

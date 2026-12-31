@@ -189,6 +189,10 @@ impl Amplifier {
         let guess = (guess + if guess < 0.0 { -0.5 } else { 0.5 }) as i32;
         let distance = |number| (self.amplify(number).value - i64::from(sample)).unsigned_abs();
         let mut best = (distance(guess), guess);
+        // The results of other numbers are too far away to be nearer.
+        if (2 * best.0 + 2) as f64 <= self.gain.factor {
+            return guess;
+        }
         for number in [guess - 1, guess + 1] {
             if best.0 == 0 {
                 break;
@@ -254,22 +258,75 @@ impl Corrections {
     }
 }
 
+/// A gain that is likely to be worthwhile, and roughly what it does to each sample, in bits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Found {
+    pub gain: Gain,
+    /// How much smaller the sample becomes, including `cost`.
+    saved: f64,
+    /// The size of the corrections.
+    cost: f64,
+}
+
+impl Found {
+    /// Whether it is certain that the channel was amplified like this, and only once. Chance does
+    /// not make almost all samples fit. After several amplifications, more values are missing than
+    /// one factor explains.
+    ///
+    /// `missing` is how many bits smaller the samples become without the values that are not used.
+    pub fn is_certain(&self, missing: f64) -> bool {
+        self.cost < 0.05 && missing < self.saved + 0.1
+    }
+
+    /// Whether hardly any sample needs a correction.
+    fn is_exact(&self) -> bool {
+        self.cost < 0.002
+    }
+}
+
 /// Finds out whether a channel was amplified, if undoing that is likely to be worthwhile.
 ///
-/// The samples are in `-limit..limit`.
+/// The samples are in `-limit..limit`. See [`Found::is_certain`] for `missing`.
 ///
-/// There can be two answers, which only a comparison of the compressed sizes can tell apart.
-pub fn find(samples: impl Iterator<Item = i32> + Clone, limit: i64) -> [Option<Gain>; 2] {
+/// There can be two answers: a factor of more than 2, and one of less. Only a comparison of the
+/// compressed sizes can tell them apart.
+pub fn find(
+    samples: impl Iterator<Item = i32> + Clone,
+    limit: i64,
+    missing: f64,
+) -> [Option<Found>; 2] {
+    /// A wrong factor also seems to save up to about this number of bits, because corrections are
+    /// never larger than half a step.
+    const DOUBT: f64 = 0.8;
+
     let Some(peak) = gain::find_peak(samples.clone()) else {
         return [None; 2];
     };
     // Silence fits every factor, and does not become smaller.
     let samples: Vec<_> = samples.filter(|&sample| sample != 0).collect();
-    peak.steps()
-        .map(|step| find_near(&samples, &peak, step, limit))
+    let steps = peak.steps();
+    let large = find_near(&samples, &peak, steps[0], limit);
+    let is_clear = |large: &Found| {
+        let doubt = if large.is_certain(missing) {
+            0.0
+        } else {
+            DOUBT
+        };
+        large.saved > log2(steps[1]) + doubt
+    };
+    if large.as_ref().is_some_and(is_clear) {
+        return [large, None];
+    }
+    // Always fits if the large factor does, so that is not a reason to prefer it.
+    let small = find_near(&samples, &peak, steps[1], limit);
+    match (large, small) {
+        (Some(large), Some(small)) if large.saved > small.saved + DOUBT => [Some(large), None],
+        (Some(large), Some(small)) if small.saved > large.saved + DOUBT => [None, Some(small)],
+        both => both.into(),
+    }
 }
 
-fn find_near(samples: &[i32], peak: &Peak, step: f64, limit: i64) -> Option<Gain> {
+fn find_near(samples: &[i32], peak: &Peak, step: f64, limit: i64) -> Option<Found> {
     /// The least number of bits that each sample has to become smaller.
     const WORTHWHILE: f64 = 0.1;
     /// Less is not a reason to prefer a gain that comes later.
@@ -278,21 +335,13 @@ fn find_near(samples: &[i32], peak: &Peak, step: f64, limit: i64) -> Option<Gain
     const FEW: usize = 1 << 8;
     const MANY: usize = 1 << 12;
 
-    let some = |count| {
-        samples
-            .iter()
-            .copied()
-            .step_by(samples.len().div_ceil(count))
-    };
-    let best = |gains: &mut dyn Iterator<Item = Gain>, count| {
-        let mut best = (WORTHWHILE, None);
+    let better = |gains: &mut dyn Iterator<Item = Gain>, count, mut best: Option<Found>| {
+        let some = samples.iter().step_by(samples.len().div_ceil(count));
         for gain in gains.filter(Gain::is_valid) {
-            let saved = saved_bits(&gain, some(count), limit);
-            if saved > best.0 + CLEARLY {
-                best = (saved, Some(gain));
-            }
+            let least = best.map_or(WORTHWHILE, |best| best.saved) + CLEARLY;
+            best = try_gain(gain, some.clone(), limit, least).or(best);
         }
-        best.1
+        best
     };
     let measured = |gain: &Gain| Grid {
         step: gain.factor * gain.amplifier(limit).scale,
@@ -302,10 +351,20 @@ fn find_near(samples: &[i32], peak: &Peak, step: f64, limit: i64) -> Option<Gain
     let grids = [Rounding::Down.bias(), Rounding::Nearest.bias()]
         .map(|start| gain::fixed_grid(samples, peak, step, start));
     let gains = |method| grids.iter().map(move |grid| Gain::on(grid, method, limit));
-    let plain = best(&mut Method::all().flat_map(gains), FEW);
+    let plain = better(&mut Method::all().flat_map(gains), FEW, None);
+    let plain = plain.map(|likely| {
+        let grid = measured(&likely.gain).fit_step(samples);
+        (Gain::on(&grid, likely.gain.method, limit), grid)
+    });
+    let rough = plain.and_then(|(gain, _)| {
+        let some = samples.iter().step_by(samples.len().div_ceil(FEW));
+        try_gain(gain, some, limit, f64::NEG_INFINITY)
+    });
+    // The variants only matter if most samples fit.
+    let plain = plain.filter(|_| rough.is_none_or(|rough| rough.cost < 1.5));
+    let rough = rough.filter(|_| plain.is_none());
     // The rounding changes half of the samples, so it is certain. The rest changes only a few.
-    let plain = plain.into_iter().flat_map(|likely| {
-        let grid = measured(&likely).fit_step(samples);
+    let plain = plain.into_iter().flat_map(|(likely, grid)| {
         let methods = Method::all().filter(move |method| method.rounding == likely.method.rounding);
         methods.flat_map(move |method| {
             let gain = Gain::on(&grid, method, limit);
@@ -318,31 +377,32 @@ fn find_near(samples: &[i32], peak: &Peak, step: f64, limit: i64) -> Option<Gain
                 .map(move |factor| Gain { factor, ..gain })
         })
     });
+    let rough = rough.map(|rough| rough.gain);
+    let plain = better(&mut rough.into_iter().chain(plain), MANY, None);
+    // Most programs add no offset.
+    if plain.is_some_and(|plain| plain.is_exact()) {
+        return plain;
+    }
 
     let grid = gain::free_grid(samples, peak, step);
     let gains = Rounding::ALL.map(|rounding| Gain::with_offset(&grid, false, rounding));
-    let offset = best(&mut gains.into_iter(), FEW);
+    let offset = better(&mut gains.into_iter(), FEW, None);
     let offset = offset.into_iter().flat_map(|likely| {
+        let likely = likely.gain;
         let grid = measured(&likely).fit(samples);
         [false, true].map(|single| Gain::with_offset(&grid, single, likely.method.rounding))
     });
-    // Most programs add no offset, so that comes first.
-    best(&mut plain.chain(offset), MANY)
+    better(&mut offset.into_iter(), MANY, plain)
 }
 
-/// Roughly how many bits of each sample are saved.
-fn saved_bits(gain: &Gain, samples: impl Iterator<Item = i32>, limit: i64) -> f64 {
-    let amplifier = gain.amplifier(limit);
-    let (mut count, mut corrected, mut cost) = (0.0, 0.0, 0.0);
-    for sample in samples {
-        count += 1.0;
-        let number = amplifier.number(sample);
-        let correction = amplifier.amplify(number).value - i64::from(sample);
-        if let Some(bits) = correction.unsigned_abs().checked_ilog2() {
-            corrected += 1.0;
-            cost += 1.0 + 1.5 * f64::from(bits);
-        }
-    }
+/// Returns `None` if this saves at most `least` bits for each sample.
+fn try_gain<'a>(
+    gain: Gain,
+    samples: impl ExactSizeIterator<Item = &'a i32>,
+    limit: i64,
+    least: f64,
+) -> Option<Found> {
+    let count = samples.len() as f64;
     // Whether there is a correction.
     let entropy = |part: f64| {
         if part > 0.0 {
@@ -351,8 +411,27 @@ fn saved_bits(gain: &Gain, samples: impl Iterator<Item = i32>, limit: i64) -> f6
             0.0
         }
     };
-    cost += entropy(corrected) + entropy(count - corrected);
-    log2(gain.factor * amplifier.scale) - cost / count
+    let choices = |corrected: f64| entropy(corrected) + entropy(count - corrected);
+
+    let amplifier = gain.amplifier(limit);
+    let without_corrections = log2(gain.factor * amplifier.scale);
+    let most = (without_corrections - least) * count;
+    let (mut corrected, mut cost) = (0.0, 0.0);
+    for &sample in samples {
+        let number = amplifier.number(sample);
+        let correction = amplifier.amplify(number).value - i64::from(sample);
+        if let Some(bits) = correction.unsigned_abs().checked_ilog2() {
+            corrected += 1.0;
+            cost += 1.0 + 1.5 * f64::from(bits);
+            // The choices only get cheaper again if almost all other samples need a correction.
+            if cost + choices(corrected).min(count - corrected) >= most {
+                return None;
+            }
+        }
+    }
+    let cost = (cost + choices(corrected)) / count;
+    let saved = without_corrections - cost;
+    (saved > least).then_some(Found { gain, saved, cost })
 }
 
 #[cfg(test)]
@@ -400,10 +479,11 @@ mod tests {
                         offset: 0.0,
                     },
                 );
-                let found = find(samples.iter().copied(), LIMIT);
+                let found = find(samples.iter().copied(), LIMIT, 0.0);
                 let found = found
                     .into_iter()
                     .flatten()
+                    .map(|found| found.gain)
                     .find(|gain| (gain.factor - factor).abs() < 1e-6);
                 let found = found.unwrap_or_else(|| panic!("{method:?} {factor}"));
                 let wrong = corrections(&samples, found);
@@ -424,8 +504,8 @@ mod tests {
                     offset: 0.0,
                 },
             );
-            let [found, _] = find(samples.iter().copied(), LIMIT);
-            let found = found.unwrap();
+            let [found, _] = find(samples.iter().copied(), LIMIT, 0.0);
+            let found = found.unwrap().gain;
             assert!(
                 (found.factor / factor - 1.0).abs() < 1e-5,
                 "{found:?} {factor}"
@@ -448,9 +528,9 @@ mod tests {
                 offset,
             };
             let samples = amplify(&numbers(20), gain);
-            let found = find(samples.iter().copied(), LIMIT);
+            let found = find(samples.iter().copied(), LIMIT, 0.0);
             let found = found.into_iter().flatten();
-            let wrong = found.map(|gain| corrections(&samples, gain)).min();
+            let wrong = found.map(|found| corrections(&samples, found.gain)).min();
             assert!(
                 wrong.is_some_and(|wrong| wrong < 3_000),
                 "{rounding:?} {wrong:?}"
@@ -461,11 +541,11 @@ mod tests {
     #[test]
     fn other_audio_is_left_alone() {
         for bits in [12, 18, 23] {
-            assert_eq!(find(numbers(bits).into_iter(), LIMIT), [None; 2]);
+            assert_eq!(find(numbers(bits).into_iter(), LIMIT, 0.0), [None; 2]);
         }
-        assert_eq!(find([0; 50_000].into_iter(), LIMIT), [None; 2]);
+        assert_eq!(find([0; 50_000].into_iter(), LIMIT, 0.0), [None; 2]);
         let quieter = numbers(23).into_iter().map(|number| number / 3);
-        assert_eq!(find(quieter, LIMIT), [None; 2]);
+        assert_eq!(find(quieter, LIMIT, 0.0), [None; 2]);
     }
 
     /// Silence fits every factor, but does not become smaller.
@@ -480,7 +560,7 @@ mod tests {
             .collect();
         let silence = iter::repeat_n(0, 200_000);
         assert!(gain::find_peak(music.iter().copied()).is_some());
-        assert_eq!(find(silence.chain(music), LIMIT), [None; 2]);
+        assert_eq!(find(silence.chain(music), LIMIT, 0.0), [None; 2]);
     }
 
     #[test]

@@ -397,6 +397,7 @@ Milestones 9 and 10 were planned before version 1.0, because they can change the
 | 2026-12-30 | CRAB stays an experiment: no release, no final format, and no support in audio players. The README starts with this, and says that the project is fully vibe-coded with Claude Opus 5.6 |
 | 2026-12-30 | The version is `0.8.0` instead of `1.0.0-rc.1`. The second number is always the version of the format, and a test checks that |
 | 2026-12-30 | The concerts benchmark uses ten public concerts from archive.org instead of private recordings, so that anybody can repeat it. See [Results](#public-concerts-2026-12-30) |
+| 2026-12-31 | The encoder compares candidates for amplified audio on a quarter of each frame, and skips the comparison if there is no doubt. Affected recordings encode about 1.5 times as fast, and are 0.005% larger on average. See [Results](#faster-search-2026-12-31) |
 
 ## Results
 
@@ -988,4 +989,24 @@ Why encoding is slow for these five, in 25 seconds of each on one thread. A fram
 - **They seem to be amplified, or look like it.** All three 24-bit concerts have a real factor in at least some frames, and undoing it makes these clips 0.4 to 1.1% smaller. In the 1977 cassette, the factor that is found never helps.
 - **Finding the factor** takes 15 ms for each frame, or 5 ms for the cassette, instead of 1 ms.
 - **Trying the candidates** takes another 10 to 42 ms with `fast` and 12 to 60 ms with `normal`. There can be four of them, and each one is a complete frame.
-- **An experiment** compared the candidates on a quarter of each frame. `normal` went from 31× to 39× over all ten clips, and `fast` from 74× to 88×. But it sometimes chose the wrong one of two factors, which made the amplified concert 1.3% larger with `normal`. A better choice between factors is needed first.
+
+This led to a faster search. See [the next part](#faster-search-2026-12-31).
+
+### Faster search, 2026-12-31
+
+The encoder now finds the factor of amplified audio faster, and tries fewer candidates. The format stays the same.
+
+- **Comparing on a quarter.** The candidates are compared on every fourth part of a frame, instead of on all of it.
+- **Skipping what is certain.** If nearly all samples fit one factor, and that factor explains all unused values, the encoder uses it without a comparison.
+- **Two factors that both seem right.** All multiples of a large factor also fit a much smaller one, so the small one always looks perfect. The large one is used if it explains clearly more, and otherwise both are compared. Earlier versions of this rule made some recordings much larger, up to 27% in a clip of 12 seconds.
+
+All recordings of the live music corpus, 264 hours, compared with the version before:
+
+| Recordings | `fast` | `normal` |
+| --- | ---: | ---: |
+| All 2,574 | -0.0004% | not measured |
+| 388 where the search matters most | +0.0045% | +0.0058% |
+
+- **All of them came back exactly.** The size stayed exactly the same for 2,354 recordings with `fast`.
+- **Single recordings differ little.** The worst is 1.2% larger with `fast` and 0.6% larger with `normal`, and the best is 1.4% smaller with both. Four recordings with `fast` are more than 0.1% larger.
+- **The time to encode** clips of 12 seconds from the 388 recordings went from 303 to 187 seconds with `fast`, and from 674 to 452 seconds with `normal`, added up over all threads.

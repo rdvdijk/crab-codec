@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measures the concerts benchmark: a folder with one folder of FLAC files for each concert.
 
-Usage: measure.py [use|sizes|speed|memory|signal]... [--folder FOLDER]
+Usage: measure.py [use|sizes|speed|memory|signal]... [--only-crab] [--folder FOLDER]
 
 Download the concerts first, with tools/corpus/fetch.sh concerts. They are only read. Results go to
 target/recordings/<step>.json. Once all steps are there, they are combined in
@@ -176,7 +176,7 @@ def use(folder, items):
 
 
 def size_of(job):
-    folder, item, number = job
+    folder, item, number, known = job
     work = WORK / f"size-{number}"
     work.mkdir(parents=True, exist_ok=True)
     wav, back = work / "in.wav", work / "back.wav"
@@ -184,6 +184,9 @@ def size_of(job):
     expected = md5(wav)
     result = {"file": item["file"], "wav": wav.stat().st_size, "matches_flac_md5": expected == item["md5"], "sizes": {}}
     for name, extension, encoder, decoder in CODECS:
+        if name in known:
+            result["sizes"][name] = known[name]
+            continue
         output = work / f"out.{extension}"
         run(encoder, wav, output)
         run(decoder, output, back)
@@ -196,8 +199,22 @@ def size_of(job):
     return result
 
 
+def forget_crab():
+    """Keeps the sizes of the other codecs, for when only CRAB has changed."""
+    rows = json.loads((WORK / "sizes.json").read_text())
+    others = {
+        row["file"]: {name: size for name, size in row["sizes"].items() if not name.startswith("crab")}
+        for row in rows
+    }
+    (WORK / "others.json").write_text(json.dumps(others))
+    (WORK / "sizes.jsonl").unlink(missing_ok=True)
+
+
 def sizes(folder, items):
-    """Continues where an interrupted run stopped. Delete sizes.jsonl to measure everything again."""
+    """Continues where an interrupted run stopped. Delete sizes.jsonl and others.json to measure
+    everything again."""
+    others = WORK / "others.json"
+    others = json.loads(others.read_text()) if others.exists() else {}
     log = WORK / "sizes.jsonl"
     done = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
     known = {row["file"] for row in done}
@@ -206,7 +223,7 @@ def sizes(folder, items):
     total = sum(item["bytes"] for item in order)
     start, ready = time.time(), 0
     with ProcessPoolExecutor(WORKERS) as pool:
-        jobs = {pool.submit(size_of, (folder, item, n)): item for n, item in enumerate(order)}
+        jobs = {pool.submit(size_of, (folder, item, n, others.get(item["file"], {}))): item for n, item in enumerate(order)}
         for job in as_completed(jobs):
             done.append(job.result())
             with open(log, "a") as file:
@@ -337,6 +354,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("steps", nargs="*", metavar="STEP", help=", ".join(steps))
     parser.add_argument("--folder", type=Path, default=ROOT / "corpus/concerts")
+    parser.add_argument("--only-crab", action="store_true", help="measure sizes again, but keep those of the other codecs")
     args = parser.parse_args()
     if unknown := set(args.steps) - set(steps):
         parser.error(f"unknown step: {', '.join(unknown)}")
@@ -346,6 +364,8 @@ def main():
         parser.error(f"no FLAC files in {folder}")
     WORK.mkdir(parents=True, exist_ok=True)
     (WORK / "recordings.json").write_text(json.dumps(items, indent=1))
+    if args.only_crab:
+        forget_crab()
     for name in args.steps or steps:
         start = time.time()
         print(time.strftime("%H:%M:%S"), "starting", name, flush=True)

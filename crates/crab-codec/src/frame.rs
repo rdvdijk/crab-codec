@@ -1,7 +1,7 @@
 //! Frames: stretches of audio that can be decoded without any other data.
 
 use crate::adaptive::{self, CodeWindows};
-use crate::amplified::{self, Amplifier, Corrections, Gain};
+use crate::amplified::{self, Amplifier, Corrections, Found, Gain};
 use crate::ans::{AnsDecoder, AnsEncoder};
 use crate::coder::{Coder, RangeDecoder, RangeEncoder};
 use crate::fit;
@@ -73,50 +73,92 @@ fn encode_compressed(data: &[u8], packing: Packing, settings: &Settings) -> Vec<
             }
             find(channel).unwrap_or(Numbering::Dense)
         };
-        let numberings = (0..packing.channels).map(numbering).collect();
-        let changes = Changes {
+        Changes {
             packing,
             unused_bits,
-            numberings,
-        };
-        Audio { data, changes }
+            numberings: (0..packing.channels).map(numbering).collect(),
+        }
     };
-    let used = |channel| UsedValues::find(samples(channel)).map(Numbering::Sparse);
-    let channels = 0..packing.channels;
-    let gains: Vec<_> = channels
-        .map(|channel| amplified::find(samples(channel), limit))
+    let used: Vec<_> = (0..packing.channels)
+        .map(|channel| UsedValues::find(samples(channel)))
         .collect();
-    let gains = &gains;
-    let gain = |which: usize| move |channel: usize| gains[channel][which].map(Numbering::Amplified);
-
-    let unchanged = with(&|_| None);
-    let changed = [with(&used), with(&gain(0)), with(&gain(1))];
-    let is_changed = |audio: &Audio| {
-        let mut kinds = audio.kinds();
-        kinds.any(has_description)
+    let missing = |channel: usize| used[channel].as_ref().map_or(0.0, |&(_, saved)| saved);
+    let gains: Vec<_> = (0..packing.channels)
+        .map(|channel| amplified::find(samples(channel), limit, missing(channel)))
+        .collect();
+    let certain = |channel: usize| match gains[channel] {
+        [Some(found), None] | [None, Some(found)] if found.is_certain(missing(channel)) => {
+            Some(found)
+        }
+        _ => None,
     };
-    let changed: Vec<_> = changed.into_iter().filter(is_changed).collect();
-    if changed.is_empty() {
-        return unchanged.encode(settings);
+    let amplified = |found: Option<Found>| found.map(|found| Numbering::Amplified(found.gain));
+    let unchanged = with(&|channel| amplified(certain(channel)));
+    if (0..gains.len()).all(|channel| certain(channel).is_some()) {
+        return encode(data, &unchanged, settings);
+    }
+
+    let listed = |channel: usize| {
+        let (values, _) = used[channel].clone()?;
+        Some(Numbering::Sparse(values))
+    };
+    let mut candidates = vec![unchanged];
+    if used.iter().any(Option::is_some) {
+        candidates.push(with(&listed));
+    }
+    for which in 0..2 {
+        if gains.iter().any(|gains| gains[which].is_some()) {
+            candidates.push(with(&|channel| {
+                amplified(gains[channel][which].or(certain(channel)))
+            }));
+        }
     }
     // Skipped values can be chance, and smaller numbers can be harder to predict.
-    let candidates = std::iter::once(unchanged).chain(changed);
+    let best = choose(data, &candidates, settings);
+    encode(data, &candidates[best], settings)
+}
+
+/// The candidate that gives the smallest frame.
+fn choose(data: &[u8], candidates: &[Changes], settings: &Settings) -> usize {
+    if candidates.len() == 1 {
+        return 0;
+    }
+    // Much quicker than the real settings, and almost as good at telling what is best.
+    let quick = match settings {
+        Settings::Stored => Settings::Stored,
+        Settings::Adaptive(settings) => Settings::Adaptive(Adaptive {
+            solvers: settings.solvers.iter().copied().take(1).collect(),
+            filters: Vec::new(),
+        }),
+    };
+    let moment_bytes = candidates[0].packing.moment_bytes();
+    let parts = some_parts(data, moment_bytes);
+    let scale = data.len() as f64 / parts.len() as f64;
+    let size = |candidate: &Changes| {
+        let description =
+            |data: &[u8]| candidate.description_size(data.len() / moment_bytes) as f64;
+        let samples = encode(&parts, candidate, &quick).len() as f64 - description(&parts);
+        description(data) + samples * scale
+    };
+    let sizes: Vec<_> = candidates.iter().map(size).collect();
+    (0..sizes.len())
+        .min_by(|&a, &b| sizes[a].total_cmp(&sizes[b]))
+        .expect("there is at least one")
+}
+
+/// A quarter of the samples, in parts from everywhere in the frame. All samples of a short frame.
+fn some_parts(data: &[u8], moment_bytes: usize) -> Vec<u8> {
+    const PART: usize = 1 << 12;
+    let parts = data.chunks(PART * moment_bytes);
+    let every = if parts.len() < 16 { 1 } else { 4 };
+    parts.step_by(every).flatten().copied().collect()
+}
+
+fn encode(data: &[u8], changes: &Changes, settings: &Settings) -> Vec<u8> {
+    let audio = Audio { data, changes };
     match settings {
-        Settings::Stored => candidates
-            .map(|audio| audio.encode_stored())
-            .min_by_key(Vec::len)
-            .expect("there is at least one"),
-        Settings::Adaptive(settings) => {
-            // Much quicker than the real settings, and almost as good at telling what is best.
-            let quick = Adaptive {
-                solvers: settings.solvers.iter().copied().take(1).collect(),
-                filters: Vec::new(),
-            };
-            candidates
-                .min_by_key(|audio| audio.encode_adaptive(&quick).len())
-                .expect("there is at least one")
-                .encode_adaptive(settings)
-        }
+        Settings::Stored => audio.encode_stored(),
+        Settings::Adaptive(settings) => audio.encode_adaptive(settings),
     }
 }
 
@@ -170,6 +212,23 @@ struct Changes {
 }
 
 impl Changes {
+    fn kinds(&self) -> impl Iterator<Item = u8> {
+        self.numberings.iter().map(Numbering::kind)
+    }
+
+    fn is_described(&self) -> bool {
+        self.kinds().any(has_description)
+    }
+
+    /// The number of bytes that describe the changes in a frame.
+    fn description_size(&self, samples: usize) -> usize {
+        let mut coder = RangeEncoder::new(Vec::new());
+        for numbering in &self.numberings {
+            numbering.write(&mut coder, self.limit(), samples);
+        }
+        coder.finish().len()
+    }
+
     fn limit(&self) -> i64 {
         limit(self.packing, self.unused_bits)
     }
@@ -277,33 +336,22 @@ impl Changes {
 
 struct Audio<'a> {
     data: &'a [u8],
-    changes: Changes,
+    changes: &'a Changes,
 }
 
 impl Audio<'_> {
-    fn encode(&self, settings: &Settings) -> Vec<u8> {
-        match settings {
-            Settings::Stored => self.encode_stored(),
-            Settings::Adaptive(settings) => self.encode_adaptive(settings),
-        }
-    }
-
     fn samples(&self) -> usize {
         self.data.len() / self.changes.packing.moment_bytes()
     }
 
-    fn kinds(&self) -> impl Iterator<Item = u8> {
-        self.changes.numberings.iter().map(Numbering::kind)
-    }
-
     fn encode_stored(&self) -> Vec<u8> {
         let mut out = vec![STORED, self.changes.unused_bits as u8];
-        out.extend(self.kinds());
+        out.extend(self.changes.kinds());
 
         let (limit, samples) = (self.changes.limit(), self.samples());
         let mut coder =
             AnsEncoder::new(stored::TYPICAL_STEPS * self.changes.packing.channels.min(2));
-        if self.kinds().any(has_description) {
+        if self.changes.is_described() {
             for numbering in &self.changes.numberings {
                 numbering.write(&mut coder, limit, samples);
             }
@@ -349,7 +397,7 @@ impl Audio<'_> {
                 out.extend(field.to_le_bytes());
             }
         }
-        out.extend(self.kinds());
+        out.extend(self.changes.kinds());
 
         let (limit, samples) = (self.changes.limit(), self.samples());
         let mut coder = RangeEncoder::new(out);

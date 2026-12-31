@@ -112,7 +112,7 @@ Before the real work starts, the encoder looks for five special cases:
 - **Amplification:** a list is often too long, especially for 24-bit audio. But if a recording was made louder afterwards, the values follow a simple rule: with a factor of 3.16, they are about 3.16 apart. CRAB finds the factor and stores the samples from before, which are smaller. The decoder makes them louder again, in exactly the way the original program did. Where the result still differs, such as at peaks that were cut off, CRAB stores a correction.
 - **Copies:** in a mono recording that was stored as stereo, both channels are the same. CRAB stores such a channel only once.
 
-For unused values and amplification, the encoder can't know in advance what gives the smallest file. It compresses the frame in each way, also without changes, and uses the way that gives the smallest result. The slower presets compare with a simple version of their method, which takes less time.
+For unused values and amplification, the encoder often can't know in advance what gives the smallest file. It then compresses a quarter of the frame in each way, also without changes, and uses the way that seems to give the smallest result. The slower presets compare with a simple version of their method, which takes less time. If nearly all samples fit one factor, and it explains all unused values, there is no doubt, and the encoder skips the comparison.
 
 If nothing helps, as with pure noise, the samples are stored as they are. This is a **verbatim** frame. It makes sure that a frame never gets much larger than the original audio.
 
