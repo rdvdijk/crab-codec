@@ -67,6 +67,8 @@ mod adaptive;
 mod amplified;
 mod ans;
 mod buffers;
+mod candidates;
+mod changes;
 mod checksum;
 mod choice;
 mod coder;

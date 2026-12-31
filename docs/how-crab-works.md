@@ -544,7 +544,7 @@ The **General** sections stay the same when CRAB changes. This table shows what 
 | Chapter | Source files in `crates/crab-codec/src` | In [SPEC.md](../SPEC.md) |
 | --- | --- | --- |
 | Digital audio | `format.rs`, `wav.rs`, `flac.rs`, `original.rs` | 2 and 9 |
-| Frames | `encoder.rs` (length), `frame.rs`, `sparse.rs` (unused values), `amplified.rs` and `gain.rs` (amplification) | 3 and 5 |
+| Frames | `encoder.rs` (length), `frame.rs`, `changes.rs`, `candidates.rs` (comparing), `sparse.rs` (unused values), `amplified.rs` and `gain.rs` (amplification) | 3 and 5 |
 | Prediction, pairs of channels | `least_squares.rs`, `stored.rs` | 6 and 7 |
 | Adaptive prediction | `adaptive.rs`, `least_squares.rs`, `filter.rs`, `predictor.rs` | 6 |
 | Stored coefficients | `stored.rs`, `fit.rs` | 7 |

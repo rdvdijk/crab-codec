@@ -1,14 +1,16 @@
 //! Frames: stretches of audio that can be decoded without any other data.
 
 use crate::adaptive::{self, CodeWindows};
-use crate::amplified::{self, Amplifier, Corrections, Found, Gain};
 use crate::ans::{AnsDecoder, AnsEncoder};
-use crate::coder::{Coder, RangeDecoder, RangeEncoder};
+use crate::candidates::find_changes;
+use crate::changes::{
+    AMPLIFIED, COPIED, Changes, DENSE, SPARSE, Windows, has_description, limit, read_numberings,
+};
+use crate::coder::{RangeDecoder, RangeEncoder};
 use crate::fit;
 use crate::packed::{Packing, read_sample};
 use crate::settings::{Adaptive, Filter, Settings, Solver};
 use crate::simd;
-use crate::sparse::UsedValues;
 use crate::stored::{self, Averages, CodePart};
 use std::ops::RangeInclusive;
 
@@ -18,15 +20,6 @@ const ADAPTIVE: u8 = 1;
 const CONSTANT: u8 = 2;
 const CONSTANT_BYTES: usize = 3;
 const STORED: u8 = 3;
-
-/// Kinds of channels in a compressed frame.
-const DENSE: u8 = 0;
-/// Renumbered with [`UsedValues`].
-const SPARSE: u8 = 1;
-/// Divided by a [`Gain`].
-const AMPLIFIED: u8 = 2;
-/// The same as the channel before it, so nothing else is stored.
-const COPIED: u8 = 3;
 
 /// Encodes packed samples of at most 24 bits.
 pub fn encode_frame(data: &[u8], packing: Packing, settings: &Settings) -> Vec<u8> {
@@ -42,7 +35,8 @@ pub fn encode_frame(data: &[u8], packing: Packing, settings: &Settings) -> Vec<u
         }
         return out;
     }
-    let compressed = encode_compressed(data, packing, settings);
+    let changes = find_changes(data, packing, settings);
+    let compressed = encode(data, &changes, settings);
     if compressed.len() <= data.len() {
         return compressed;
     }
@@ -55,282 +49,12 @@ pub fn encode_frame(data: &[u8], packing: Packing, settings: &Settings) -> Vec<u
     out
 }
 
-fn encode_compressed(data: &[u8], packing: Packing, settings: &Settings) -> Vec<u8> {
-    let mut used = 0;
-    for sample in packing.unpack(data) {
-        used |= sample;
-        if used & 1 == 1 {
-            break;
-        }
-    }
-    let unused_bits = used.trailing_zeros();
-    let limit = limit(packing, unused_bits);
-    let samples = |channel| packing.channel(data, channel).map(|s| s >> unused_bits);
-    let with = |find: &dyn Fn(usize) -> Option<Numbering>| {
-        let numbering = |channel| {
-            if channel > 0 && samples(channel).eq(samples(channel - 1)) {
-                return Numbering::Copied;
-            }
-            find(channel).unwrap_or(Numbering::Dense)
-        };
-        Changes {
-            packing,
-            unused_bits,
-            numberings: (0..packing.channels).map(numbering).collect(),
-        }
-    };
-    let used: Vec<_> = (0..packing.channels)
-        .map(|channel| UsedValues::find(samples(channel)))
-        .collect();
-    let missing = |channel: usize| used[channel].as_ref().map_or(0.0, |&(_, saved)| saved);
-    let gains: Vec<_> = (0..packing.channels)
-        .map(|channel| amplified::find(samples(channel), limit, missing(channel)))
-        .collect();
-    let certain = |channel: usize| match gains[channel] {
-        [Some(found), None] | [None, Some(found)] if found.is_certain(missing(channel)) => {
-            Some(found)
-        }
-        _ => None,
-    };
-    let amplified = |found: Option<Found>| found.map(|found| Numbering::Amplified(found.gain));
-    let unchanged = with(&|channel| amplified(certain(channel)));
-    if (0..gains.len()).all(|channel| certain(channel).is_some()) {
-        return encode(data, &unchanged, settings);
-    }
-
-    let listed = |channel: usize| {
-        let (values, _) = used[channel].clone()?;
-        Some(Numbering::Sparse(values))
-    };
-    let mut candidates = vec![unchanged];
-    if used.iter().any(Option::is_some) {
-        candidates.push(with(&listed));
-    }
-    for which in 0..2 {
-        if gains.iter().any(|gains| gains[which].is_some()) {
-            candidates.push(with(&|channel| {
-                amplified(gains[channel][which].or(certain(channel)))
-            }));
-        }
-    }
-    // Skipped values can be chance, and smaller numbers can be harder to predict.
-    let best = choose(data, &candidates, settings);
-    encode(data, &candidates[best], settings)
-}
-
-/// The candidate that gives the smallest frame.
-fn choose(data: &[u8], candidates: &[Changes], settings: &Settings) -> usize {
-    if candidates.len() == 1 {
-        return 0;
-    }
-    // Much quicker than the real settings, and almost as good at telling what is best.
-    let quick = match settings {
-        Settings::Stored => Settings::Stored,
-        Settings::Adaptive(settings) => Settings::Adaptive(Adaptive {
-            solvers: settings.solvers.iter().copied().take(1).collect(),
-            filters: Vec::new(),
-        }),
-    };
-    let moment_bytes = candidates[0].packing.moment_bytes();
-    let parts = some_parts(data, moment_bytes);
-    let scale = data.len() as f64 / parts.len() as f64;
-    let size = |candidate: &Changes| {
-        let description =
-            |data: &[u8]| candidate.description_size(data.len() / moment_bytes) as f64;
-        let samples = encode(&parts, candidate, &quick).len() as f64 - description(&parts);
-        description(data) + samples * scale
-    };
-    let sizes: Vec<_> = candidates.iter().map(size).collect();
-    (0..sizes.len())
-        .min_by(|&a, &b| sizes[a].total_cmp(&sizes[b]))
-        .expect("there is at least one")
-}
-
-/// A quarter of the samples, in parts from everywhere in the frame. All samples of a short frame.
-fn some_parts(data: &[u8], moment_bytes: usize) -> Vec<u8> {
-    const PART: usize = 1 << 12;
-    let parts = data.chunks(PART * moment_bytes);
-    let every = if parts.len() < 16 { 1 } else { 4 };
-    parts.step_by(every).flatten().copied().collect()
-}
-
-fn encode(data: &[u8], changes: &Changes, settings: &Settings) -> Vec<u8> {
+/// Encodes a frame with exactly these changes, whether they help or not.
+pub fn encode(data: &[u8], changes: &Changes, settings: &Settings) -> Vec<u8> {
     let audio = Audio { data, changes };
     match settings {
         Settings::Stored => audio.encode_stored(),
         Settings::Adaptive(settings) => audio.encode_adaptive(settings),
-    }
-}
-
-/// How the samples of a channel were made smaller before they were predicted.
-enum Numbering {
-    Dense,
-    Sparse(UsedValues),
-    Amplified(Gain),
-    Copied,
-}
-
-impl Numbering {
-    fn kind(&self) -> u8 {
-        match self {
-            Self::Dense => DENSE,
-            Self::Sparse(_) => SPARSE,
-            Self::Amplified(_) => AMPLIFIED,
-            Self::Copied => COPIED,
-        }
-    }
-
-    fn write(&self, coder: &mut impl Coder, limit: i64, samples: usize) {
-        match self {
-            Self::Dense | Self::Copied => {}
-            Self::Sparse(used) => {
-                UsedValues::code(coder, Some(used), limit, samples);
-            }
-            Self::Amplified(gain) => {
-                Gain::code(coder, Some(gain));
-            }
-        }
-    }
-
-    /// Returns `None` if the input is invalid.
-    fn read(coder: &mut impl Coder, kind: u8, limit: i64, samples: usize) -> Option<Self> {
-        Some(match kind {
-            DENSE => Self::Dense,
-            SPARSE => Self::Sparse(UsedValues::code(coder, None, limit, samples)?),
-            COPIED => Self::Copied,
-            _ => Self::Amplified(Gain::code(coder, None)?),
-        })
-    }
-}
-
-/// What was changed in the samples of a frame before they were predicted.
-struct Changes {
-    packing: Packing,
-    unused_bits: u32,
-    /// For each channel.
-    numberings: Vec<Numbering>,
-}
-
-impl Changes {
-    fn kinds(&self) -> impl Iterator<Item = u8> {
-        self.numberings.iter().map(Numbering::kind)
-    }
-
-    fn is_described(&self) -> bool {
-        self.kinds().any(has_description)
-    }
-
-    /// The number of bytes that describe the changes in a frame.
-    fn description_size(&self, samples: usize) -> usize {
-        let mut coder = RangeEncoder::new(Vec::new());
-        for numbering in &self.numberings {
-            numbering.write(&mut coder, self.limit(), samples);
-        }
-        coder.finish().len()
-    }
-
-    fn limit(&self) -> i64 {
-        limit(self.packing, self.unused_bits)
-    }
-
-    /// Channels that are predicted from each other. The last one may be alone.
-    fn pairs(&self) -> Vec<Vec<usize>> {
-        let is_coded = |&channel: &usize| !matches!(self.numberings[channel], Numbering::Copied);
-        let coded: Vec<_> = (0..self.numberings.len()).filter(is_coded).collect();
-        coded.chunks(2).map(Vec::from).collect()
-    }
-
-    /// Fills in the channels that are the same as the one before.
-    fn copy_channels(&self, out: &mut [u8]) {
-        let size = self.packing.sample_bytes();
-        for (channel, numbering) in self.numberings.iter().enumerate() {
-            if matches!(numbering, Numbering::Copied) {
-                let start = channel * size;
-                for moment in out.chunks_exact_mut(self.packing.moment_bytes()) {
-                    moment.copy_within(start - size..start, start);
-                }
-            }
-        }
-    }
-
-    /// One for each channel that was amplified.
-    fn corrections(&self, pair: &[usize]) -> Vec<Option<(Amplifier, Corrections)>> {
-        let corrections = |numbering: &Numbering| match numbering {
-            Numbering::Amplified(gain) => Some((gain.amplifier(self.limit()), Corrections::new())),
-            _ => None,
-        };
-        pair.iter()
-            .map(|&i| corrections(&self.numberings[i]))
-            .collect()
-    }
-
-    /// Codes where the samples that start `data` differ from the amplified numbers in `windows`.
-    fn write_corrections(
-        &self,
-        coder: &mut impl Coder,
-        corrections: &mut [Option<(Amplifier, Corrections)>],
-        pair: &[usize],
-        windows: &Windows,
-        data: &[u8],
-    ) {
-        for (lane, (channel, corrections)) in pair.iter().copied().zip(corrections).enumerate() {
-            let Some((amplifier, corrections)) = corrections else {
-                continue;
-            };
-            coder.set_lane(lane);
-            let numbers = windows.channels[lane][windows.padding..].iter();
-            let coded = numbers.zip(self.packing.channel(data, channel));
-            let coded = coded.map(|(&number, sample)| {
-                let amplified = amplifier.amplify(number);
-                let sample = i64::from(sample >> self.unused_bits);
-                let correction = (sample - amplified.value) as i32;
-                (number, amplified, correction)
-            });
-            let any = coded.clone().any(|(.., correction)| correction != 0);
-            if corrections.code_any(coder, any) {
-                for (number, amplified, correction) in coded {
-                    corrections.code(coder, number, &amplified, correction);
-                }
-            }
-        }
-    }
-
-    /// Undoes the changes and packs the samples of a pair into `out`.
-    fn undo(
-        &self,
-        coder: &mut impl Coder,
-        corrections: &mut [Option<(Amplifier, Corrections)>],
-        pair: &[usize],
-        windows: &Windows,
-        out: &mut [u8],
-    ) {
-        let limit = self.limit();
-        for (lane, (channel, corrections)) in pair.iter().copied().zip(corrections).enumerate() {
-            let numbers = windows.channels[lane][windows.padding..].iter();
-            let shift = |sample: i32| sample << self.unused_bits;
-            if let Some((amplifier, corrections)) = corrections {
-                coder.set_lane(lane);
-                let any = corrections.code_any(coder, false);
-                let samples = numbers.map(|&number| {
-                    let amplified = amplifier.amplify(number);
-                    let correction = if any {
-                        corrections.code(coder, number, &amplified, 0)
-                    } else {
-                        0
-                    };
-                    let sample = amplified.value + i64::from(correction);
-                    // Only damaged input can exceed the limit.
-                    shift(sample.clamp(-limit, limit - 1) as i32)
-                });
-                self.packing.set_channel(out, channel, samples);
-            } else if let Numbering::Sparse(used) = &self.numberings[channel] {
-                let samples = numbers.map(|&number| shift(used.value(number)));
-                self.packing.set_channel(out, channel, samples);
-            } else {
-                let samples = numbers.map(|&sample| shift(sample));
-                self.packing.set_channel(out, channel, samples);
-            }
-        }
     }
 }
 
@@ -352,9 +76,7 @@ impl Audio<'_> {
         let mut coder =
             AnsEncoder::new(stored::TYPICAL_STEPS * self.changes.packing.channels.min(2));
         if self.changes.is_described() {
-            for numbering in &self.changes.numberings {
-                numbering.write(&mut coder, limit, samples);
-            }
+            self.changes.write_numberings(&mut coder, samples);
             coder.finish_run(1, &mut out);
         }
         for pair in &self.changes.pairs() {
@@ -364,7 +86,7 @@ impl Audio<'_> {
             for start in (0..samples).step_by(stored::PART) {
                 windows.advance();
                 let data = &self.data[start * self.changes.packing.moment_bytes()..];
-                self.unpack(pair, data, &mut windows);
+                self.changes.apply(pair, data, &mut windows);
                 let blocks = fit::find_blocks(&windows.channels);
                 let coded = simd::run(CodePart {
                     coder,
@@ -401,9 +123,7 @@ impl Audio<'_> {
 
         let (limit, samples) = (self.changes.limit(), self.samples());
         let mut coder = RangeEncoder::new(out);
-        for numbering in &self.changes.numberings {
-            numbering.write(&mut coder, limit, samples);
-        }
+        self.changes.write_numberings(&mut coder, samples);
         for pair in &self.changes.pairs() {
             let mut states = adaptive::states(settings, pair.len());
             let mut corrections = self.changes.corrections(pair);
@@ -411,7 +131,7 @@ impl Audio<'_> {
             for start in (0..samples).step_by(adaptive::WINDOW) {
                 windows.advance();
                 let data = &self.data[start * self.changes.packing.moment_bytes()..];
-                self.unpack(pair, data, &mut windows);
+                self.changes.apply(pair, data, &mut windows);
                 simd::run(CodeWindows {
                     coder: &mut coder,
                     windows: &mut windows.channels,
@@ -423,64 +143,6 @@ impl Audio<'_> {
             }
         }
         coder.finish()
-    }
-
-    /// Adds the samples that start `data` to windows without new samples.
-    fn unpack(&self, pair: &[usize], data: &[u8], windows: &mut Windows) {
-        let Changes {
-            packing,
-            unused_bits,
-            numberings,
-        } = &self.changes;
-        for (channel, window) in pair.iter().copied().zip(&mut windows.channels) {
-            let samples = packing.channel(data, channel).take(windows.length);
-            let samples = samples.map(|sample| sample >> unused_bits);
-            match &numberings[channel] {
-                Numbering::Dense | Numbering::Copied => window.extend(samples),
-                Numbering::Sparse(used) => window.extend(samples.map(|s| used.number(s))),
-                Numbering::Amplified(gain) => {
-                    let amplifier = gain.amplifier(self.changes.limit());
-                    window.extend(samples.map(|sample| amplifier.number(sample)));
-                }
-            }
-        }
-    }
-}
-
-/// A part of one or two channels: the `padding` samples before it, then at most `length` new ones.
-struct Windows {
-    channels: Vec<Vec<i32>>,
-    padding: usize,
-    length: usize,
-}
-
-impl Windows {
-    fn new(channels: usize, padding: usize, length: usize) -> Self {
-        let window = || {
-            let mut window = Vec::with_capacity(padding + length);
-            window.resize(padding, 0);
-            window
-        };
-        Self {
-            channels: (0..channels).map(|_| window()).collect(),
-            padding,
-            length,
-        }
-    }
-
-    /// Makes room for new samples.
-    fn advance(&mut self) {
-        for window in &mut self.channels {
-            window.drain(..window.len() - self.padding);
-        }
-    }
-
-    /// Makes room for new samples, and adds zeros in their place.
-    fn advance_empty(&mut self, samples: usize) {
-        self.advance();
-        for window in &mut self.channels {
-            window.resize(self.padding + samples, 0);
-        }
     }
 }
 
@@ -539,11 +201,6 @@ pub fn sample_range(bits: u32) -> RangeInclusive<i32> {
     -limit..=limit - 1
 }
 
-/// Samples without their unused bits are in `-limit..limit`.
-fn limit(packing: Packing, unused_bits: u32) -> i64 {
-    1 << (packing.bits - unused_bits - 1)
-}
-
 /// Reads the unused bits, and gives the limit of the samples without them.
 fn read_unused_bits(input: &mut Input, packing: Packing) -> Option<(u32, i64)> {
     let unused_bits = u32::from(input.byte()?);
@@ -556,21 +213,6 @@ fn read_kinds<'a>(input: &mut Input<'a>, packing: Packing) -> Option<&'a [u8]> {
         .iter()
         .all(|kind| matches!(*kind, DENSE | SPARSE | AMPLIFIED | COPIED));
     (known && kinds[0] != COPIED).then_some(kinds)
-}
-
-/// Whether more about a channel is stored before the samples.
-fn has_description(kind: u8) -> bool {
-    matches!(kind, SPARSE | AMPLIFIED)
-}
-
-fn read_numberings(
-    coder: &mut impl Coder,
-    kinds: &[u8],
-    limit: i64,
-    samples: usize,
-) -> Option<Vec<Numbering>> {
-    let read = |&kind| Numbering::read(coder, kind, limit, samples);
-    kinds.iter().map(read).collect()
 }
 
 fn decode_stored(
