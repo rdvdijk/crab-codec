@@ -76,7 +76,7 @@ For a lossless codec, the bitrate says nothing about the quality, because the qu
 - WAV files are restored byte for byte, including everything in the file that is not audio.
 - FLAC files are accepted as input. The audio and the tags are kept, but the FLAC file itself can't be restored.
 
-The violin recording needs 882,000 bytes without compression, 470,511 bytes as the FLAC file in this project, and 418,017 bytes with CRAB's normal preset.
+The violin recording needs 882,000 bytes without compression, 470,511 bytes as the FLAC file in this project, and 418,169 bytes with CRAB's normal preset.
 
 > **Similar:** WavPack, Monkey's Audio, OptimFROG and Sac also restore a WAV file byte for byte. FLAC does so with the option `--keep-foreign-metadata`.
 >
@@ -297,7 +297,7 @@ This is a real sample from the recording, with the preset `normal`:
 
 The encoder and the decoder must get exactly the same prediction, even on different processors. That is not obvious. Numbers with decimals are rounded in a computer, and the order of the calculations changes the rounding.
 
-CRAB uses only operations for which a worldwide standard (IEEE 754) fixes every digit of the result: add, subtract, multiply, divide and square root. The specification also fixes their order. The tests run on processors from Intel or AMD (x86-64) and on ARM64 in an emulator, and compare every byte.
+CRAB uses only operations for which a worldwide standard (IEEE 754) fixes every digit of the result: add, subtract, multiply, divide and square root. The specification also fixes their order. The tests run on processors from Intel or AMD (x86-64) and on ARM64, and compare every byte.
 
 > **Similar:** every lossless codec needs this. FLAC, WavPack and Monkey's Audio predict with whole numbers only, and so does CRAB's preset `fast`.
 >
@@ -489,6 +489,8 @@ A **preset** is a set of choices with a name. More calculations give better pred
 
 The past samples are those of the channel itself plus those of the other channel, for the longest part of the predictor. The speeds are multiples of the playing speed: at 60 ×, one minute of music takes one second. They were measured on a laptop with an Intel i7-12700H. The sizes are for recordings that were not used while CRAB was designed.
 
+They are compared with `flac -8 -e -p`, because it makes nearly the smallest files that FLAC can. Most people use `flac -8` or the default setting instead. With `flac -8`, files are only about 0.1% larger, and encoding is about 25 times as fast.
+
 ![Size against decoding speed of CRAB and other lossless codecs](figures/trade-off.svg)
 
 *Lower is smaller, and further to the right is faster. The sizes are compared with `flac -8 -e -p`. Each step on the horizontal axis is twice as fast as the one before.*
@@ -557,7 +559,7 @@ The **General** sections stay the same when CRAB changes. This table shows what 
 python3 tools/documentation/build.py
 ```
 
-After a change to the codec, this also follows the recording again. It takes about three minutes:
+After a change to the codec, this also follows the recording again. It takes less than a minute:
 
 ```sh
 python3 tools/documentation/build.py --trace

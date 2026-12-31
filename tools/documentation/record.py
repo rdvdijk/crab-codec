@@ -2,7 +2,7 @@
 """Records what CRAB does with a real recording, for the figures in docs/how-crab-works.md.
 
 It encodes an excerpt with the real program, and follows the reference decoder step by step. This
-takes about two minutes, so build.py keeps the result in target/documentation.
+takes about half a minute, so build.py keeps the result in target/documentation.
 """
 
 import json

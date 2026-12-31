@@ -163,7 +163,7 @@ def home_page(runs):
 </ul>
 <h2>Results</h2>
 {latest_results(runs)}
-<p>The baseline is <code>{BASELINE}</code>, FLAC with settings that make small files. The reports also compare speed and memory use, and other codecs.</p>""",
+<p>The baseline is <code>{BASELINE}</code>, which makes nearly the smallest files that FLAC can. With the more common <code>flac -8</code>, files are only about 0.1% larger, and encoding is about 25 times as fast. The reports also compare speed and memory use, and other codecs.</p>""",
     )
 
 

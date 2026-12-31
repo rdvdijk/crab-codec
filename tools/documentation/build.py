@@ -2,7 +2,7 @@
 """Draws the figures for docs/how-crab-works.md, and makes docs/how-crab-works.html from it.
 
     python3 tools/documentation/build.py            after a change to the text or the figures
-    python3 tools/documentation/build.py --trace    after a change to the codec, about 3 minutes
+    python3 tools/documentation/build.py --trace    after a change to the codec, less than a minute
 """
 
 import html

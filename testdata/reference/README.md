@@ -16,6 +16,7 @@ Small `.crab` files for testing decoders. Together they use every frame type and
 | `clicks`, `clicks-fast` | Loud clicks in quiet 24-bit audio, which reach the limits of the arithmetic |
 | `gaps-in-one-channel`, `gaps-fast` | One renumbered channel and one normal channel |
 | `amplified`, `amplified-fast` | Three channels with an amplification that is undone, each calculated in another way, with corrections |
+| `copies`, `copies-fast` | Five channels, two of which are copies of the one before. Two others have an amplification with an offset |
 | `silence-in-one-channel` | One channel without sound, except at the end |
 | `fade-to-silence` | Sound, and then silence for so long that the sums of the solvers become 0 |
 | `unused-bits` | 16-bit audio stored as 24-bit |
@@ -25,4 +26,4 @@ Small `.crab` files for testing decoders. Together they use every frame type and
 | `no-filters`, `eight-filters`, `longest-filter` | Filter settings that no preset uses |
 | `excessive-predictions` | Predictions so large that they are replaced by 0 |
 
-The recordings in `violin-fast`, `violin-normal`, `piano-max`, `unused-bits`, `speech-mono`, `longest-filter`, `four-solvers`, `amplified`, `amplified-fast`, `silence-in-one-channel`, `gaps-fast` and `gaps-in-one-channel` are parts of the [test audio](../README.md) and keep the licences listed there. The last three are changed versions of `violin-live-16bit`, and the amplified ones are changed versions of `speech-24bit-mono`. The other files are generated.
+The recordings in `violin-fast`, `violin-normal`, `piano-max`, `unused-bits`, `speech-mono`, `longest-filter`, `four-solvers`, `amplified`, `amplified-fast`, `copies`, `copies-fast`, `silence-in-one-channel`, `gaps-fast` and `gaps-in-one-channel` are parts of the [test audio](../README.md) and keep the licences listed there. The last three are changed versions of `violin-live-16bit`, and the amplified ones and the copies are changed versions of `speech-24bit-mono`. The other files are generated.

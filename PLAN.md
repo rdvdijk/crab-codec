@@ -2,7 +2,7 @@
 
 Plan and progress tracker for `crab-codec`, a lossless audio codec written in Rust.
 
-**Status:** milestone 0 is done, except that the CI workflow has not run yet, because the project is not on GitHub so far. Milestones 1 to 7 are done, and so is milestone 8 apart from a test on macOS. CRAB is an experiment that will not be released, so the [format](SPEC.md), now version 8, can change at any time.
+**Status:** milestones 0 to 8 are done, and the tests pass on GitHub for Linux, Windows and macOS. CRAB is an experiment that will not be released, so the [format](SPEC.md), now version 8, can change at any time.
 
 Checkboxes track progress. Items marked *(proposed)* are my defaults and open to change. Unresolved choices are listed under [Open questions](#open-questions).
 
@@ -53,7 +53,8 @@ PCM → split into frames → per frame, in parallel:
 - About 2 seconds per frame, or 4 seconds for `max`. When this was chosen, frames of 4 seconds saved 0.1% more but took almost twice as much memory, and frames of 1 second cost 0.2%.
 - Frame types: silence/constant, compressed, and raw PCM. The raw fallback means incompressible audio grows only by the size of the headers.
 - Detect unused low bits, for example 16-bit audio stored as 24-bit.
-- Renumber the samples of a channel when it skips many values, which digital gain can cause. The encoder keeps this only if the frame gets smaller.
+- Renumber the samples of a channel when it skips many values, or undo the amplification that caused the gaps. The encoder compares the candidates on a quarter of the frame, unless a factor is certain.
+- Store a channel that is the same as the one before it only once.
 
 ### Prediction
 
@@ -93,7 +94,7 @@ These settings are stored in each frame, so the decoder does not need to know ab
 - **Decoding:** the frame index lets workers start anywhere in the file. For piped input, a reader finds the frames in sequence and still passes them to the workers.
 - **Many files:** all files share one pool, so short files keep every core busy too.
 - **Within a frame:** the whole frame loop is compiled twice, for AVX2 and for any processor, and chosen at runtime. Only the filter loop and the sum for stored coefficients are written by hand for AVX2. A plain Rust version is the reference, and the AVX2 version must match it bit for bit.
-- **ARM64:** every ARM64 processor has NEON, so the compiler already uses it for the plain version. A hand-written version needs an ARM64 machine to measure whether it helps.
+- **ARM64:** every ARM64 processor has NEON, so the compiler already uses it for the plain version. GitHub tests it, but a hand-written version needs an ARM64 machine to measure whether it helps.
 - **Control:** `--threads N`, defaulting to all available threads. Output is byte-identical for any thread count.
 
 ## File format
@@ -102,16 +103,17 @@ These settings are stored in each frame, so the decoder does not need to know ab
 
 | Part | Contents |
 | --- | --- |
+| Summary | 128 bytes of text for people, such as the preset, length and compression |
 | Header | Magic bytes `CRAB`, format version, sample type, bit depth, channel count, sample rate, channel layout, frame length, checksum |
-| Metadata blocks | Kind, length and two checksums, then the data. The kinds are tags, pictures, cue sheet, original file and padding. Unknown kinds are skipped |
-| Audio frames | Marker, frame number, sample count, payload length, payload and header checksums, then the payload, which includes the filter settings |
+| Metadata blocks | Marker, kind, length and two checksums, then the data. The kinds are tags, pictures, cue sheet, original file and padding. Unknown kinds are skipped |
+| Audio frames | Marker, frame number, sample count, payload length, checksums of the payload, the decoded audio and the header, then the payload, which includes the filter settings |
 | Footer | Marker, copy of the file header, total sample count, BLAKE3 hash of all audio, size of every frame, checksum, the footer's own length, end marker |
 
 - **The index is at the end**, so the encoder can write to a pipe without knowing the length in advance. If the footer is missing or damaged, the decoder rebuilds the index by walking the frames.
 - **Damage stays local:** a corrupt frame is reported with the range of samples that is missing, and the rest of the file remains decodable. If the file header is damaged, a seekable file can be opened with the copy in the footer.
 - **All checksums are CRC-32.** They find damage before decoding. The BLAKE3 hash confirms the decoded audio.
 - **Frames have a fixed length** within a file, at most 4,194,304 samples per channel. That gives every frame a known position and limits the memory that a decoder needs.
-- **Supported audio:** integer PCM from 8 to 24 bits, 1 to 8 channels, any sample rate up to 768 kHz. 32-bit integer and 32-bit float come after version 1, with room reserved in the format. Until then, `encode` refuses them with a clear error.
+- **Supported audio:** integer PCM from 8 to 24 bits, 1 to 8 channels, any sample rate up to 768 kHz. 32-bit integer and 32-bit float may come later, with room reserved in the format. Until then, `encode` refuses them with a clear error.
 
 ### Restoring the original WAV file
 
@@ -156,6 +158,9 @@ crab-codec/
 ├── tools/codecs/        install scripts for the codecs we compare with
 ├── tools/bench/         comparison with other codecs
 ├── tools/reference-decoder/  slow Python decoder that checks SPEC.md
+├── tools/recordings/    measurements of concerts and of the live music corpus
+├── tools/windows/       runs the tests on Windows, started from WSL
+├── tools/site/          makes the website for GitHub Pages
 ├── tools/fuzz/          random input that tries to break the decoder and file readers
 ├── tools/documentation/ draws the figures of docs/ and makes the web page
 ├── docs/                explanation of how CRAB works, for readers new to compression
@@ -165,7 +170,7 @@ crab-codec/
 ```
 
 - Keep dependencies few: the library uses `blake3` and `crc32fast`, and for FLAC input `claxon` and `md5`. FLAC input is a feature that can be switched off, because `claxon` is licensed under Apache-2.0 only. The thread pool uses only the standard library. The command also uses `clap` for its options and `ctrlc` to clean up after Ctrl+C. Check each crate's licence and maintenance before adding it.
-- `unsafe` is allowed only in the SIMD module.
+- `unsafe` is allowed only in the SIMD module, for one Windows call in the command, and in the fuzzer.
 
 ## Milestones
 
@@ -177,9 +182,9 @@ Each milestone ends with its "Done when" condition met.
 - [x] Choose a licence: `MIT OR Apache-2.0`
 - [x] Add `LICENSE-MIT`, `LICENSE-APACHE`, the `Cargo.toml` licence field and a contribution note in the README
 - [x] Write the CI workflow: formatting, Clippy, documentation, tests on x86-64 and ARM64
-- [ ] Push to GitHub and see CI pass on both architectures (everything is ready; until then, run the same checks locally before each commit)
+- [x] Push to GitHub and see CI pass on both architectures
 - [x] Publish the documentation and all benchmark results as a website with GitHub Pages: `tools/site/build.py` makes it, and `.github/workflows/site.yml` publishes it
-- [ ] Choose **GitHub Actions** as the source under **Settings → Pages**, and see the website work
+- [x] Choose **GitHub Actions** as the source under **Settings → Pages**, and see the website work: <https://rdvdijk.github.io/crab-codec/>
 - [x] Check that the names are free on crates.io: `crab-codec` and `crab-cli` were free on 2026-12-27. `crab` is taken, so only the command uses that name
 
 **Done when** CI passes on an empty workspace.
@@ -242,7 +247,7 @@ Open recordings, and concerts that the artists allow fans to share without selli
 
 - [x] Parallel encoder and decoder with bounded memory
 - [x] AVX2 filter loop, tested against the plain version
-- [ ] NEON filter loop, if measurements on ARM64 show that it helps (postponed until there is an ARM64 machine or CI)
+- [ ] NEON filter loop, if measurements on ARM64 show that it helps (postponed until there is an ARM64 machine to measure on)
 - [x] Test that output is identical for different thread counts
 - [x] Measure scaling from one thread to all threads, and fix bottlenecks
 
@@ -293,7 +298,7 @@ Open recordings, and concerts that the artists allow fans to share without selli
 - [x] Limit the time spent searching for frames in a file made to slow the decoder down, with many valid frame headers that claim large payloads
 - [x] Final benchmarks with settings and versions, in `benchmarks/report.html`
 - [x] Try the command on Windows. See [Results](#windows-2026-12-28)
-- [ ] Try the command on macOS. The code was reviewed for it, but never compiled or run there
+- [x] Try the command on macOS: all tests pass there on GitHub, including those of the command
 - [x] README and API documentation
 - [x] Lower the memory use without changing the files. See [Results](#memory-use-2026-12-28)
 - [x] Measure `benchmarks/report.html` again, with format version 5
@@ -331,12 +336,11 @@ Milestones 9 and 10 were planned before version 1.0, because they can change the
 
 **Done when** `fast` is much faster than `normal` on one core in both directions and still beats `flac -8 -e -p` in total size.
 
-## After version 1
+## Ideas for later
 
 - [ ] 32-bit integer and 32-bit float audio
-- [ ] C interface, as a route into ffmpeg, foobar2000, VLC and other players
-- [ ] Symphonia decoder for Rust players
 - [ ] WebAssembly decoder, so people can try `.crab` files in a browser
+- Dropped: a C interface and a Symphonia decoder, as routes into audio players. CRAB stays an experiment without player support
 
 ## Risks
 

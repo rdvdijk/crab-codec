@@ -20,7 +20,7 @@ CRAB:
 - restores original WAV files byte for byte
 - keeps damage local: a damaged file loses only the parts that were hit
 
-In exchange, decoding takes more work than for FLAC: an hour of music takes about 20 seconds on a laptop with 20 threads, and about 75 seconds on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are still 3.0 to 7.4% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, or 47 MB with the preset `max`, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. [benchmarks/concerts/report.html](benchmarks/concerts/report.html) does the same for ten complete concerts from [archive.org](https://archive.org/details/etree). The website of this repository shows both, and the results of all earlier measurements. Without it, download the files to view them in a browser.
+In exchange, decoding takes more work than for FLAC: an hour of music takes about 20 seconds on a laptop with 20 threads, and about 75 seconds on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are still 3.0 to 7.4% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, or 47 MB with the preset `max`, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. [benchmarks/concerts/report.html](benchmarks/concerts/report.html) does the same for ten complete concerts from [archive.org](https://archive.org/details/etree). The [website](https://rdvdijk.github.io/crab-codec/) shows both, and the results of all earlier measurements. Without it, download the files to view them in a browser.
 
 See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
 
@@ -85,7 +85,7 @@ Sizes in percent are compared with the audio without compression. They can still
 
 - **Audio:** 8 to 24 bits, 1 to 8 channels, up to 768 kHz. 32-bit integer and floating-point audio is refused.
 - **Input:** WAV, including files over 4 GB (RF64), FLAC and raw audio.
-- **Systems:** Linux and Windows on x86-64 are tested. The library is also tested as ARM64 code in an emulator. macOS should work, but nobody has tried it yet. On Windows, use `-r` with a folder instead of `*.wav`, because the command line there does not expand `*`.
+- **Systems:** GitHub runs all tests on Linux (x86-64 and ARM64), Windows and macOS. On macOS, nobody has used the command by hand yet. On Windows, use `-r` with a folder instead of `*.wav`, because the command line there does not expand `*`.
 
 ### Damaged files
 
