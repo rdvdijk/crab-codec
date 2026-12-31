@@ -4,8 +4,8 @@ mod common;
 
 use common::{Decoded, Random, START, decode, encode, for_each};
 use crab_codec::{
-    Adaptive, AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, MetadataBlock,
-    Settings, Solver, ThreadPool,
+    Adaptive, AudioFormat, ChannelChange, Decoder, Encoder, EncoderOptions, Error, Filter,
+    FrameCoding, MetadataBlock, Settings, Solver, ThreadPool,
 };
 use crab_test_signals::{Signal, all};
 use std::cell::Cell;
@@ -293,4 +293,64 @@ fn invalid_input_is_refused() {
     ));
     encoder.write(&[1, 2, 3]).unwrap();
     assert!(matches!(encoder.finish(), Err(Error::InvalidInput(_))));
+}
+
+#[test]
+fn frames_are_described() {
+    let mut random = Random::new(8);
+    let noise: Vec<_> = (0..1_000)
+        .map(|_| random.below(1 << 12) as i32 - (1 << 11))
+        .collect();
+    let stereo = |change: &dyn Fn(i32) -> [i32; 2]| noise.iter().flat_map(|&s| change(s)).collect();
+    let parts: [Vec<i32>; 5] = [
+        stereo(&|s| [s, s / 3]),
+        vec![0; 2_000],
+        stereo(&|s| [s * 16, s * 16]),
+        stereo(&|s| [s / 64 * 1_000 + 1, s]),
+        (0..2_000)
+            .map(|_| random.below(1 << 16) as i32 - (1 << 15))
+            .collect(),
+    ];
+    let samples = parts.concat();
+    for settings in [Settings::fast(), Settings::normal()] {
+        let mut options = EncoderOptions::default();
+        options.settings = settings.clone();
+        options.frame_length = Some(1_000);
+        let file = encode(AudioFormat::new(44_100, 2, 16), options, &samples);
+        let mut decoder = Decoder::new(Cursor::new(&file)).unwrap();
+        let mut decoded = decoder.read().unwrap().unwrap().samples;
+        let frames = decoder.frames().unwrap();
+        // Reading continues where it was.
+        decoded.extend(Decoded::read(&mut decoder).samples());
+        assert!(decoded == samples);
+
+        let positions: Vec<_> = frames.iter().map(|f| (f.position, f.samples)).collect();
+        assert_eq!(positions, [0, 1, 2, 3, 4].map(|i| (i * 1_000, 1_000)));
+        let predicted = FrameCoding::Predicted(settings);
+        assert_eq!(frames[0].coding, predicted);
+        assert_eq!(frames[0].changes, [ChannelChange::None; 2]);
+        assert_eq!(frames[1].coding, FrameCoding::Constant);
+        assert_eq!(frames[2].unused_bits, 4);
+        assert_eq!(
+            frames[2].changes,
+            [ChannelChange::None, ChannelChange::Copied]
+        );
+        assert_eq!(frames[3].coding, predicted);
+        assert_ne!(frames[3].changes[0], ChannelChange::None);
+        assert_eq!(frames[4].coding, FrameCoding::Verbatim);
+        assert_eq!(frames[4].changes, []);
+
+        let start = file.len() - 80 - 4 * 5;
+        let all: u32 = frames.iter().map(|f| f.bytes).sum();
+        assert!(all as usize <= start - START);
+
+        let mut damaged = file.clone();
+        let third = START + 17 + (frames[0].bytes + frames[1].bytes) as usize + 100;
+        damaged[third] ^= 1;
+        let left = Decoder::new(Cursor::new(damaged))
+            .unwrap()
+            .frames()
+            .unwrap();
+        assert_eq!(left, [&frames[..2], &frames[3..]].concat());
+    }
 }

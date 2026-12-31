@@ -45,6 +45,7 @@ cargo install --path crates/crab-cli
 | `crab decode song.crab` | Writes `song.wav`: the same file as the original, if that was a WAV file |
 | `crab test song.crab` | Checks whether a file is intact |
 | `crab info song.crab` | Shows the audio format, size, tags and pictures |
+| `crab info --histogram song.crab` | Also shows how the bitrate varies, and how the audio is compressed |
 | `crab tag song.crab --set TITLE=Name` | Changes tags without encoding again |
 
 `crab help encode` shows all options, and the same goes for the other commands. Existing files are never replaced without `--force`. The exit code is 0 if everything went well, 1 if something failed and 2 for a mistake in the command.

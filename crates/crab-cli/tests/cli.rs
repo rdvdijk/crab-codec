@@ -404,6 +404,10 @@ fn info_shows_the_md5_hash_of_a_flac_file() {
     let info = folder.succeed(&["info", "--md5", "piano.crab"]);
     assert!(info.contains(&md5), "{info}");
     assert!(info.contains("96000 Hz, 24 bits, 2 channels"), "{info}");
+    assert!(!info.contains("Bitrate"));
+    let info = folder.succeed(&["info", "--histogram", "piano.crab"]);
+    assert!(info.contains("Preset        fast"), "{info}");
+    assert!(info.contains("Bitrate"), "{info}");
     folder.fail(&["info", "piano.flac"]);
 }
 

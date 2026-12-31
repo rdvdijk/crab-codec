@@ -10,6 +10,7 @@ use files::Location;
 
 mod convert;
 mod files;
+mod histogram;
 mod info;
 mod input;
 mod progress;
@@ -181,6 +182,9 @@ struct InfoArgs {
     /// Decode the audio and show its MD5 hash, which FLAC files contain as well
     #[arg(long)]
     md5: bool,
+    /// Show how the bitrate varies, and how the audio is compressed
+    #[arg(long)]
+    histogram: bool,
 }
 
 fn parse_raw_format(text: &str) -> std::result::Result<AudioFormat, String> {

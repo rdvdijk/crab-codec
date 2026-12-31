@@ -4,7 +4,8 @@ use crate::container::{
 };
 use crate::error::Error;
 use crate::format::{AudioFormat, AudioHasher};
-use crate::frame::decode_frame;
+use crate::frame::{decode_frame, describe_frame};
+use crate::frame_info::FrameInfo;
 use crate::packed::Packing;
 use crate::pool::{OrderedResults, ThreadPool};
 use std::fmt;
@@ -356,6 +357,40 @@ impl<R: Read + Seek> Decoder<R> {
     /// Only if reading fails.
     pub fn audio_hash(&mut self) -> Result<Option<[u8; 32]>, Error> {
         Ok(self.load_index()?.hash)
+    }
+
+    /// Describes all intact frames, without decoding them.
+    ///
+    /// This reads the whole file, and does not change where [`Decoder::read`] continues. Frames only
+    /// leave out audio if they are damaged or missing.
+    ///
+    /// # Errors
+    ///
+    /// Only if reading fails.
+    pub fn frames(&mut self) -> Result<Vec<FrameInfo>, Error> {
+        self.resume()?;
+        self.resume_at = Some(self.source.offset);
+        let frames = self.read_frames();
+        self.resume()?;
+        Ok(frames?)
+    }
+
+    fn read_frames(&mut self) -> io::Result<Vec<FrameInfo>> {
+        self.source.seek(self.audio_start)?;
+        let packing = Packing::new(&self.header.format);
+        let mut frames = Vec::new();
+        let mut end = 0;
+        while let Item::Frame(header, payload) = self.source.next_item(&self.header)? {
+            let first = u64::from(header.number) * u64::from(self.header.frame_length);
+            // Only a repeated or misplaced frame can start before the end of another.
+            if first >= end
+                && let Some(frame) = describe_frame(&payload, packing, first, header.samples)
+            {
+                end = first + u64::from(header.samples);
+                frames.push(frame);
+            }
+        }
+        Ok(frames)
     }
 
     /// Continues reading at exactly this sample, counted per channel, or at the end if there are

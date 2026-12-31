@@ -94,8 +94,9 @@ impl Settings {
         ))
     }
 
-    /// For people, so it does not have to be exact.
-    pub(crate) fn name(&self) -> &'static str {
+    /// The name of the preset with these settings: `fast`, `normal` or `max`. `custom` for others.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
         let presets = [
             ("fast", Self::fast()),
             ("normal", Self::normal()),

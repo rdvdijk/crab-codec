@@ -250,6 +250,11 @@ fn file(input: &[u8]) {
 
     let total = decoder.total_samples().unwrap();
     decoder.audio_hash().unwrap();
+    let mut end = 0;
+    for frame in decoder.frames().unwrap() {
+        assert!(frame.position >= end && frame.samples > 0 && frame.bytes > 0);
+        end = frame.position + u64::from(frame.samples);
+    }
     for sample in [0, 1, total / 2, total.saturating_sub(1), u64::MAX] {
         decoder.seek(sample).unwrap();
         while let Ok(Some(block)) = decoder.read() {

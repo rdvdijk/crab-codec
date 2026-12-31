@@ -7,7 +7,9 @@ use crate::changes::{
     AMPLIFIED, COPIED, Changes, DENSE, SPARSE, Windows, has_description, limit, read_numberings,
 };
 use crate::coder::{RangeDecoder, RangeEncoder};
+use crate::container::FrameHeader;
 use crate::fit;
+use crate::frame_info::{ChannelChange, FrameCoding, FrameInfo};
 use crate::packed::{Packing, read_sample};
 use crate::settings::{Adaptive, Filter, Settings, Solver};
 use crate::simd;
@@ -215,12 +217,47 @@ fn read_kinds<'a>(input: &mut Input<'a>, packing: Packing) -> Option<&'a [u8]> {
     (known && kinds[0] != COPIED).then_some(kinds)
 }
 
-fn decode_stored(
-    mut input: Input,
-    out: &mut Vec<u8>,
+/// Describes a frame without decoding its samples. Returns `None` if its start is invalid.
+///
+/// The header of the frame, which comes before `payload`, gives its `position` and `samples`.
+pub fn describe_frame(
+    payload: &[u8],
+    packing: Packing,
+    position: u64,
+    samples: u32,
+) -> Option<FrameInfo> {
+    let mut input = Input(payload);
+    let (coding, changes) = match input.byte()? {
+        CONSTANT => (FrameCoding::Constant, None),
+        VERBATIM => (FrameCoding::Verbatim, None),
+        ADAPTIVE => {
+            let start = AdaptiveStart::read(input, packing, samples as usize)?;
+            let settings = Settings::Adaptive(start.settings);
+            (FrameCoding::Predicted(settings), Some(start.changes))
+        }
+        STORED => {
+            let (changes, _) = read_stored_start(input, packing, samples as usize)?;
+            (FrameCoding::Predicted(Settings::Stored), Some(changes))
+        }
+        _ => return None,
+    };
+    let numberings = changes.iter().flat_map(|changes| &changes.numberings);
+    Some(FrameInfo {
+        position,
+        samples,
+        bytes: (FrameHeader::BYTES + payload.len()) as u32,
+        coding,
+        unused_bits: changes.as_ref().map_or(0, |changes| changes.unused_bits),
+        changes: numberings.map(ChannelChange::of).collect(),
+    })
+}
+
+/// Returns the runs that follow as well.
+fn read_stored_start(
+    mut input: Input<'_>,
     packing: Packing,
     samples: usize,
-) -> Option<()> {
+) -> Option<(Changes, &[u8])> {
     let (unused_bits, limit) = read_unused_bits(&mut input, packing)?;
     let kinds = read_kinds(&mut input, packing)?;
     let mut input = input.0;
@@ -236,6 +273,11 @@ fn decode_stored(
         unused_bits,
         numberings,
     };
+    Some((changes, input))
+}
+
+fn decode_stored(input: Input, out: &mut Vec<u8>, packing: Packing, samples: usize) -> Option<()> {
+    let (changes, mut input) = read_stored_start(input, packing, samples)?;
     out.resize(samples * packing.moment_bytes(), 0);
     for pair in &changes.pairs() {
         let mut averages = vec![Averages::default(); pair.len()];
@@ -247,7 +289,7 @@ fn decode_stored(
                 coder: AnsDecoder::new(input, pair.len()),
                 windows: &mut windows.channels,
                 averages: &mut averages,
-                limit: limit as i32,
+                limit: changes.limit() as i32,
                 blocks: &[],
             })?;
             changes.undo(&mut coder, &mut corrections, pair, &windows, part);
@@ -258,44 +300,68 @@ fn decode_stored(
     input.is_empty().then_some(())
 }
 
+/// What comes before the samples in an adaptive frame.
+struct AdaptiveStart<'a> {
+    settings: Adaptive,
+    changes: Changes,
+    /// Continues with the samples.
+    coder: RangeDecoder<'a>,
+}
+
+impl<'a> AdaptiveStart<'a> {
+    fn read(mut input: Input<'a>, packing: Packing, samples: usize) -> Option<Self> {
+        let (unused_bits, limit) = read_unused_bits(&mut input, packing)?;
+        let mut settings = Adaptive {
+            solvers: Vec::new(),
+            filters: Vec::new(),
+        };
+        let count = usize::from(input.byte()?);
+        for _ in 0..count.min(Adaptive::MAX_SOLVERS + 1) {
+            settings.solvers.push(Solver {
+                samples: input.byte()?,
+                block: input.byte()?,
+                memory: input.byte()?,
+            });
+        }
+        let count = usize::from(input.byte()?);
+        for _ in 0..count.min(Adaptive::MAX_FILTERS + 1) {
+            settings.filters.push(Filter {
+                taps: input.u16()?,
+                other_taps: input.u16()?,
+                rate: input.u16()?,
+            });
+        }
+        let kinds = read_kinds(&mut input, packing)?;
+        if !settings.is_valid() {
+            return None;
+        }
+
+        let mut coder = RangeDecoder::new(input.0);
+        let changes = Changes {
+            packing,
+            unused_bits,
+            numberings: read_numberings(&mut coder, kinds, limit, samples)?,
+        };
+        Some(Self {
+            settings,
+            changes,
+            coder,
+        })
+    }
+}
+
 fn decode_adaptive(
-    mut input: Input,
+    input: Input,
     out: &mut Vec<u8>,
     packing: Packing,
     samples: usize,
 ) -> Option<()> {
-    let (unused_bits, limit) = read_unused_bits(&mut input, packing)?;
-    let mut settings = Adaptive {
-        solvers: Vec::new(),
-        filters: Vec::new(),
-    };
-    let count = usize::from(input.byte()?);
-    for _ in 0..count.min(Adaptive::MAX_SOLVERS + 1) {
-        settings.solvers.push(Solver {
-            samples: input.byte()?,
-            block: input.byte()?,
-            memory: input.byte()?,
-        });
-    }
-    let count = usize::from(input.byte()?);
-    for _ in 0..count.min(Adaptive::MAX_FILTERS + 1) {
-        settings.filters.push(Filter {
-            taps: input.u16()?,
-            other_taps: input.u16()?,
-            rate: input.u16()?,
-        });
-    }
-    let kinds = read_kinds(&mut input, packing)?;
-    if !settings.is_valid() {
-        return None;
-    }
-
-    let mut coder = RangeDecoder::new(input.0);
-    let changes = Changes {
-        packing,
-        unused_bits,
-        numberings: read_numberings(&mut coder, kinds, limit, samples)?,
-    };
+    let AdaptiveStart {
+        settings,
+        changes,
+        mut coder,
+    } = AdaptiveStart::read(input, packing, samples)?;
+    let limit = changes.limit();
     out.resize(samples * packing.moment_bytes(), 0);
     for pair in &changes.pairs() {
         let mut states = adaptive::states(&settings, pair.len());

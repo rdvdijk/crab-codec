@@ -2,6 +2,7 @@
 
 use crate::convert::{CRAB, audio_bytes, open};
 use crate::files::{self, InputFile, Job};
+use crate::histogram::histogram;
 use crate::input::to_raw;
 use crate::progress::{clock, size};
 use crate::terminal::{printable, show_line};
@@ -19,7 +20,7 @@ pub fn info(args: &InfoArgs) -> Result<bool> {
     }
     // One at a time, so that the order stays the same.
     for job in &plan.jobs {
-        match describe(job, args.md5, pool.clone()) {
+        match describe(job, args, pool.clone()) {
             Ok(text) => print(text.as_bytes())?,
             Err(error) => {
                 show_line(&format!("crab: {}: {error}", job.input));
@@ -39,7 +40,7 @@ pub fn print(bytes: &[u8]) -> io::Result<()> {
     }
 }
 
-fn describe(job: &Job, with_md5: bool, pool: Option<ThreadPool>) -> Result<String> {
+fn describe(job: &Job, args: &InfoArgs, pool: Option<ThreadPool>) -> Result<String> {
     let input = InputFile::open(&job.input)?;
     let mut decoder = open(&input.file, pool)?;
     let format = decoder.format();
@@ -77,7 +78,7 @@ fn describe(job: &Job, with_md5: bool, pool: Option<ThreadPool>) -> Result<Strin
             "missing, because the end of the file is damaged".into(),
         ),
     }
-    if with_md5 {
+    if args.md5 {
         let mut md5 = md5::Context::new();
         decoder.seek(0)?;
         while let Some(block) = decoder.read()? {
@@ -107,6 +108,9 @@ fn describe(job: &Job, with_md5: bool, pool: Option<ThreadPool>) -> Result<Strin
             },
             kind => line("Unknown data", format!("{bytes} of kind {kind}")),
         }
+    }
+    if args.histogram {
+        out += &histogram(&decoder.frames()?, format, samples);
     }
     Ok(format!("{}\n{out}", printable(&job.input.to_string())))
 }

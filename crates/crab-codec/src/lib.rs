@@ -83,6 +83,7 @@ mod fit;
 mod flac;
 mod format;
 mod frame;
+mod frame_info;
 mod gain;
 mod lanes;
 mod least_squares;
@@ -110,6 +111,7 @@ pub use error::Error;
 #[cfg(feature = "flac")]
 pub use flac::FlacReader;
 pub use format::AudioFormat;
+pub use frame_info::{ChannelChange, FrameCoding, FrameInfo};
 pub use metadata::{Picture, Tags};
 pub use pool::ThreadPool;
 pub use settings::{Adaptive, Filter, Settings, Solver};
