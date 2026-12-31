@@ -24,7 +24,7 @@ OptimFROG makes files of about the same size. With the preset that comes closest
 
 Decoding takes about 15 times as much work as for FLAC: an hour of music takes about 20 seconds on a laptop with 20 threads, and about 75 seconds on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are usually only 1 to 3% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, or 47 MB with the preset `max`, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. [benchmarks/concerts/report.html](benchmarks/concerts/report.html) does the same for ten complete concerts from [archive.org](https://archive.org/details/etree). The [website](https://rdvdijk.github.io/crab-codec/) shows both, and the results of all earlier measurements. Without it, download the files to view them in a browser.
 
-See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
+See [PLAN.md](PLAN.md) for the design and progress, [RESULTS.md](RESULTS.md) for all measurements, and [SPEC.md](SPEC.md) for the format.
 
 [How CRAB works](docs/how-crab-works.md) explains the compression step by step, with diagrams, for readers who are new to it. The same text is also a [web page](docs/how-crab-works.html).
 
