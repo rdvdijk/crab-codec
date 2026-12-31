@@ -14,7 +14,7 @@
 
 CRAB:
 
-- makes smaller files than FLAC: usually 3 to 5% smaller, and more than 10% for some recordings that were made louder afterwards
+- makes smaller files than FLAC: usually 3 to 8% smaller, and more than 10% for some recordings that were made louder afterwards
 - uses all CPU cores for both encoding and decoding
 - supports tags and pictures the way FLAC does
 - restores original WAV files byte for byte
@@ -160,7 +160,13 @@ This command measures everything and draws [benchmarks/report.html](benchmarks/r
 cargo run --release -p crab-bench -- --record tuning heldout
 ```
 
-It takes about an hour, and other work on the computer would distort the speeds. Each run is saved in [benchmarks/runs](benchmarks/runs), and the page shows what changed since an earlier run. To see the effect of a change, leave out `heldout`: those recordings are only for milestones, so that the settings do not follow them. ALAC is measured with `ffmpeg`.
+It takes about an hour, and other work on the computer would distort the speeds. Each run is saved in [benchmarks/runs](benchmarks/runs), and the page shows what changed since an earlier run. To see the effect of a change, leave out `heldout`, so that the settings do not follow those recordings. ALAC is measured with `ffmpeg`.
+
+A third set is for milestones only, so that it stays a fair test. The benchmark does not record it with the others:
+
+```bash
+cargo run --release -p crab-bench -- independent --out benchmarks/independent
+```
 
 CRAB is mainly meant for live recordings, so there is a separate benchmark with ten concerts: two each by Grateful Dead, Drive-By Truckers, Billy Strings, Elliott Smith and Godspeed You! Black Emperor. These commands download 10 GB, measure for about four hours, and write [benchmarks/concerts/report.html](benchmarks/concerts/report.html):
 

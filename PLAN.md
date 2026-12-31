@@ -213,13 +213,16 @@ Open recordings, and concerts that the artists allow fans to share without selli
 | --- | --- | --- |
 | `tuning` | 24 recordings from 9 releases, 134 minutes | 1.05 GB |
 | `heldout` | 23 recordings from 10 releases, 123 minutes | 0.90 GB |
+| `independent` | 20 recordings from 20 releases, 122 minutes | 0.94 GB |
 | `concerts` | 207 recordings of 10 concerts by 5 artists, downloaded only on request | 10.2 GB |
 | `testbench` | 50 FLAC decoder test files, for checking FLAC import only | 47 MB |
 
-- Use `heldout` only to check goals at milestones, never to choose settings. It is not fully independent any more: `hairy-larry` led to renumbering unused values, and every recorded run measured the set.
+- Never choose settings with `heldout`. It is not fully independent any more: `hairy-larry` led to renumbering unused values, and every recorded run measured the set.
+- Measure `independent` only at milestones, and never choose or change anything because of a single recording in it. The benchmark refuses to record it. If it ever leads to a change, it needs a successor.
+- The 12 concerts in `independent` were drawn at random with a fixed seed: one for each decade since the 1970s from a soundboard, and one from the audience. The other 8 were chosen partly by hand, because many uploads with an open licence are really commercial albums or made by AI. Each release gives one track, usually the one nearest the middle that lasts 2.5 to 12 minutes. No artist is in another set.
 - The Musopen string quartets and Hebrides overture were left out. They contain almost nothing above 16 kHz, which could make CRAB look better than it is.
 - Every recording decodes cleanly. None shows the sharp cutoff of an MP3 conversion: the steepest drop is 15 dB, against 36 to 65 dB for our own MP3 test conversions. This cannot rule out lossy samples inside a mix.
-- Known gaps: little modern, heavily limited commercial music, no surround music, and few vocal recordings. Two performers appear in both sets, with different works: Kimiko Ishizaka and the Czech National Symphony Orchestra.
+- Known gaps: little modern, heavily limited commercial music, no surround music, and few vocal recordings. Two performers appear in both `tuning` and `heldout`, with different works: Kimiko Ishizaka and the Czech National Symphony Orchestra.
 
 ### 2. Compression prototype
 
@@ -341,7 +344,7 @@ Milestones 9 and 10 were planned before version 1.0, because they can change the
 
 - [ ] 32-bit integer and 32-bit float audio
 - [ ] WebAssembly decoder, so people can try `.crab` files in a browser
-- [ ] Choose new held-out recordings that nobody looks at
+- [x] Choose new held-out recordings: the set `independent`
 - [x] Run the fuzzer on GitHub, and make `--seconds` include the time to read its saved inputs
 - Dropped: a C interface and a Symphonia decoder, as routes into audio players. CRAB stays an experiment without player support
 
@@ -411,4 +414,6 @@ None at the moment.
 | 2026-12-31 | `claxon` stays the FLAC reader, because CRAB will not be released. It refuses two rare kinds of valid files, and does not notice a change of the sample rate. See [Results](RESULTS.md#tags-and-conversion-2026-12-27) |
 | 2026-12-31 | The README says that files are usually 3 to 5% smaller than FLAC's, and that OptimFROG reaches about the same size. The totals of the sets depend too much on a few recordings. See [Results](RESULTS.md#independent-review-2026-12-31) |
 | 2026-12-31 | Claude never pushes to GitHub. Only the owner does |
+| 2026-12-31 | A new set of 20 recordings, `independent`, takes over from the held-out set for milestones. The benchmark refuses to record it, so that it stays independent. See [Results](RESULTS.md#independent-recordings-2026-12-31) |
+| 2026-12-31 | The README now says usually 3 to 8% smaller than FLAC's instead of 3 to 5%. With `normal`, that holds for 16 of the 20 independent recordings, and for 178 of all 274 open ones. See [Results](RESULTS.md#independent-recordings-2026-12-31) |
 | 2026-12-31 | After the independent review: undoing amplification stays, the results get their own file, and the code for frames is split into three files |

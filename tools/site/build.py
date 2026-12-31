@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import statistics
 import sys
 from html import escape
 from pathlib import Path
@@ -88,6 +89,9 @@ def concert_differences():
 
 def latest_results(runs):
     lines = [[SETS[name], *run_differences(runs[0], name)] for name in SETS]
+    independent = run_differences(ROOT / "benchmarks/independent", "independent")
+    link = '<a href="benchmarks/independent/index.html">Independent set</a>'
+    lines.append([link, *independent])
     lines.append(["Ten concerts", *concert_differences()])
     return table(["Size compared with FLAC", *PRESETS], lines)
 
@@ -109,6 +113,7 @@ def runs_page(runs):
 <ul>
 <li><a href="report.html">CRAB compared with other lossless codecs</a>: size, speed and memory use on two sets of openly licensed recordings</li>
 <li><a href="concerts/report.html">Ten public concerts</a>: complete live recordings from archive.org (<a href="concerts/results.json">data</a>)</li>
+<li><a href="independent/index.html">The independent set</a>: 20 recordings by 20 artists that had no influence on CRAB, measured only at milestones (<a href="independent/sizes.tsv">data</a>)</li>
 </ul>
 <h2>All runs</h2>
 <p>Total size compared with <code>{BASELINE}</code>, during the development of CRAB. Settings were chosen with the tuning set only. The held-out set shows whether they also work for other music, but it is not fully independent: recordings in it led to a feature of CRAB.</p>
@@ -119,6 +124,63 @@ def runs_page(runs):
 <li>Other codecs: <a href="baseline/sizes.tsv">sizes</a>, <a href="baseline/codecs.tsv">codecs</a></li>
 <li>A prototype: <a href="prototype/quick.tsv">quick set</a>, <a href="prototype/tuning.tsv">tuning set</a>, <a href="prototype/heldout.tsv">held-out set</a></li>
 </ul>""",
+    )
+
+
+def independent_page():
+    folder = "benchmarks/independent"
+    files = rows(ROOT / folder / "sizes.tsv")
+    codecs = [name for name in files[0] if name not in ("set", "group", "file", "seconds", "wav")]
+    others = [name for name in codecs if name != BASELINE]
+    about = {}
+    with open(ROOT / "tools/corpus/manifest.tsv", encoding="utf-8") as manifest:
+        for line in manifest:
+            _, kind, licence, artist, _, _, path, url = line.rstrip("\n").split("\t")
+            about[path] = (kind.replace("-", " "), licence, artist, url)
+
+    def change(chosen, name):
+        return difference(*(sum(int(file[codec]) for file in chosen) for codec in (name, BASELINE)))
+
+    def median_change(name):
+        ratios = (int(file[name]) / int(file[BASELINE]) for file in files)
+        return difference(statistics.median(ratios), 1)
+
+    totals = []
+    for name in others:
+        smaller = sum(int(file[name]) < int(file[BASELINE]) for file in files)
+        totals.append([escape(name), change(files, name), median_change(name), str(smaller)])
+
+    shown = [*(f"crab {preset}" for preset in PRESETS), "ofr 10", "mac extra high"]
+    recordings = []
+    for file in files:
+        kind, licence, artist, url = about[f"independent/{file['group']}/{file['file']}"]
+        item = url.removeprefix("https://archive.org/download/").split("/")[0]
+        link = f'<a href="https://archive.org/details/{item}">{escape(artist)}</a>'
+        minutes, seconds = divmod(round(float(file["seconds"])), 60)
+        changes = [change([file], name) for name in shown]
+        cells = [link, escape(kind), f"{minutes}:{seconds:02}", *changes, escape(licence.replace("Non-commercial trading", "Sharing"))]
+        recordings.append((-int(file["crab normal"]) / int(file[BASELINE]), cells))
+    recordings = [cells for _, cells in sorted(recordings, reverse=True)]
+
+    length = sum(float(file["seconds"]) for file in files) / 60
+    page(
+        f"{folder}/index.html",
+        "CRAB: the independent set",
+        f"""<h1>The independent set</h1>
+<p>{len(files)} recordings by {len(files)} artists, {length:.0f} minutes in total. They are in none of the other sets, and nothing in CRAB was chosen with them. They show what to expect for other music. To keep it that way, they are measured only at milestones.</p>
+<h2>All codecs</h2>
+<p>Size compared with <code>{BASELINE}</code>. Lower is smaller. <code>mac</code> is Monkey's Audio, and <code>ofr</code> is OptimFROG. Every file was decoded and compared with the original.</p>
+{table(["Codec", "In total", "Median recording", f"Smaller than FLAC, of {len(files)}"], totals)}
+<h2>All recordings</h2>
+<p>From the largest gain with the preset <code>normal</code> to the smallest. The names lead to the recordings on archive.org. “Sharing” means that the artist allows fans to share the recording, but not to sell it.</p>
+{table(["Recording", "Kind", "Length", *map(escape, shown), "Licence"], recordings)}
+<h2>How they were chosen</h2>
+<ul>
+<li><strong>The live recordings by decade</strong> were drawn at random from the Live Music Archive: one from a soundboard and one from the audience for each decade.</li>
+<li><strong>The others</strong> were chosen partly by hand, because many uploads with an open licence are really commercial albums or made by AI.</li>
+<li><strong>Before anything was measured,</strong> an interview was left out, because it seemed to come from a lossy format. So there is no speech in this set.</li>
+</ul>
+<p>The sizes in bytes are in <a href="sizes.tsv">sizes.tsv</a>.</p>""",
     )
 
 
@@ -185,6 +247,7 @@ def main():
     copies()
     runs = sorted((ROOT / "benchmarks/runs").iterdir(), reverse=True)
     runs_page(runs)
+    independent_page()
     specification()
     home_page(runs)
     check_links()

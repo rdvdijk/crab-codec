@@ -20,12 +20,13 @@ type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 const USAGE: &str = "\
 Compare lossless codecs on the test corpus.
 
-Usage: cargo run --release -p crab-bench -- [options] [quick|tuning|heldout]...
+Usage: cargo run --release -p crab-bench -- [options] [quick|tuning|heldout|independent]...
 
 Sets:
   quick        25 seconds of every tuning recording, about 10 minutes (default)
   tuning       the recordings used to choose settings
-  heldout      only for checking goals at milestones, never for choosing settings
+  heldout      never for choosing settings, but no longer independent
+  independent  only for checking goals at milestones, and never recorded
 
 Record a run and draw the report:
   --record     measure everything with the given sets (default tuning), save the results in
@@ -101,7 +102,7 @@ fn parse_args(
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "quick" | "tuning" | "heldout" => options.sets.push(arg),
+            "quick" | "tuning" | "heldout" | "independent" => options.sets.push(arg),
             "--codecs" => {
                 let names = args.next().ok_or("--codecs needs a list of names")?;
                 options.codecs = names.split(',').map(str::to_owned).collect();
@@ -119,6 +120,10 @@ fn parse_args(
     if options.sets.is_empty() {
         let default = if options.record { "tuning" } else { "quick" };
         options.sets.push(default.to_owned());
+    }
+    if options.record && options.sets.iter().any(|set| set == "independent") {
+        // Measuring it in every run is how the held-out set stopped being independent.
+        return Err("the independent set is only for milestones, so it is not recorded".to_owned());
     }
     options.sets.sort();
     options.sets.dedup();

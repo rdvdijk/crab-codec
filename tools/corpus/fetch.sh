@@ -5,11 +5,11 @@ usage() {
     cat <<'USAGE'
 Download the CRAB test corpus into corpus/ and verify every file.
 
-Usage: tools/corpus/fetch.sh [options] [tuning|heldout|testbench|concerts]...
+Usage: tools/corpus/fetch.sh [options] [tuning|heldout|independent|testbench|concerts]...
 
-With no set named, the first three are fetched. The ten concerts need another
-10 GB. Verified files are skipped and
-interrupted downloads resume, so it is safe to run this again at any time.
+With no set named, all except the concerts are fetched, which need another
+10 GB. Verified files are skipped and interrupted downloads resume, so it is
+safe to run this again at any time.
 
 Options:
   --check      verify the files already present; download nothing
@@ -36,12 +36,12 @@ while (($#)); do
             shift
             ;;
         --help) usage; exit 0 ;;
-        tuning | heldout | testbench | concerts) sets+=("$1") ;;
+        tuning | heldout | independent | testbench | concerts) sets+=("$1") ;;
         *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
     esac
     shift
 done
-((${#sets[@]})) || sets=(tuning heldout testbench)
+((${#sets[@]})) || sets=(tuning heldout independent testbench)
 
 for tool in curl sha1sum awk xargs; do
     command -v "$tool" >/dev/null || { echo "missing required tool: $tool" >&2; exit 1; }

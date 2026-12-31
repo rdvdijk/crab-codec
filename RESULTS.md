@@ -655,7 +655,7 @@ A new session without any history of the project reviewed everything. It found n
 
 **Not changed:**
 
-- New held-out recordings. They are in the [plan](PLAN.md#ideas-for-later).
+- New held-out recordings, which came later the same day. See [Independent recordings](#independent-recordings-2026-12-31).
 - Two files whose names differ only in case get the same output on a Windows drive that is used from Linux. Only with `--force`, one can replace the other.
 - `kill` leaves an unfinished `.tmp` file. Handling it would also stop work that was started with `nohup`.
 
@@ -664,3 +664,22 @@ A new session without any history of the project reviewed everything. It found n
 - The fuzzer has two new targets. `tags` changes the metadata of a file, and also stops halfway. `long` uses frames of 65,536 samples, for which the encoder compares only a quarter of the samples. Both noticed a mistake that was made on purpose, and neither found a real problem.
 - `--seconds` now includes the time to read saved inputs. Each process starts with other ones, because there can be too many to read them all.
 - GitHub also runs the fuzzer for two minutes and tests the library without FLAC support. It publishes the website only if everything passes, except perhaps the tests on macOS, because GitHub does not always have a Mac available.
+
+## Independent recordings, 2026-12-31
+
+20 new recordings by 20 artists that are in none of the other sets, 122 minutes in total. They were chosen before anything was measured, and format 8 was finished before that. [benchmarks/independent](benchmarks/independent/report.md) has the results of every codec for every recording. Each file was decoded and compared.
+
+| Compared with `flac -8 -e -p` | CRAB `fast` | CRAB `normal` | CRAB `max` | OptimFROG | OptimFROG 10 | Monkey's Audio, extra high |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| All 20 recordings | -3.05% | -5.33% | -5.67% | -3.61% | -5.45% | -3.04% |
+| Without Fat Tuesday | -2.24% | -4.57% | -4.95% | -2.93% | -4.81% | -2.99% |
+| 12 concerts | -3.44% | -5.12% | -5.39% | -3.86% | -5.10% | -2.80% |
+| 8 others | -2.09% | -5.86% | -6.37% | -2.98% | -6.31% | -3.64% |
+| Median recording | -2.02% | -5.44% | -5.88% | -2.81% | -5.70% | -3.69% |
+
+- **CRAB works as well on music that had no influence on it.** Every preset makes every recording smaller than FLAC does. The earlier sets gave about the same numbers.
+- **The gain differs a lot:** with `normal`, from 2.0% to 20.3%. Star Kitchen, the only recording at 96 kHz, gains the least. It takes a quarter of the total size, so it pulls the totals down.
+- **Fat Tuesday is an outlier.** OptimFROG also makes it 17 to 18% smaller, and Monkey's Audio only 4%. Nobody looked for the reason, to keep the set independent.
+- **`max` is smaller than OptimFROG 10** in total, and for 16 of the 20 recordings. `normal` is slightly larger than OptimFROG 10 in total.
+- **Left out before measuring:** an interview. It has almost nothing above 17.7 kHz, with the sharp edge of a lossy format. So the set has no speech. The recordings of John Cipollina and Exthausiva also become quiet near 16 kHz, but more gradually.
+- **Not a random sample of all music:** the concerts were drawn at random, but from recordings that fans share, and the other recordings were chosen partly by hand.
