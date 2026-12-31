@@ -1,5 +1,5 @@
 {
- "date": "2026-12-30",
+ "date": "2026-12-31",
  "version": "0.8.0",
  "recordings": [
   {
@@ -2077,80 +2077,80 @@
   "runs": [
    {
     "concert": "billystrings2021-11-13.vwmule",
-    "encode": 123.53099755599396,
-    "decode": 55.33447718096431
+    "encode": 110.34358504100237,
+    "decode": 48.17064827703871
    },
    {
     "concert": "billystrings2022-10-31",
-    "encode": 157.98397923901211,
-    "decode": 48.14000028203009
+    "encode": 115.14751417702064,
+    "decode": 47.1598774229642
    },
    {
     "concert": "dbt2007-04-27.km184.flac16",
-    "encode": 94.96379845397314,
-    "decode": 46.342108878016006
+    "encode": 94.69566129799932,
+    "decode": 47.0879819879774
    },
    {
     "concert": "dbt2023-04-01.m21.flac24",
-    "encode": 164.4039495860343,
-    "decode": 61.13497808901593
+    "encode": 135.87311243999284,
+    "decode": 60.55193460499868
    },
    {
     "concert": "esmith2000-09-28",
-    "encode": 52.44006322196219,
-    "decode": 22.120172296999954
+    "encode": 49.641727128997445,
+    "decode": 22.203278784058057
    },
    {
     "concert": "esmith2003-01-31.flac16",
-    "encode": 50.750858004030306,
-    "decode": 24.32728557899827
+    "encode": 50.69422325794585,
+    "decode": 24.206707727978937
    },
    {
     "concert": "gd1977-05-08.shure57.stevenson.29303.flac16",
-    "encode": 119.87556043901714,
-    "decode": 50.37621229200158
+    "encode": 108.1446116870502,
+    "decode": 53.10902179800905
    },
    {
     "concert": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf",
-    "encode": 94.17746766202617,
-    "decode": 45.64976692700293
+    "encode": 94.07032323488966,
+    "decode": 46.052449038950726
    },
    {
     "concert": "gybe2001-09-28.flac16",
-    "encode": 75.58400866598822,
-    "decode": 36.80201483500423
+    "encode": 76.41697730799206,
+    "decode": 37.37399047089275
    },
    {
     "concert": "gybe2019-08-10",
-    "encode": 123.68443833099445,
-    "decode": 43.76715880999109
+    "encode": 99.13173667597584,
+    "decode": 43.29555669508409
    }
   ],
   "files": [
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t01.flac",
-    "bytes": 40134390,
+    "bytes": 40131891,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t02.flac",
-    "bytes": 109316156,
+    "bytes": 109310216,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t03.flac",
-    "bytes": 53612687,
+    "bytes": 53612999,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t04.flac",
-    "bytes": 212743389,
+    "bytes": 212732827,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
@@ -2171,7 +2171,7 @@
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t07.flac",
-    "bytes": 70126955,
+    "bytes": 70124329,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
@@ -2185,7 +2185,7 @@
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t09.flac",
-    "bytes": 63486499,
+    "bytes": 63483917,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
@@ -2199,14 +2199,14 @@
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t11.flac",
-    "bytes": 45029480,
+    "bytes": 45026809,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t12.flac",
-    "bytes": 69125783,
+    "bytes": 69123086,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
@@ -2220,21 +2220,21 @@
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t14.flac",
-    "bytes": 72559934,
+    "bytes": 72557252,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t15.flac",
-    "bytes": 134109789,
+    "bytes": 134100799,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t16.flac",
-    "bytes": 47202245,
+    "bytes": 47199515,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
@@ -2248,14 +2248,14 @@
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t18.flac",
-    "bytes": 43194098,
+    "bytes": 43191618,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
    },
    {
     "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t19.flac",
-    "bytes": 46789077,
+    "bytes": 46786302,
     "same_audio": true,
     "same_tags": true,
     "same_picture": true
@@ -2276,7 +2276,7 @@
    },
    {
     "file": "billystrings2022-10-31/billy2022-10-31d01t01.flac",
-    "bytes": 42906936,
+    "bytes": 42906966,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -2325,21 +2325,21 @@
    },
    {
     "file": "billystrings2022-10-31/billy2022-10-31d01t08.flac",
-    "bytes": 17701323,
+    "bytes": 17701345,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "billystrings2022-10-31/billy2022-10-31d01t09.flac",
-    "bytes": 46728669,
+    "bytes": 46728651,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "billystrings2022-10-31/billy2022-10-31d01t10.flac",
-    "bytes": 19308313,
+    "bytes": 19308357,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -2395,14 +2395,14 @@
    },
    {
     "file": "billystrings2022-10-31/billy2022-10-31d02t06.flac",
-    "bytes": 18393277,
+    "bytes": 18393281,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "billystrings2022-10-31/billy2022-10-31d02t07.flac",
-    "bytes": 22912798,
+    "bytes": 22912820,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -2430,14 +2430,14 @@
    },
    {
     "file": "billystrings2022-10-31/billy2022-10-31d02t11.flac",
-    "bytes": 13275719,
+    "bytes": 13275770,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "billystrings2022-10-31/billy2022-10-31d02t12.flac",
-    "bytes": 33797136,
+    "bytes": 33797149,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -2451,7 +2451,7 @@
    },
    {
     "file": "billystrings2022-10-31/billy2022-10-31d02t14.flac",
-    "bytes": 3833954,
+    "bytes": 3833948,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -2871,7 +2871,7 @@
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t01.flac",
-    "bytes": 20880938,
+    "bytes": 20885440,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -2885,28 +2885,28 @@
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t03.flac",
-    "bytes": 23826152,
+    "bytes": 23826154,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t04.flac",
-    "bytes": 19226153,
+    "bytes": 19227322,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t05.flac",
-    "bytes": 25859514,
+    "bytes": 25863009,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t06.flac",
-    "bytes": 13113328,
+    "bytes": 13117496,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -2927,7 +2927,7 @@
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t09.flac",
-    "bytes": 29022028,
+    "bytes": 29022031,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -2948,21 +2948,21 @@
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t12.flac",
-    "bytes": 19319699,
+    "bytes": 19323790,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t13.flac",
-    "bytes": 19658793,
+    "bytes": 19659511,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t14.flac",
-    "bytes": 22892034,
+    "bytes": 22892517,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -2976,42 +2976,42 @@
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t16.flac",
-    "bytes": 19402390,
+    "bytes": 19408603,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t17.flac",
-    "bytes": 12883837,
+    "bytes": 12895202,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t18.flac",
-    "bytes": 18721250,
+    "bytes": 18724417,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t19.flac",
-    "bytes": 18401360,
+    "bytes": 18401426,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t20.flac",
-    "bytes": 22153315,
+    "bytes": 22158119,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "esmith2000-09-28/esmith2000-09-28d1t21.flac",
-    "bytes": 31905071,
+    "bytes": 31905070,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -3480,7 +3480,7 @@
    },
    {
     "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t07.flac",
-    "bytes": 33298909,
+    "bytes": 33299025,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -3529,49 +3529,49 @@
    },
    {
     "file": "gybe2019-08-10/gybe2019-08-10d1t01.flac",
-    "bytes": 109422889,
+    "bytes": 109421820,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "gybe2019-08-10/gybe2019-08-10d1t02.flac",
-    "bytes": 151813705,
+    "bytes": 151813649,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "gybe2019-08-10/gybe2019-08-10d1t03.flac",
-    "bytes": 157763587,
+    "bytes": 157765943,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "gybe2019-08-10/gybe2019-08-10d1t04.flac",
-    "bytes": 119814673,
+    "bytes": 119814995,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "gybe2019-08-10/gybe2019-08-10d1t05.flac",
-    "bytes": 150711616,
+    "bytes": 150712137,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "gybe2019-08-10/gybe2019-08-10d1t06.flac",
-    "bytes": 211428617,
+    "bytes": 211429549,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
    },
    {
     "file": "gybe2019-08-10/gybe2019-08-10d1t07.flac",
-    "bytes": 290209136,
+    "bytes": 290205152,
     "same_audio": true,
     "same_tags": true,
     "same_picture": null
@@ -3580,411 +3580,54 @@
  },
  "sizes": [
   {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t01.flac",
-   "wav": 80972348,
+   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t02.flac",
+   "wav": 169653668,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 51242532,
-    "flac -8": 51275954,
-    "wavpack -hh -x3": 50866558,
-    "mac normal": 50385804,
-    "mac extra high": 49929740,
-    "ofr 2": 50082413,
-    "ofr 10": 49334334,
-    "crab fast": 50427390,
-    "crab normal": 49420652,
-    "crab max": 49314343
+    "flac -8 -e -p": 112954251,
+    "flac -8": 112981147,
+    "wavpack -hh -x3": 112700806,
+    "mac normal": 113107260,
+    "mac extra high": 111835488,
+    "ofr 2": 111153791,
+    "ofr 10": 109379611,
+    "crab fast": 111471679,
+    "crab normal": 109041983,
+    "crab max": 108785267
    }
   },
   {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t02.flac",
-   "wav": 85949180,
+   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t15.flac",
+   "wav": 210060974,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 54524308,
-    "flac -8": 54567244,
-    "wavpack -hh -x3": 53943050,
-    "mac normal": 53466408,
-    "mac extra high": 52824224,
-    "ofr 2": 53264835,
-    "ofr 10": 52296416,
-    "crab fast": 53699870,
-    "crab normal": 52332095,
-    "crab max": 52179162
+    "flac -8 -e -p": 138702722,
+    "flac -8": 138735594,
+    "wavpack -hh -x3": 138414326,
+    "mac normal": 139076012,
+    "mac extra high": 137438736,
+    "ofr 2": 136579576,
+    "ofr 10": 134387730,
+    "crab fast": 136776272,
+    "crab normal": 133832566,
+    "crab max": 133556870
    }
   },
   {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t04.flac",
-   "wav": 95804060,
+   "file": "gybe2019-08-10/gybe2019-08-10d1t04.flac",
+   "wav": 204925484,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 50353069,
-    "flac -8": 50392664,
-    "wavpack -hh -x3": 49897838,
-    "mac normal": 49357172,
-    "mac extra high": 48714376,
-    "ofr 2": 49094930,
-    "ofr 10": 48007453,
-    "crab fast": 49548377,
-    "crab normal": 48107627,
-    "crab max": 47918933
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d02t04.flac",
-   "wav": 89425436,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 51917504,
-    "flac -8": 51935050,
-    "wavpack -hh -x3": 51459102,
-    "mac normal": 51084304,
-    "mac extra high": 50634640,
-    "ofr 2": 50712459,
-    "ofr 10": 50064445,
-    "crab fast": 51225143,
-    "crab normal": 50170316,
-    "crab max": 50083362
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t05.flac",
-   "wav": 92779388,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 50534798,
-    "flac -8": 50554065,
-    "wavpack -hh -x3": 50260242,
-    "mac normal": 49820860,
-    "mac extra high": 49423336,
-    "ofr 2": 49473723,
-    "ofr 10": 48781046,
-    "crab fast": 49900194,
-    "crab normal": 48921316,
-    "crab max": 48831603
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t03.flac",
-   "wav": 93296828,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 51504630,
-    "flac -8": 51522081,
-    "wavpack -hh -x3": 51276836,
-    "mac normal": 50844368,
-    "mac extra high": 50419532,
-    "ofr 2": 50437456,
-    "ofr 10": 49654691,
-    "crab fast": 50819918,
-    "crab normal": 49824457,
-    "crab max": 49713279
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d02t06.flac",
-   "wav": 95147852,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 53526413,
-    "flac -8": 53544456,
-    "wavpack -hh -x3": 53142774,
-    "mac normal": 52724516,
-    "mac extra high": 52278420,
-    "ofr 2": 52331114,
-    "ofr 10": 51624366,
-    "crab fast": 52836958,
-    "crab normal": 51749540,
-    "crab max": 51678652
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t02.flac",
-   "wav": 107735756,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 63357362,
-    "flac -8": 63406061,
-    "wavpack -hh -x3": 62703126,
-    "mac normal": 62152836,
-    "mac extra high": 61673380,
-    "ofr 2": 61911926,
-    "ofr 10": 61152587,
-    "crab fast": 62489002,
-    "crab normal": 61173333,
-    "crab max": 61032156
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t06.flac",
-   "wav": 115090460,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 71372500,
-    "flac -8": 71426407,
-    "wavpack -hh -x3": 70864322,
-    "mac normal": 70259944,
-    "mac extra high": 69723484,
-    "ofr 2": 69962079,
-    "ofr 10": 69090432,
-    "crab fast": 70459331,
-    "crab normal": 69132715,
-    "crab max": 68967863
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t06.flac",
-   "wav": 121951244,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 67015330,
-    "flac -8": 67062567,
-    "wavpack -hh -x3": 66520638,
-    "mac normal": 65691260,
-    "mac extra high": 65139536,
-    "ofr 2": 65399985,
-    "ofr 10": 64462126,
-    "crab fast": 66022111,
-    "crab normal": 64523712,
-    "crab max": 64330998
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t04.flac",
-   "wav": 130437260,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 72872246,
-    "flac -8": 72932064,
-    "wavpack -hh -x3": 72238812,
-    "mac normal": 71524872,
-    "mac extra high": 70834908,
-    "ofr 2": 71204911,
-    "ofr 10": 70013779,
-    "crab fast": 71809766,
-    "crab normal": 70066583,
-    "crab max": 69850284
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t11.flac",
-   "wav": 122318156,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 68225759,
-    "flac -8": 68252478,
-    "wavpack -hh -x3": 67772570,
-    "mac normal": 67196484,
-    "mac extra high": 66597792,
-    "ofr 2": 66711067,
-    "ofr 10": 65743882,
-    "crab fast": 67312126,
-    "crab normal": 65921589,
-    "crab max": 65800147
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t01.flac",
-   "wav": 158785916,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 95814714,
-    "flac -8": 95898424,
-    "wavpack -hh -x3": 94824220,
-    "mac normal": 94006708,
-    "mac extra high": 93140096,
-    "ofr 2": 93612323,
-    "ofr 10": 92279250,
-    "crab fast": 94481654,
-    "crab normal": 92305073,
-    "crab max": 92060932
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t05.flac",
-   "wav": 162076364,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 92129941,
-    "flac -8": 92158597,
-    "wavpack -hh -x3": 91761960,
-    "mac normal": 90973492,
-    "mac extra high": 90096412,
-    "ofr 2": 90341079,
-    "ofr 10": 88791779,
-    "crab fast": 91008002,
-    "crab normal": 89093429,
-    "crab max": 88910624
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t08.flac",
-   "wav": 83806508,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 49191109,
-    "flac -8": 49228976,
-    "wavpack -hh -x3": 48738614,
-    "mac normal": 48296036,
-    "mac extra high": 47777840,
-    "ofr 2": 48114262,
-    "ofr 10": 47264944,
-    "crab fast": 48517347,
-    "crab normal": 47307226,
-    "crab max": 47166938
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t08.flac",
-   "wav": 84112268,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 48891681,
-    "flac -8": 48906753,
-    "wavpack -hh -x3": 48546238,
-    "mac normal": 48196248,
-    "mac extra high": 47703556,
-    "ofr 2": 47847400,
-    "ofr 10": 47081919,
-    "crab fast": 48306742,
-    "crab normal": 47232353,
-    "crab max": 47148672
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t05.flac",
-   "wav": 75797948,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 43725105,
-    "flac -8": 43759980,
-    "wavpack -hh -x3": 43320952,
-    "mac normal": 42954000,
-    "mac extra high": 42612556,
-    "ofr 2": 42765173,
-    "ofr 10": 42230701,
-    "crab fast": 43138506,
-    "crab normal": 42259297,
-    "crab max": 42157032
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t03.flac",
-   "wav": 60194780,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 36688730,
-    "flac -8": 36710885,
-    "wavpack -hh -x3": 36248354,
-    "mac normal": 35929256,
-    "mac extra high": 35539956,
-    "ofr 2": 35781989,
-    "ofr 10": 35159514,
-    "crab fast": 36174390,
-    "crab normal": 35201186,
-    "crab max": 35087201
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t03.flac",
-   "wav": 80817116,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 49170082,
-    "flac -8": 49214374,
-    "wavpack -hh -x3": 48757398,
-    "mac normal": 48319604,
-    "mac extra high": 47843560,
-    "ofr 2": 48095744,
-    "ofr 10": 47381377,
-    "crab fast": 48415266,
-    "crab normal": 47408359,
-    "crab max": 47290769
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t03.flac",
-   "wav": 58099148,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 36091526,
-    "flac -8": 36115387,
-    "wavpack -hh -x3": 35749236,
-    "mac normal": 35431576,
-    "mac extra high": 35155116,
-    "ofr 2": 35319898,
-    "ofr 10": 34821863,
-    "crab fast": 35634178,
-    "crab normal": 34841742,
-    "crab max": 34747163
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t07.flac",
-   "wav": 77383196,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 44005104,
-    "flac -8": 44019203,
-    "wavpack -hh -x3": 43809792,
-    "mac normal": 43466440,
-    "mac extra high": 43137312,
-    "ofr 2": 43151570,
-    "ofr 10": 42590911,
-    "crab fast": 43519563,
-    "crab normal": 42706743,
-    "crab max": 42634450
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t06.flac",
-   "wav": 82529372,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 46334236,
-    "flac -8": 46349339,
-    "wavpack -hh -x3": 46120596,
-    "mac normal": 45759068,
-    "mac extra high": 45447520,
-    "ofr 2": 45467694,
-    "ofr 10": 44919932,
-    "crab fast": 45829738,
-    "crab normal": 45026198,
-    "crab max": 44951278
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t09.flac",
-   "wav": 77213852,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 42422197,
-    "flac -8": 42438629,
-    "wavpack -hh -x3": 42175878,
-    "mac normal": 41832852,
-    "mac extra high": 41580108,
-    "ofr 2": 41543026,
-    "ofr 10": 41148373,
-    "crab fast": 41896386,
-    "crab normal": 41224967,
-    "crab max": 41161548
-   }
-  },
-  {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t01.flac",
-   "wav": 77863004,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 38484960,
-    "flac -8": 38507475,
-    "wavpack -hh -x3": 38239216,
-    "mac normal": 37607076,
-    "mac extra high": 36928388,
-    "ofr 2": 37161305,
-    "ofr 10": 35837062,
-    "crab fast": 37447538,
-    "crab normal": 35981733,
-    "crab max": 35792533
+    "flac -8 -e -p": 124063837,
+    "flac -8": 124134240,
+    "wavpack -hh -x3": 123831678,
+    "mac normal": 122981056,
+    "mac extra high": 122311588,
+    "ofr 2": 122350907,
+    "ofr 10": 120540331,
+    "crab fast": 121672780,
+    "crab normal": 119814635,
+    "crab max": 119528343
    }
   },
   {
@@ -4005,516 +3648,6 @@
    }
   },
   {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t01.flac",
-   "wav": 62758460,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 35278944,
-    "flac -8": 35290780,
-    "wavpack -hh -x3": 35128624,
-    "mac normal": 34851744,
-    "mac extra high": 34568444,
-    "ofr 2": 34605423,
-    "ofr 10": 34142251,
-    "crab fast": 34888594,
-    "crab normal": 34228979,
-    "crab max": 34179345
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t01.flac",
-   "wav": 74718380,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 35341497,
-    "flac -8": 35356186,
-    "wavpack -hh -x3": 35186224,
-    "mac normal": 34657512,
-    "mac extra high": 34098220,
-    "ofr 2": 34410742,
-    "ofr 10": 33487999,
-    "crab fast": 34637207,
-    "crab normal": 33622607,
-    "crab max": 33481736
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d02t05.flac",
-   "wav": 196173308,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 113196335,
-    "flac -8": 113231944,
-    "wavpack -hh -x3": 112418248,
-    "mac normal": 111559296,
-    "mac extra high": 110552296,
-    "ofr 2": 110721738,
-    "ofr 10": 109166288,
-    "crab fast": 111785558,
-    "crab normal": 109439629,
-    "crab max": 109249258
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t07.flac",
-   "wav": 56069372,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 34538480,
-    "flac -8": 34563258,
-    "wavpack -hh -x3": 34195408,
-    "mac normal": 33894380,
-    "mac extra high": 33634628,
-    "ofr 2": 33744995,
-    "ofr 10": 33280519,
-    "crab fast": 34044951,
-    "crab normal": 33298953,
-    "crab max": 33204476
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t09.flac",
-   "wav": 32629340,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 21339293,
-    "flac -8": 21354959,
-    "wavpack -hh -x3": 21136236,
-    "mac normal": 20984844,
-    "mac extra high": 20781056,
-    "ofr 2": 20898378,
-    "ofr 10": 20559794,
-    "crab fast": 21072426,
-    "crab normal": 20574855,
-    "crab max": 20515704
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t03.flac",
-   "wav": 39476012,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 22762540,
-    "flac -8": 22769756,
-    "wavpack -hh -x3": 22618118,
-    "mac normal": 22439124,
-    "mac extra high": 22273428,
-    "ofr 2": 22303321,
-    "ofr 10": 21999092,
-    "crab fast": 22496382,
-    "crab normal": 22062755,
-    "crab max": 22027556
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t07.flac",
-   "wav": 44601020,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 28241718,
-    "flac -8": 28263923,
-    "wavpack -hh -x3": 27957890,
-    "mac normal": 27714184,
-    "mac extra high": 27420532,
-    "ofr 2": 27604027,
-    "ofr 10": 27120532,
-    "crab fast": 27853975,
-    "crab normal": 27154287,
-    "crab max": 27072183
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t05.flac",
-   "wav": 40169852,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 24328471,
-    "flac -8": 24344065,
-    "wavpack -hh -x3": 24091946,
-    "mac normal": 23875064,
-    "mac extra high": 23673008,
-    "ofr 2": 23774016,
-    "ofr 10": 23428248,
-    "crab fast": 24005731,
-    "crab normal": 23448128,
-    "crab max": 23385846
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t02.flac",
-   "wav": 57120716,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 32657781,
-    "flac -8": 32666929,
-    "wavpack -hh -x3": 32466448,
-    "mac normal": 32214804,
-    "mac extra high": 32031348,
-    "ofr 2": 32009000,
-    "ofr 10": 31676223,
-    "crab fast": 32278122,
-    "crab normal": 31739844,
-    "crab max": 31685641
-   }
-  },
-  {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t11.flac",
-   "wav": 37808444,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 21741934,
-    "flac -8": 21754294,
-    "wavpack -hh -x3": 21538962,
-    "mac normal": 21217760,
-    "mac extra high": 20874876,
-    "ofr 2": 21007268,
-    "ofr 10": 20246849,
-    "crab fast": 21192655,
-    "crab normal": 20335472,
-    "crab max": 20220189
-   }
-  },
-  {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t05.flac",
-   "wav": 40141628,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 21993455,
-    "flac -8": 22005680,
-    "wavpack -hh -x3": 21828122,
-    "mac normal": 21470868,
-    "mac extra high": 21049896,
-    "ofr 2": 21233704,
-    "ofr 10": 20380476,
-    "crab fast": 21434059,
-    "crab normal": 20483306,
-    "crab max": 20351712
-   }
-  },
-  {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t04.flac",
-   "wav": 48258380,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 27080643,
-    "flac -8": 27096104,
-    "wavpack -hh -x3": 26892868,
-    "mac normal": 26461140,
-    "mac extra high": 25948044,
-    "ofr 2": 26164677,
-    "ofr 10": 25107669,
-    "crab fast": 26322290,
-    "crab normal": 25229071,
-    "crab max": 25088672
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t06.flac",
-   "wav": 49018076,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 30622615,
-    "flac -8": 30646843,
-    "wavpack -hh -x3": 30330756,
-    "mac normal": 30069960,
-    "mac extra high": 29789344,
-    "ofr 2": 29967980,
-    "ofr 10": 29487617,
-    "crab fast": 30221123,
-    "crab normal": 29515409,
-    "crab max": 29436150
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t10.flac",
-   "wav": 39988748,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 22399660,
-    "flac -8": 22408517,
-    "wavpack -hh -x3": 22271462,
-    "mac normal": 22103112,
-    "mac extra high": 21958704,
-    "ofr 2": 21948537,
-    "ofr 10": 21729888,
-    "crab fast": 22129651,
-    "crab normal": 21767492,
-    "crab max": 21734958
-   }
-  },
-  {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t06.flac",
-   "wav": 56953724,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 30792604,
-    "flac -8": 30809758,
-    "wavpack -hh -x3": 30578348,
-    "mac normal": 30064284,
-    "mac extra high": 29450980,
-    "ofr 2": 29711806,
-    "ofr 10": 28535689,
-    "crab fast": 29956682,
-    "crab normal": 28673217,
-    "crab max": 28508075
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t01.flac",
-   "wav": 7020764,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 3651720,
-    "flac -8": 3653344,
-    "wavpack -hh -x3": 3634908,
-    "mac normal": 3606060,
-    "mac extra high": 3587264,
-    "ofr 2": 3579987,
-    "ofr 10": 3555068,
-    "crab fast": 3606183,
-    "crab normal": 3562932,
-    "crab max": 3557241
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t02.flac",
-   "wav": 36321980,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 18143893,
-    "flac -8": 18152523,
-    "wavpack -hh -x3": 17996338,
-    "mac normal": 17780000,
-    "mac extra high": 17544200,
-    "ofr 2": 17675563,
-    "ofr 10": 17283093,
-    "crab fast": 17854279,
-    "crab normal": 17337622,
-    "crab max": 17276612
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t04.flac",
-   "wav": 56805548,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 31205777,
-    "flac -8": 31218125,
-    "wavpack -hh -x3": 31058588,
-    "mac normal": 30782520,
-    "mac extra high": 30539844,
-    "ofr 2": 30584970,
-    "ofr 10": 30174834,
-    "crab fast": 30830338,
-    "crab normal": 30260018,
-    "crab max": 30204055
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t04.flac",
-   "wav": 9582092,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 5656784,
-    "flac -8": 5658143,
-    "wavpack -hh -x3": 5627280,
-    "mac normal": 5584544,
-    "mac extra high": 5549056,
-    "ofr 2": 5546474,
-    "ofr 10": 5484614,
-    "crab fast": 5594551,
-    "crab normal": 5499920,
-    "crab max": 5494096
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t04.flac",
-   "wav": 29127212,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 17764479,
-    "flac -8": 17778445,
-    "wavpack -hh -x3": 17567186,
-    "mac normal": 17397964,
-    "mac extra high": 17226580,
-    "ofr 2": 17314329,
-    "ofr 10": 17042732,
-    "crab fast": 17477779,
-    "crab normal": 17059571,
-    "crab max": 17015998
-   }
-  },
-  {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t08.flac",
-   "wav": 26857532,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 12682857,
-    "flac -8": 12690288,
-    "wavpack -hh -x3": 12609068,
-    "mac normal": 12369100,
-    "mac extra high": 12081964,
-    "ofr 2": 12196430,
-    "ofr 10": 11658218,
-    "crab fast": 12294371,
-    "crab normal": 11732695,
-    "crab max": 11648189
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d02t01.flac",
-   "wav": 14083820,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 6756009,
-    "flac -8": 6760070,
-    "wavpack -hh -x3": 6730146,
-    "mac normal": 6668644,
-    "mac extra high": 6640404,
-    "ofr 2": 6612342,
-    "ofr 10": 6574867,
-    "crab fast": 6651942,
-    "crab normal": 6589590,
-    "crab max": 6583894
-   }
-  },
-  {
-   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t05.flac",
-   "wav": 21509084,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 12330597,
-    "flac -8": 12341215,
-    "wavpack -hh -x3": 12226226,
-    "mac normal": 12106816,
-    "mac extra high": 11976504,
-    "ofr 2": 12055913,
-    "ofr 10": 11840051,
-    "crab fast": 12160546,
-    "crab normal": 11853179,
-    "crab max": 11818039
-   }
-  },
-  {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d02t03.flac",
-   "wav": 15165740,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 8156447,
-    "flac -8": 8159499,
-    "wavpack -hh -x3": 8116638,
-    "mac normal": 8057332,
-    "mac extra high": 8012372,
-    "ofr 2": 7993974,
-    "ofr 10": 7927885,
-    "crab fast": 8053006,
-    "crab normal": 7942419,
-    "crab max": 7934920
-   }
-  },
-  {
-   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t22.flac",
-   "wav": 148638764,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 93097600,
-    "flac -8": 93152347,
-    "wavpack -hh -x3": 92524616,
-    "mac normal": 92137564,
-    "mac extra high": 91769684,
-    "ofr 2": 91832278,
-    "ofr 10": 91047839,
-    "crab fast": 91619471,
-    "crab normal": 90337518,
-    "crab max": 90090296
-   }
-  },
-  {
-   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t34.flac",
-   "wav": 152541512,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 102132773,
-    "flac -8": 102183190,
-    "wavpack -hh -x3": 101561504,
-    "mac normal": 101340924,
-    "mac extra high": 100986176,
-    "ofr 2": 100919076,
-    "ofr 10": 100063183,
-    "crab fast": 100782519,
-    "crab normal": 99591710,
-    "crab max": 99256005
-   }
-  },
-  {
-   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t02.flac",
-   "wav": 169653668,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 112954251,
-    "flac -8": 112981147,
-    "wavpack -hh -x3": 112700806,
-    "mac normal": 113107260,
-    "mac extra high": 111835488,
-    "ofr 2": 111153791,
-    "ofr 10": 109379611,
-    "crab fast": 111471679,
-    "crab normal": 109047923,
-    "crab max": 108785267
-   }
-  },
-  {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d2t01.flac",
-   "wav": 169052396,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 93042744,
-    "flac -8": 93101233,
-    "wavpack -hh -x3": 92502834,
-    "mac normal": 91326272,
-    "mac extra high": 89974332,
-    "ofr 2": 90408799,
-    "ofr 10": 87784837,
-    "crab fast": 91002738,
-    "crab normal": 88094451,
-    "crab max": 87683517
-   }
-  },
-  {
-   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t15.flac",
-   "wav": 210060974,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 138702722,
-    "flac -8": 138735594,
-    "wavpack -hh -x3": 138414326,
-    "mac normal": 139076012,
-    "mac extra high": 137438736,
-    "ofr 2": 136579576,
-    "ofr 10": 134387730,
-    "crab fast": 136776272,
-    "crab normal": 133841556,
-    "crab max": 133567506
-   }
-  },
-  {
-   "file": "gybe2019-08-10/gybe2019-08-10d1t04.flac",
-   "wav": 204925484,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 124063837,
-    "flac -8": 124134240,
-    "wavpack -hh -x3": 123831678,
-    "mac normal": 122981056,
-    "mac extra high": 122311588,
-    "ofr 2": 122350907,
-    "ofr 10": 120540331,
-    "crab fast": 121672200,
-    "crab normal": 119814313,
-    "crab max": 119528524
-   }
-  },
-  {
    "file": "gybe2019-08-10/gybe2019-08-10d1t01.flac",
    "wav": 215543084,
    "matches_flac_md5": true,
@@ -4526,9 +3659,9 @@
     "mac extra high": 111202420,
     "ofr 2": 110986156,
     "ofr 10": 110250928,
-    "crab fast": 110334756,
-    "crab normal": 109422529,
-    "crab max": 109199597
+    "crab fast": 110334548,
+    "crab normal": 109421460,
+    "crab max": 109199163
    }
   },
   {
@@ -4549,40 +3682,6 @@
    }
   },
   {
-   "file": "gybe2019-08-10/gybe2019-08-10d1t05.flac",
-   "wav": 242039084,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 156029387,
-    "flac -8": 156100859,
-    "wavpack -hh -x3": 155778566,
-    "mac normal": 154707120,
-    "mac extra high": 153868188,
-    "ofr 2": 154028401,
-    "ofr 10": 151625129,
-    "crab fast": 153196020,
-    "crab normal": 150711239,
-    "crab max": 150391861
-   }
-  },
-  {
-   "file": "gybe2019-08-10/gybe2019-08-10d1t02.flac",
-   "wav": 247557164,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 157145368,
-    "flac -8": 157237664,
-    "wavpack -hh -x3": 156677772,
-    "mac normal": 155786644,
-    "mac extra high": 154991268,
-    "ofr 2": 155137798,
-    "ofr 10": 152712018,
-    "crab fast": 154397439,
-    "crab normal": 151813343,
-    "crab max": 151477043
-   }
-  },
-  {
    "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t33.flac",
    "wav": 254234924,
    "matches_flac_md5": true,
@@ -4597,6 +3696,108 @@
     "crab fast": 149465987,
     "crab normal": 147224008,
     "crab max": 146714325
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d02t05.flac",
+   "wav": 196173308,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 113196335,
+    "flac -8": 113231944,
+    "wavpack -hh -x3": 112418248,
+    "mac normal": 111559296,
+    "mac extra high": 110552296,
+    "ofr 2": 110721738,
+    "ofr 10": 109166288,
+    "crab fast": 111785558,
+    "crab normal": 109439629,
+    "crab max": 109249258
+   }
+  },
+  {
+   "file": "gybe2019-08-10/gybe2019-08-10d1t05.flac",
+   "wav": 242039084,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 156029387,
+    "flac -8": 156100859,
+    "wavpack -hh -x3": 155778566,
+    "mac normal": 154707120,
+    "mac extra high": 153868188,
+    "ofr 2": 154028401,
+    "ofr 10": 151625129,
+    "crab fast": 153196400,
+    "crab normal": 150711760,
+    "crab max": 150392098
+   }
+  },
+  {
+   "file": "gybe2019-08-10/gybe2019-08-10d1t02.flac",
+   "wav": 247557164,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 157145368,
+    "flac -8": 157237664,
+    "wavpack -hh -x3": 156677772,
+    "mac normal": 155786644,
+    "mac extra high": 154991268,
+    "ofr 2": 155137798,
+    "ofr 10": 152712018,
+    "crab fast": 154397303,
+    "crab normal": 151813287,
+    "crab max": 151476935
+   }
+  },
+  {
+   "file": "gybe2019-08-10/gybe2019-08-10d1t03.flac",
+   "wav": 255187244,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 162881719,
+    "flac -8": 162967006,
+    "wavpack -hh -x3": 162445496,
+    "mac normal": 161606288,
+    "mac extra high": 160926200,
+    "ofr 2": 160829191,
+    "ofr 10": 158809876,
+    "crab fast": 160125151,
+    "crab normal": 157765585,
+    "crab max": 157378762
+   }
+  },
+  {
+   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t34.flac",
+   "wav": 152541512,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 102132773,
+    "flac -8": 102183190,
+    "wavpack -hh -x3": 101561504,
+    "mac normal": 101340924,
+    "mac extra high": 100986176,
+    "ofr 2": 100919076,
+    "ofr 10": 100063183,
+    "crab fast": 100782519,
+    "crab normal": 99591710,
+    "crab max": 99256005
+   }
+  },
+  {
+   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t04.flac",
+   "wav": 334560116,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 220428049,
+    "flac -8": 220487061,
+    "wavpack -hh -x3": 219921422,
+    "mac normal": 220499320,
+    "mac extra high": 217952820,
+    "ofr 2": 216762641,
+    "ofr 10": 213125168,
+    "crab fast": 217506483,
+    "crab normal": 212464572,
+    "crab max": 211904259
    }
   },
   {
@@ -4617,20 +3818,37 @@
    }
   },
   {
-   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t26.flac",
-   "wav": 146315564,
+   "file": "gybe2019-08-10/gybe2019-08-10d1t06.flac",
+   "wav": 348061484,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 89730771,
-    "flac -8": 89781844,
-    "wavpack -hh -x3": 89276690,
-    "mac normal": 88771712,
-    "mac extra high": 88449736,
-    "ofr 2": 88555167,
-    "ofr 10": 87808803,
-    "crab fast": 88305111,
-    "crab normal": 87076882,
-    "crab max": 86758080
+    "flac -8 -e -p": 218400641,
+    "flac -8": 218512976,
+    "wavpack -hh -x3": 217819342,
+    "mac normal": 216583884,
+    "mac extra high": 215575724,
+    "ofr 2": 215597449,
+    "ofr 10": 212795506,
+    "crab fast": 214670071,
+    "crab normal": 211429193,
+    "crab max": 210913618
+   }
+  },
+  {
+   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t22.flac",
+   "wav": 148638764,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 93097600,
+    "flac -8": 93152347,
+    "wavpack -hh -x3": 92524616,
+    "mac normal": 92137564,
+    "mac extra high": 91769684,
+    "ofr 2": 91832278,
+    "ofr 10": 91047839,
+    "crab fast": 91619471,
+    "crab normal": 90337518,
+    "crab max": 90090296
    }
   },
   {
@@ -4651,40 +3869,6 @@
    }
   },
   {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t02.flac",
-   "wav": 142307804,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 84424763,
-    "flac -8": 84447128,
-    "wavpack -hh -x3": 83987908,
-    "mac normal": 83336604,
-    "mac extra high": 82512356,
-    "ofr 2": 82729572,
-    "ofr 10": 81341952,
-    "crab fast": 83462814,
-    "crab normal": 81603074,
-    "crab max": 81466190
-   }
-  },
-  {
-   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t04.flac",
-   "wav": 334560116,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 220428049,
-    "flac -8": 220487061,
-    "wavpack -hh -x3": 219921422,
-    "mac normal": 220499320,
-    "mac extra high": 217952820,
-    "ofr 2": 216762641,
-    "ofr 10": 213125168,
-    "crab fast": 217506483,
-    "crab normal": 212475134,
-    "crab max": 211909123
-   }
-  },
-  {
    "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t10.flac",
    "wav": 117304364,
    "matches_flac_md5": true,
@@ -4699,6 +3883,57 @@
     "crab fast": 77172275,
     "crab normal": 75981378,
     "crab max": 75681878
+   }
+  },
+  {
+   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t26.flac",
+   "wav": 146315564,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 89730771,
+    "flac -8": 89781844,
+    "wavpack -hh -x3": 89276690,
+    "mac normal": 88771712,
+    "mac extra high": 88449736,
+    "ofr 2": 88555167,
+    "ofr 10": 87808803,
+    "crab fast": 88305111,
+    "crab normal": 87076882,
+    "crab max": 86758080
+   }
+  },
+  {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t01.flac",
+   "wav": 158785916,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 95814714,
+    "flac -8": 95898424,
+    "wavpack -hh -x3": 94824220,
+    "mac normal": 94006708,
+    "mac extra high": 93140096,
+    "ofr 2": 93612323,
+    "ofr 10": 92279250,
+    "crab fast": 94481654,
+    "crab normal": 92305073,
+    "crab max": 92060932
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t02.flac",
+   "wav": 142307804,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 84424763,
+    "flac -8": 84447128,
+    "wavpack -hh -x3": 83987908,
+    "mac normal": 83336604,
+    "mac extra high": 82512356,
+    "ofr 2": 82729572,
+    "ofr 10": 81341952,
+    "crab fast": 83462814,
+    "crab normal": 81603074,
+    "crab max": 81466190
    }
   },
   {
@@ -4719,37 +3954,20 @@
    }
   },
   {
-   "file": "gybe2001-09-28.flac16/gybe2001-09-28d1t02.flac",
-   "wav": 179549372,
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d2t01.flac",
+   "wav": 169052396,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 82687356,
-    "flac -8": 82736836,
-    "wavpack -hh -x3": 82041560,
-    "mac normal": 81113544,
-    "mac extra high": 79664568,
-    "ofr 2": 80427129,
-    "ofr 10": 78181679,
-    "crab fast": 81223602,
-    "crab normal": 78487148,
-    "crab max": 78038450
-   }
-  },
-  {
-   "file": "gybe2019-08-10/gybe2019-08-10d1t06.flac",
-   "wav": 348061484,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 218400641,
-    "flac -8": 218512976,
-    "wavpack -hh -x3": 217819342,
-    "mac normal": 216583884,
-    "mac extra high": 215575724,
-    "ofr 2": 215597449,
-    "ofr 10": 212795506,
-    "crab fast": 214669631,
-    "crab normal": 211428261,
-    "crab max": 210913460
+    "flac -8 -e -p": 93042744,
+    "flac -8": 93101233,
+    "wavpack -hh -x3": 92502834,
+    "mac normal": 91326272,
+    "mac extra high": 89974332,
+    "ofr 2": 90408799,
+    "ofr 10": 87784837,
+    "crab fast": 91002738,
+    "crab normal": 88094451,
+    "crab max": 87683517
    }
   },
   {
@@ -4765,42 +3983,25 @@
     "ofr 2": 73798321,
     "ofr 10": 72653958,
     "crab fast": 73867675,
-    "crab normal": 72291697,
-    "crab max": 72079167
+    "crab normal": 72289015,
+    "crab max": 72074303
    }
   },
   {
-   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t07.flac",
-   "wav": 115099208,
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t05.flac",
+   "wav": 162076364,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 72331614,
-    "flac -8": 72355181,
-    "wavpack -hh -x3": 72170536,
-    "mac normal": 72164372,
-    "mac extra high": 71563732,
-    "ofr 2": 71219246,
-    "ofr 10": 70285046,
-    "crab fast": 71200915,
-    "crab normal": 69858720,
-    "crab max": 69647059
-   }
-  },
-  {
-   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t02.flac",
-   "wav": 113368364,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 74583550,
-    "flac -8": 74622220,
-    "wavpack -hh -x3": 74108908,
-    "mac normal": 73906912,
-    "mac extra high": 73557580,
-    "ofr 2": 73632123,
-    "ofr 10": 72708155,
-    "crab fast": 73461740,
-    "crab normal": 72212395,
-    "crab max": 71745249
+    "flac -8 -e -p": 92129941,
+    "flac -8": 92158597,
+    "wavpack -hh -x3": 91761960,
+    "mac normal": 90973492,
+    "mac extra high": 90096412,
+    "ofr 2": 90341079,
+    "ofr 10": 88791779,
+    "crab fast": 91008002,
+    "crab normal": 89093429,
+    "crab max": 88910624
    }
   },
   {
@@ -4821,122 +4022,37 @@
    }
   },
   {
-   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t12.flac",
-   "wav": 107563322,
+   "file": "gybe2001-09-28.flac16/gybe2001-09-28d1t02.flac",
+   "wav": 179549372,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 71544492,
-    "flac -8": 71564147,
-    "wavpack -hh -x3": 71419806,
-    "mac normal": 71752932,
-    "mac extra high": 70910324,
-    "ofr 2": 70404512,
-    "ofr 10": 69169423,
-    "crab fast": 70549259,
-    "crab normal": 68857501,
-    "crab max": 68659779
+    "flac -8 -e -p": 82687356,
+    "flac -8": 82736836,
+    "wavpack -hh -x3": 82041560,
+    "mac normal": 81113544,
+    "mac extra high": 79664568,
+    "ofr 2": 80427129,
+    "ofr 10": 78181679,
+    "crab fast": 81223602,
+    "crab normal": 78487148,
+    "crab max": 78038450
    }
   },
   {
-   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t08.flac",
-   "wav": 109209644,
+   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t02.flac",
+   "wav": 113368364,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 70661013,
-    "flac -8": 70707728,
-    "wavpack -hh -x3": 70141720,
-    "mac normal": 69860668,
-    "mac extra high": 69533984,
-    "ofr 2": 69569009,
-    "ofr 10": 68866524,
-    "crab fast": 69530055,
-    "crab normal": 68382350,
-    "crab max": 68144492
-   }
-  },
-  {
-   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t08.flac",
-   "wav": 103946768,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 67643489,
-    "flac -8": 67663374,
-    "wavpack -hh -x3": 67450646,
-    "mac normal": 67515760,
-    "mac extra high": 66743332,
-    "ofr 2": 66546663,
-    "ofr 10": 65517431,
-    "crab fast": 66700868,
-    "crab normal": 65217050,
-    "crab max": 65070938
-   }
-  },
-  {
-   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t09.flac",
-   "wav": 95696876,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 65305363,
-    "flac -8": 65321817,
-    "wavpack -hh -x3": 65195922,
-    "mac normal": 65907572,
-    "mac extra high": 65250648,
-    "ofr 2": 64286516,
-    "ofr 10": 63242133,
-    "crab fast": 64427723,
-    "crab normal": 62950919,
-    "crab max": 62849124
-   }
-  },
-  {
-   "file": "gybe2001-09-28.flac16/gybe2001-09-28d1t04.flac",
-   "wav": 199362620,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 79934924,
-    "flac -8": 79987737,
-    "wavpack -hh -x3": 79178692,
-    "mac normal": 78036804,
-    "mac extra high": 76886732,
-    "ofr 2": 77379488,
-    "ofr 10": 75270339,
-    "crab fast": 78189010,
-    "crab normal": 75614214,
-    "crab max": 75234771
-   }
-  },
-  {
-   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t16.flac",
-   "wav": 113545004,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 70203233,
-    "flac -8": 70243226,
-    "wavpack -hh -x3": 69815812,
-    "mac normal": 69462384,
-    "mac extra high": 69143780,
-    "ofr 2": 69197712,
-    "ofr 10": 68471258,
-    "crab fast": 69096303,
-    "crab normal": 68022697,
-    "crab max": 67671835
-   }
-  },
-  {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t13.flac",
-   "wav": 121871276,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 69292337,
-    "flac -8": 69335090,
-    "wavpack -hh -x3": 68858148,
-    "mac normal": 67784536,
-    "mac extra high": 66702400,
-    "ofr 2": 67070583,
-    "ofr 10": 64797736,
-    "crab fast": 67510642,
-    "crab normal": 65045628,
-    "crab max": 64707758
+    "flac -8 -e -p": 74583550,
+    "flac -8": 74622220,
+    "wavpack -hh -x3": 74108908,
+    "mac normal": 73906912,
+    "mac extra high": 73557580,
+    "ofr 2": 73632123,
+    "ofr 10": 72708155,
+    "crab fast": 73461740,
+    "crab normal": 72212395,
+    "crab max": 71745249
    }
   },
   {
@@ -4957,6 +4073,193 @@
    }
   },
   {
+   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t12.flac",
+   "wav": 107563322,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 71544492,
+    "flac -8": 71564147,
+    "wavpack -hh -x3": 71419806,
+    "mac normal": 71752932,
+    "mac extra high": 70910324,
+    "ofr 2": 70404512,
+    "ofr 10": 69169423,
+    "crab fast": 70549259,
+    "crab normal": 68854804,
+    "crab max": 68659779
+   }
+  },
+  {
+   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t07.flac",
+   "wav": 115099208,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 72331614,
+    "flac -8": 72355181,
+    "wavpack -hh -x3": 72170536,
+    "mac normal": 72164372,
+    "mac extra high": 71563732,
+    "ofr 2": 71219246,
+    "ofr 10": 70285046,
+    "crab fast": 71200915,
+    "crab normal": 69856094,
+    "crab max": 69647059
+   }
+  },
+  {
+   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t08.flac",
+   "wav": 109209644,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 70661013,
+    "flac -8": 70707728,
+    "wavpack -hh -x3": 70141720,
+    "mac normal": 69860668,
+    "mac extra high": 69533984,
+    "ofr 2": 69569009,
+    "ofr 10": 68866524,
+    "crab fast": 69530055,
+    "crab normal": 68382350,
+    "crab max": 68144492
+   }
+  },
+  {
+   "file": "gybe2001-09-28.flac16/gybe2001-09-28d1t04.flac",
+   "wav": 199362620,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 79934924,
+    "flac -8": 79987737,
+    "wavpack -hh -x3": 79178692,
+    "mac normal": 78036804,
+    "mac extra high": 76886732,
+    "ofr 2": 77379488,
+    "ofr 10": 75270339,
+    "crab fast": 78189010,
+    "crab normal": 75614214,
+    "crab max": 75234771
+   }
+  },
+  {
+   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t08.flac",
+   "wav": 103946768,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 67643489,
+    "flac -8": 67663374,
+    "wavpack -hh -x3": 67450646,
+    "mac normal": 67515760,
+    "mac extra high": 66743332,
+    "ofr 2": 66546663,
+    "ofr 10": 65517431,
+    "crab fast": 66700868,
+    "crab normal": 65217050,
+    "crab max": 65060485
+   }
+  },
+  {
+   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t16.flac",
+   "wav": 113545004,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 70203233,
+    "flac -8": 70243226,
+    "wavpack -hh -x3": 69815812,
+    "mac normal": 69462384,
+    "mac extra high": 69143780,
+    "ofr 2": 69197712,
+    "ofr 10": 68471258,
+    "crab fast": 69096303,
+    "crab normal": 68022697,
+    "crab max": 67671835
+   }
+  },
+  {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t06.flac",
+   "wav": 115090460,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 71372500,
+    "flac -8": 71426407,
+    "wavpack -hh -x3": 70864322,
+    "mac normal": 70259944,
+    "mac extra high": 69723484,
+    "ofr 2": 69962079,
+    "ofr 10": 69090432,
+    "crab fast": 70459331,
+    "crab normal": 69132715,
+    "crab max": 68967863
+   }
+  },
+  {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t04.flac",
+   "wav": 130437260,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 72872246,
+    "flac -8": 72932064,
+    "wavpack -hh -x3": 72238812,
+    "mac normal": 71524872,
+    "mac extra high": 70834908,
+    "ofr 2": 71204911,
+    "ofr 10": 70013779,
+    "crab fast": 71809766,
+    "crab normal": 70066583,
+    "crab max": 69850284
+   }
+  },
+  {
+   "file": "gybe2019-08-10/gybe2019-08-10d1t07.flac",
+   "wav": 505787942,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 300246852,
+    "flac -8": 300398572,
+    "wavpack -hh -x3": 299692588,
+    "mac normal": 297269908,
+    "mac extra high": 295973600,
+    "ofr 2": 296289151,
+    "ofr 10": 292027086,
+    "crab fast": 294421484,
+    "crab normal": 290204798,
+    "crab max": 289515460
+   }
+  },
+  {
+   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t09.flac",
+   "wav": 95696876,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 65305363,
+    "flac -8": 65321817,
+    "wavpack -hh -x3": 65195922,
+    "mac normal": 65907572,
+    "mac extra high": 65250648,
+    "ofr 2": 64286516,
+    "ofr 10": 63242133,
+    "crab fast": 64427723,
+    "crab normal": 62948337,
+    "crab max": 62844134
+   }
+  },
+  {
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t13.flac",
+   "wav": 121871276,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 69292337,
+    "flac -8": 69335090,
+    "wavpack -hh -x3": 68858148,
+    "mac normal": 67784536,
+    "mac extra high": 66702400,
+    "ofr 2": 67070583,
+    "ofr 10": 64797736,
+    "crab fast": 67510642,
+    "crab normal": 65045628,
+    "crab max": 64707758
+   }
+  },
+  {
    "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t15.flac",
    "wav": 104774444,
    "matches_flac_md5": true,
@@ -4974,6 +4277,23 @@
    }
   },
   {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t06.flac",
+   "wav": 121951244,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 67015330,
+    "flac -8": 67062567,
+    "wavpack -hh -x3": 66520638,
+    "mac normal": 65691260,
+    "mac extra high": 65139536,
+    "ofr 2": 65399985,
+    "ofr 10": 64462126,
+    "crab fast": 66022111,
+    "crab normal": 64523712,
+    "crab max": 64330998
+   }
+  },
+  {
    "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t05.flac",
    "wav": 98754620,
    "matches_flac_md5": true,
@@ -4987,7 +4307,24 @@
     "ofr 10": 62586445,
     "crab fast": 63621743,
     "crab normal": 62305008,
-    "crab max": 62214898
+    "crab max": 62209801
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t11.flac",
+   "wav": 122318156,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 68225759,
+    "flac -8": 68252478,
+    "wavpack -hh -x3": 67772570,
+    "mac normal": 67196484,
+    "mac extra high": 66597792,
+    "ofr 2": 66711067,
+    "ofr 10": 65743882,
+    "crab fast": 67312126,
+    "crab normal": 65921589,
+    "crab max": 65800147
    }
   },
   {
@@ -5025,6 +4362,40 @@
    }
   },
   {
+   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t17.flac",
+   "wav": 85116998,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 57056395,
+    "flac -8": 57071008,
+    "wavpack -hh -x3": 56932052,
+    "mac normal": 57380064,
+    "mac extra high": 56678748,
+    "ofr 2": 56136201,
+    "ofr 10": 55120875,
+    "crab fast": 56269287,
+    "crab normal": 54896824,
+    "crab max": 54697732
+   }
+  },
+  {
+   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t09.flac",
+   "wav": 82840364,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 56625379,
+    "flac -8": 56656301,
+    "wavpack -hh -x3": 56263826,
+    "mac normal": 56183816,
+    "mac extra high": 55958324,
+    "ofr 2": 55882500,
+    "ofr 10": 55388551,
+    "crab fast": 55852403,
+    "crab normal": 55105739,
+    "crab max": 54818470
+   }
+  },
+  {
    "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t21.flac",
    "wav": 91883564,
    "matches_flac_md5": true,
@@ -5042,20 +4413,20 @@
    }
   },
   {
-   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t17.flac",
-   "wav": 85116998,
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t02.flac",
+   "wav": 107735756,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 57056395,
-    "flac -8": 57071008,
-    "wavpack -hh -x3": 56932052,
-    "mac normal": 57380064,
-    "mac extra high": 56678748,
-    "ofr 2": 56136201,
-    "ofr 10": 55120875,
-    "crab fast": 56269287,
-    "crab normal": 54896824,
-    "crab max": 54697732
+    "flac -8 -e -p": 63357362,
+    "flac -8": 63406061,
+    "wavpack -hh -x3": 62703126,
+    "mac normal": 62152836,
+    "mac extra high": 61673380,
+    "ofr 2": 61911926,
+    "ofr 10": 61152587,
+    "crab fast": 62489002,
+    "crab normal": 61173333,
+    "crab max": 61032156
    }
   },
   {
@@ -5093,23 +4464,6 @@
    }
   },
   {
-   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t09.flac",
-   "wav": 82840364,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 56625379,
-    "flac -8": 56656301,
-    "wavpack -hh -x3": 56263826,
-    "mac normal": 56183816,
-    "mac extra high": 55958324,
-    "ofr 2": 55882500,
-    "ofr 10": 55388551,
-    "crab fast": 55852403,
-    "crab normal": 55105739,
-    "crab max": 54818470
-   }
-  },
-  {
    "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t03.flac",
    "wav": 86892020,
    "matches_flac_md5": true,
@@ -5122,8 +4476,8 @@
     "ofr 2": 54453400,
     "ofr 10": 53562879,
     "crab fast": 54516291,
-    "crab normal": 53344448,
-    "crab max": 53164420
+    "crab normal": 53344760,
+    "crab max": 53158908
    }
   },
   {
@@ -5144,23 +4498,6 @@
    }
   },
   {
-   "file": "gybe2019-08-10/gybe2019-08-10d1t07.flac",
-   "wav": 505787942,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 300246852,
-    "flac -8": 300398572,
-    "wavpack -hh -x3": 299692588,
-    "mac normal": 297269908,
-    "mac extra high": 295973600,
-    "ofr 2": 296289151,
-    "ofr 10": 292027086,
-    "crab fast": 294421396,
-    "crab normal": 290208782,
-    "crab max": 289515483
-   }
-  },
-  {
    "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t20.flac",
    "wav": 86104364,
    "matches_flac_md5": true,
@@ -5175,23 +4512,6 @@
     "crab fast": 54983580,
     "crab normal": 54198678,
     "crab max": 53949865
-   }
-  },
-  {
-   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t25.flac",
-   "wav": 94341164,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 55637691,
-    "flac -8": 55665144,
-    "wavpack -hh -x3": 55365360,
-    "mac normal": 54999820,
-    "mac extra high": 54757752,
-    "ofr 2": 54822163,
-    "ofr 10": 54320552,
-    "crab fast": 54751991,
-    "crab normal": 53900124,
-    "crab max": 53685536
    }
   },
   {
@@ -5212,20 +4532,20 @@
    }
   },
   {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t08.flac",
-   "wav": 101728748,
+   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t25.flac",
+   "wav": 94341164,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 55800974,
-    "flac -8": 55825375,
-    "wavpack -hh -x3": 55406868,
-    "mac normal": 54766860,
-    "mac extra high": 54058364,
-    "ofr 2": 49962810,
-    "ofr 10": 48911754,
-    "crab fast": 50631430,
-    "crab normal": 49005393,
-    "crab max": 48767244
+    "flac -8 -e -p": 55637691,
+    "flac -8": 55665144,
+    "wavpack -hh -x3": 55365360,
+    "mac normal": 54999820,
+    "mac extra high": 54757752,
+    "ofr 2": 54822163,
+    "ofr 10": 54320552,
+    "crab fast": 54751991,
+    "crab normal": 53900124,
+    "crab max": 53685536
    }
   },
   {
@@ -5246,6 +4566,23 @@
    }
   },
   {
+   "file": "billystrings2022-10-31/billy2022-10-31d02t08.flac",
+   "wav": 101728748,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 55800974,
+    "flac -8": 55825375,
+    "wavpack -hh -x3": 55406868,
+    "mac normal": 54766860,
+    "mac extra high": 54058364,
+    "ofr 2": 49962810,
+    "ofr 10": 48911754,
+    "crab fast": 50631430,
+    "crab normal": 49005393,
+    "crab max": 48767244
+   }
+  },
+  {
    "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d2t09.flac",
    "wav": 98936924,
    "matches_flac_md5": true,
@@ -5263,20 +4600,20 @@
    }
   },
   {
-   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t16.flac",
-   "wav": 75186530,
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t02.flac",
+   "wav": 85949180,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 48611973,
-    "flac -8": 48627673,
-    "wavpack -hh -x3": 48496916,
-    "mac normal": 48656364,
-    "mac extra high": 48200136,
-    "ofr 2": 47893013,
-    "ofr 10": 47218591,
-    "crab fast": 47878223,
-    "crab normal": 46934007,
-    "crab max": 46853373
+    "flac -8 -e -p": 54524308,
+    "flac -8": 54567244,
+    "wavpack -hh -x3": 53943050,
+    "mac normal": 53466408,
+    "mac extra high": 52824224,
+    "ofr 2": 53264835,
+    "ofr 10": 52296416,
+    "crab fast": 53699870,
+    "crab normal": 52332095,
+    "crab max": 52179162
    }
   },
   {
@@ -5297,6 +4634,176 @@
    }
   },
   {
+   "file": "billystrings2022-10-31/billy2022-10-31d01t09.flac",
+   "wav": 119008892,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 56081845,
+    "flac -8": 56107498,
+    "wavpack -hh -x3": 55758782,
+    "mac normal": 55028232,
+    "mac extra high": 54063896,
+    "ofr 2": 47965694,
+    "ofr 10": 46564470,
+    "crab fast": 48798754,
+    "crab normal": 46728467,
+    "crab max": 46429929
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d02t04.flac",
+   "wav": 89425436,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 51917504,
+    "flac -8": 51935050,
+    "wavpack -hh -x3": 51459102,
+    "mac normal": 51084304,
+    "mac extra high": 50634640,
+    "ofr 2": 50712459,
+    "ofr 10": 50064445,
+    "crab fast": 51225143,
+    "crab normal": 50170316,
+    "crab max": 50083362
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d02t06.flac",
+   "wav": 95147852,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 53526413,
+    "flac -8": 53544456,
+    "wavpack -hh -x3": 53142774,
+    "mac normal": 52724516,
+    "mac extra high": 52278420,
+    "ofr 2": 52331114,
+    "ofr 10": 51624366,
+    "crab fast": 52836958,
+    "crab normal": 51749540,
+    "crab max": 51678652
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t03.flac",
+   "wav": 93296828,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 51504630,
+    "flac -8": 51522081,
+    "wavpack -hh -x3": 51276836,
+    "mac normal": 50844368,
+    "mac extra high": 50419532,
+    "ofr 2": 50437456,
+    "ofr 10": 49654691,
+    "crab fast": 50819918,
+    "crab normal": 49824457,
+    "crab max": 49713279
+   }
+  },
+  {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t01.flac",
+   "wav": 80972348,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 51242532,
+    "flac -8": 51275954,
+    "wavpack -hh -x3": 50866558,
+    "mac normal": 50385804,
+    "mac extra high": 49929740,
+    "ofr 2": 50082413,
+    "ofr 10": 49334334,
+    "crab fast": 50427390,
+    "crab normal": 49420652,
+    "crab max": 49314343
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t05.flac",
+   "wav": 92779388,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 50534798,
+    "flac -8": 50554065,
+    "wavpack -hh -x3": 50260242,
+    "mac normal": 49820860,
+    "mac extra high": 49423336,
+    "ofr 2": 49473723,
+    "ofr 10": 48781046,
+    "crab fast": 49900194,
+    "crab normal": 48921316,
+    "crab max": 48831603
+   }
+  },
+  {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t08.flac",
+   "wav": 83806508,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 49191109,
+    "flac -8": 49228976,
+    "wavpack -hh -x3": 48738614,
+    "mac normal": 48296036,
+    "mac extra high": 47777840,
+    "ofr 2": 48114262,
+    "ofr 10": 47264944,
+    "crab fast": 48517347,
+    "crab normal": 47307226,
+    "crab max": 47166938
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t08.flac",
+   "wav": 84112268,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 48891681,
+    "flac -8": 48906753,
+    "wavpack -hh -x3": 48546238,
+    "mac normal": 48196248,
+    "mac extra high": 47703556,
+    "ofr 2": 47847400,
+    "ofr 10": 47081919,
+    "crab fast": 48306742,
+    "crab normal": 47232353,
+    "crab max": 47148672
+   }
+  },
+  {
+   "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t16.flac",
+   "wav": 75186530,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 48611973,
+    "flac -8": 48627673,
+    "wavpack -hh -x3": 48496916,
+    "mac normal": 48656364,
+    "mac extra high": 48200136,
+    "ofr 2": 47893013,
+    "ofr 10": 47218591,
+    "crab fast": 47878223,
+    "crab normal": 46931277,
+    "crab max": 46847217
+   }
+  },
+  {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t04.flac",
+   "wav": 95804060,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 50353069,
+    "flac -8": 50392664,
+    "wavpack -hh -x3": 49897838,
+    "mac normal": 49357172,
+    "mac extra high": 48714376,
+    "ofr 2": 49094930,
+    "ofr 10": 48007453,
+    "crab fast": 49548377,
+    "crab normal": 48107627,
+    "crab max": 47918933
+   }
+  },
+  {
    "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t29.flac",
    "wav": 74515244,
    "matches_flac_md5": true,
@@ -5314,6 +4821,23 @@
    }
   },
   {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t03.flac",
+   "wav": 80817116,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 49170082,
+    "flac -8": 49214374,
+    "wavpack -hh -x3": 48757398,
+    "mac normal": 48319604,
+    "mac extra high": 47843560,
+    "ofr 2": 48095744,
+    "ofr 10": 47381377,
+    "crab fast": 48415266,
+    "crab normal": 47408359,
+    "crab max": 47290769
+   }
+  },
+  {
    "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t19.flac",
    "wav": 72579044,
    "matches_flac_md5": true,
@@ -5326,8 +4850,25 @@
     "ofr 2": 47435685,
     "ofr 10": 46793821,
     "crab fast": 47439043,
-    "crab normal": 46520838,
+    "crab normal": 46518063,
     "crab max": 46506051
+   }
+  },
+  {
+   "file": "gybe2001-09-28.flac16/gybe2001-09-28d1t03.flac",
+   "wav": 137288636,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 52060238,
+    "flac -8": 52108094,
+    "wavpack -hh -x3": 51646914,
+    "mac normal": 50701800,
+    "mac extra high": 49923972,
+    "ofr 2": 50160083,
+    "ofr 10": 48813915,
+    "crab fast": 50647798,
+    "crab normal": 49001157,
+    "crab max": 48767340
    }
   },
   {
@@ -5343,7 +4884,7 @@
     "ofr 2": 45680177,
     "ofr 10": 44935643,
     "crab fast": 45782199,
-    "crab normal": 44761245,
+    "crab normal": 44758574,
     "crab max": 44622391
    }
   },
@@ -5362,23 +4903,6 @@
     "crab fast": 47798971,
     "crab normal": 47085064,
     "crab max": 47068806
-   }
-  },
-  {
-   "file": "billystrings2022-10-31/billy2022-10-31d01t09.flac",
-   "wav": 119008892,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 56081845,
-    "flac -8": 56107498,
-    "wavpack -hh -x3": 55758782,
-    "mac normal": 55028232,
-    "mac extra high": 54063896,
-    "ofr 2": 47965694,
-    "ofr 10": 46564470,
-    "crab fast": 48798770,
-    "crab normal": 46728485,
-    "crab max": 46429893
    }
   },
   {
@@ -5433,6 +4957,23 @@
    }
   },
   {
+   "file": "billystrings2022-10-31/billy2022-10-31d01t01.flac",
+   "wav": 126749324,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 52358502,
+    "flac -8": 52392623,
+    "wavpack -hh -x3": 52127158,
+    "mac normal": 51237260,
+    "mac extra high": 50601296,
+    "ofr 2": 43983623,
+    "ofr 10": 42908456,
+    "crab fast": 44628310,
+    "crab normal": 42906775,
+    "crab max": 42659613
+   }
+  },
+  {
    "file": "billystrings2021-11-13.vwmule/billystrings2021-11-13.vwmule.t18.flac",
    "wav": 66528176,
    "matches_flac_md5": true,
@@ -5445,8 +4986,42 @@
     "ofr 2": 43734409,
     "ofr 10": 43123486,
     "crab fast": 43825047,
-    "crab normal": 42925862,
+    "crab normal": 42923382,
     "crab max": 42871954
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t06.flac",
+   "wav": 82529372,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 46334236,
+    "flac -8": 46349339,
+    "wavpack -hh -x3": 46120596,
+    "mac normal": 45759068,
+    "mac extra high": 45447520,
+    "ofr 2": 45467694,
+    "ofr 10": 44919932,
+    "crab fast": 45829738,
+    "crab normal": 45026198,
+    "crab max": 44951278
+   }
+  },
+  {
+   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t07.flac",
+   "wav": 73136684,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 44304922,
+    "flac -8": 44328997,
+    "wavpack -hh -x3": 44054422,
+    "mac normal": 43820816,
+    "mac extra high": 43607652,
+    "ofr 2": 43641777,
+    "ofr 10": 43150228,
+    "crab fast": 43515283,
+    "crab normal": 42792756,
+    "crab max": 42644530
    }
   },
   {
@@ -5462,25 +5037,8 @@
     "ofr 2": 40634726,
     "ofr 10": 40010194,
     "crab fast": 40738903,
-    "crab normal": 39866153,
-    "crab max": 39834730
-   }
-  },
-  {
-   "file": "gybe2001-09-28.flac16/gybe2001-09-28d1t03.flac",
-   "wav": 137288636,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 52060238,
-    "flac -8": 52108094,
-    "wavpack -hh -x3": 51646914,
-    "mac normal": 50701800,
-    "mac extra high": 49923972,
-    "ofr 2": 50160083,
-    "ofr 10": 48813915,
-    "crab fast": 50647798,
-    "crab normal": 49001157,
-    "crab max": 48767340
+    "crab normal": 39863654,
+    "crab max": 39829108
    }
   },
   {
@@ -5501,20 +5059,71 @@
    }
   },
   {
-   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t07.flac",
-   "wav": 73136684,
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t07.flac",
+   "wav": 77383196,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 44304922,
-    "flac -8": 44328997,
-    "wavpack -hh -x3": 44054422,
-    "mac normal": 43820816,
-    "mac extra high": 43607652,
-    "ofr 2": 43641777,
-    "ofr 10": 43150228,
-    "crab fast": 43515283,
-    "crab normal": 42792756,
-    "crab max": 42644530
+    "flac -8 -e -p": 44005104,
+    "flac -8": 44019203,
+    "wavpack -hh -x3": 43809792,
+    "mac normal": 43466440,
+    "mac extra high": 43137312,
+    "ofr 2": 43151570,
+    "ofr 10": 42590911,
+    "crab fast": 43519563,
+    "crab normal": 42706743,
+    "crab max": 42634450
+   }
+  },
+  {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t05.flac",
+   "wav": 75797948,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 43725105,
+    "flac -8": 43759980,
+    "wavpack -hh -x3": 43320952,
+    "mac normal": 42954000,
+    "mac extra high": 42612556,
+    "ofr 2": 42765173,
+    "ofr 10": 42230701,
+    "crab fast": 43138506,
+    "crab normal": 42259297,
+    "crab max": 42157032
+   }
+  },
+  {
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t10.flac",
+   "wav": 74252684,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 39755200,
+    "flac -8": 39778646,
+    "wavpack -hh -x3": 39454728,
+    "mac normal": 38863232,
+    "mac extra high": 38152224,
+    "ofr 2": 38409090,
+    "ofr 10": 37002550,
+    "crab fast": 38712563,
+    "crab normal": 37162917,
+    "crab max": 36955419
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t09.flac",
+   "wav": 77213852,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 42422197,
+    "flac -8": 42438629,
+    "wavpack -hh -x3": 42175878,
+    "mac normal": 41832852,
+    "mac extra high": 41580108,
+    "ofr 2": 41543026,
+    "ofr 10": 41148373,
+    "crab fast": 41896386,
+    "crab normal": 41224967,
+    "crab max": 41161548
    }
   },
   {
@@ -5552,23 +5161,6 @@
    }
   },
   {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t10.flac",
-   "wav": 74252684,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 39755200,
-    "flac -8": 39778646,
-    "wavpack -hh -x3": 39454728,
-    "mac normal": 38863232,
-    "mac extra high": 38152224,
-    "ofr 2": 38409090,
-    "ofr 10": 37002550,
-    "crab fast": 38712563,
-    "crab normal": 37162917,
-    "crab max": 36955419
-   }
-  },
-  {
    "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t07.flac",
    "wav": 73086092,
    "matches_flac_md5": true,
@@ -5603,20 +5195,71 @@
    }
   },
   {
-   "file": "billystrings2022-10-31/billy2022-10-31d01t01.flac",
-   "wav": 126749324,
+   "file": "billystrings2022-10-31/billy2022-10-31d01t02.flac",
+   "wav": 85125980,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 52358502,
-    "flac -8": 52392623,
-    "wavpack -hh -x3": 52127158,
-    "mac normal": 51237260,
-    "mac extra high": 50601296,
-    "ofr 2": 43983623,
-    "ofr 10": 42908456,
-    "crab fast": 44628278,
-    "crab normal": 42906745,
-    "crab max": 42659613
+    "flac -8 -e -p": 43938540,
+    "flac -8": 43957599,
+    "wavpack -hh -x3": 43723706,
+    "mac normal": 43120712,
+    "mac extra high": 42531372,
+    "ofr 2": 38175147,
+    "ofr 10": 37295962,
+    "crab fast": 38724698,
+    "crab normal": 37380051,
+    "crab max": 37199413
+   }
+  },
+  {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t03.flac",
+   "wav": 60194780,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 36688730,
+    "flac -8": 36710885,
+    "wavpack -hh -x3": 36248354,
+    "mac normal": 35929256,
+    "mac extra high": 35539956,
+    "ofr 2": 35781989,
+    "ofr 10": 35159514,
+    "crab fast": 36174390,
+    "crab normal": 35201186,
+    "crab max": 35087201
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d02t10.flac",
+   "wav": 87071084,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 39254902,
+    "flac -8": 39278625,
+    "wavpack -hh -x3": 39218592,
+    "mac normal": 38456480,
+    "mac extra high": 37596668,
+    "ofr 2": 34147233,
+    "ofr 10": 32823997,
+    "crab fast": 34693062,
+    "crab normal": 32982381,
+    "crab max": 32743051
+   }
+  },
+  {
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t01.flac",
+   "wav": 77863004,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 38484960,
+    "flac -8": 38507475,
+    "wavpack -hh -x3": 38239216,
+    "mac normal": 37607076,
+    "mac extra high": 36928388,
+    "ofr 2": 37161305,
+    "ofr 10": 35837062,
+    "crab fast": 37447538,
+    "crab normal": 35981733,
+    "crab max": 35792533
    }
   },
   {
@@ -5654,20 +5297,37 @@
    }
   },
   {
-   "file": "billystrings2022-10-31/billy2022-10-31d01t02.flac",
-   "wav": 85125980,
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t03.flac",
+   "wav": 58099148,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 43938540,
-    "flac -8": 43957599,
-    "wavpack -hh -x3": 43723706,
-    "mac normal": 43120712,
-    "mac extra high": 42531372,
-    "ofr 2": 38175147,
-    "ofr 10": 37295962,
-    "crab fast": 38724698,
-    "crab normal": 37380051,
-    "crab max": 37199413
+    "flac -8 -e -p": 36091526,
+    "flac -8": 36115387,
+    "wavpack -hh -x3": 35749236,
+    "mac normal": 35431576,
+    "mac extra high": 35155116,
+    "ofr 2": 35319898,
+    "ofr 10": 34821863,
+    "crab fast": 35634178,
+    "crab normal": 34841742,
+    "crab max": 34747163
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d02t12.flac",
+   "wav": 75341660,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 38783538,
+    "flac -8": 38801012,
+    "wavpack -hh -x3": 38592086,
+    "mac normal": 38052068,
+    "mac extra high": 37544268,
+    "ofr 2": 34504268,
+    "ofr 10": 33696114,
+    "crab fast": 34958074,
+    "crab normal": 33796958,
+    "crab max": 33638127
    }
   },
   {
@@ -5688,37 +5348,20 @@
    }
   },
   {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t12.flac",
-   "wav": 60274748,
+   "file": "billystrings2022-10-31/billy2022-10-31d02t13.flac",
+   "wav": 75327548,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 34867501,
-    "flac -8": 34889029,
-    "wavpack -hh -x3": 34632752,
-    "mac normal": 34102028,
-    "mac extra high": 33418732,
-    "ofr 2": 33746499,
-    "ofr 10": 32401225,
-    "crab fast": 33954205,
-    "crab normal": 32554582,
-    "crab max": 32381424
-   }
-  },
-  {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t21.flac",
-   "wav": 57619340,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 33649625,
-    "flac -8": 33671897,
-    "wavpack -hh -x3": 33344372,
-    "mac normal": 33170396,
-    "mac extra high": 32687000,
-    "ofr 2": 32505957,
-    "ofr 10": 31963347,
-    "crab fast": 32811970,
-    "crab normal": 31904708,
-    "crab max": 31789689
+    "flac -8 -e -p": 37800998,
+    "flac -8": 37819952,
+    "wavpack -hh -x3": 37660278,
+    "mac normal": 37050172,
+    "mac extra high": 36509068,
+    "ofr 2": 33643511,
+    "ofr 10": 32855622,
+    "crab fast": 34066291,
+    "crab normal": 32874157,
+    "crab max": 32737409
    }
   },
   {
@@ -5739,37 +5382,71 @@
    }
   },
   {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t12.flac",
-   "wav": 75341660,
+   "file": "esmith2000-09-28/esmith2000-09-28d1t21.flac",
+   "wav": 57619340,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 38783538,
-    "flac -8": 38801012,
-    "wavpack -hh -x3": 38592086,
-    "mac normal": 38052068,
-    "mac extra high": 37544268,
-    "ofr 2": 34504268,
-    "ofr 10": 33696114,
-    "crab fast": 34958010,
-    "crab normal": 33796945,
-    "crab max": 33638153
+    "flac -8 -e -p": 33649625,
+    "flac -8": 33671897,
+    "wavpack -hh -x3": 33344372,
+    "mac normal": 33170396,
+    "mac extra high": 32687000,
+    "ofr 2": 32505957,
+    "ofr 10": 31963347,
+    "crab fast": 32812830,
+    "crab normal": 31904707,
+    "crab max": 31789701
    }
   },
   {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t10.flac",
-   "wav": 87071084,
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t12.flac",
+   "wav": 60274748,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 39254902,
-    "flac -8": 39278625,
-    "wavpack -hh -x3": 39218592,
-    "mac normal": 38456480,
-    "mac extra high": 37596668,
-    "ofr 2": 34147233,
-    "ofr 10": 32823997,
-    "crab fast": 34693062,
-    "crab normal": 32982381,
-    "crab max": 32743051
+    "flac -8 -e -p": 34867501,
+    "flac -8": 34889029,
+    "wavpack -hh -x3": 34632752,
+    "mac normal": 34102028,
+    "mac extra high": 33418732,
+    "ofr 2": 33746499,
+    "ofr 10": 32401225,
+    "crab fast": 33954205,
+    "crab normal": 32554582,
+    "crab max": 32381424
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t01.flac",
+   "wav": 62758460,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 35278944,
+    "flac -8": 35290780,
+    "wavpack -hh -x3": 35128624,
+    "mac normal": 34851744,
+    "mac extra high": 34568444,
+    "ofr 2": 34605423,
+    "ofr 10": 34142251,
+    "crab fast": 34888594,
+    "crab normal": 34228979,
+    "crab max": 34179345
+   }
+  },
+  {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t01.flac",
+   "wav": 74718380,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 35341497,
+    "flac -8": 35356186,
+    "wavpack -hh -x3": 35186224,
+    "mac normal": 34657512,
+    "mac extra high": 34098220,
+    "ofr 2": 34410742,
+    "ofr 10": 33487999,
+    "crab fast": 34637207,
+    "crab normal": 33622607,
+    "crab max": 33481736
    }
   },
   {
@@ -5787,40 +5464,6 @@
     "crab fast": 34218232,
     "crab normal": 33743297,
     "crab max": 33546011
-   }
-  },
-  {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t13.flac",
-   "wav": 75327548,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 37800998,
-    "flac -8": 37819952,
-    "wavpack -hh -x3": 37660278,
-    "mac normal": 37050172,
-    "mac extra high": 36509068,
-    "ofr 2": 33643511,
-    "ofr 10": 32855622,
-    "crab fast": 34066291,
-    "crab normal": 32874157,
-    "crab max": 32737409
-   }
-  },
-  {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d2t05.flac",
-   "wav": 56918444,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 34548835,
-    "flac -8": 34567796,
-    "wavpack -hh -x3": 34271486,
-    "mac normal": 33774060,
-    "mac extra high": 33222204,
-    "ofr 2": 33464098,
-    "ofr 10": 32206077,
-    "crab fast": 33667979,
-    "crab normal": 32341281,
-    "crab max": 32163334
    }
   },
   {
@@ -5858,20 +5501,20 @@
    }
   },
   {
-   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t06.flac",
-   "wav": 55020380,
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d2t05.flac",
+   "wav": 56918444,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 33450319,
-    "flac -8": 33458036,
-    "wavpack -hh -x3": 33291226,
-    "mac normal": 33060908,
-    "mac extra high": 32852864,
-    "ofr 2": 32826383,
-    "ofr 10": 32493157,
-    "crab fast": 33086730,
-    "crab normal": 32545142,
-    "crab max": 32495964
+    "flac -8 -e -p": 34548835,
+    "flac -8": 34567796,
+    "wavpack -hh -x3": 34271486,
+    "mac normal": 33774060,
+    "mac extra high": 33222204,
+    "ofr 2": 33464098,
+    "ofr 10": 32206077,
+    "crab fast": 33667979,
+    "crab normal": 32341281,
+    "crab max": 32163334
    }
   },
   {
@@ -5892,23 +5535,6 @@
    }
   },
   {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t09.flac",
-   "wav": 49135676,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 30679640,
-    "flac -8": 30696137,
-    "wavpack -hh -x3": 30326966,
-    "mac normal": 30209660,
-    "mac extra high": 29650808,
-    "ofr 2": 29647696,
-    "ofr 10": 29142617,
-    "crab fast": 29888827,
-    "crab normal": 29021671,
-    "crab max": 28917566
-   }
-  },
-  {
    "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t32.flac",
    "wav": 61739564,
    "matches_flac_md5": true,
@@ -5926,6 +5552,57 @@
    }
   },
   {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t07.flac",
+   "wav": 56069372,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 34538480,
+    "flac -8": 34563258,
+    "wavpack -hh -x3": 34195408,
+    "mac normal": 33894380,
+    "mac extra high": 33634628,
+    "ofr 2": 33744995,
+    "ofr 10": 33280519,
+    "crab fast": 34044983,
+    "crab normal": 33299069,
+    "crab max": 33204476
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t06.flac",
+   "wav": 55020380,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 33450319,
+    "flac -8": 33458036,
+    "wavpack -hh -x3": 33291226,
+    "mac normal": 33060908,
+    "mac extra high": 32852864,
+    "ofr 2": 32826383,
+    "ofr 10": 32493157,
+    "crab fast": 33086730,
+    "crab normal": 32545142,
+    "crab max": 32495964
+   }
+  },
+  {
+   "file": "esmith2000-09-28/esmith2000-09-28d1t09.flac",
+   "wav": 49135676,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 30679640,
+    "flac -8": 30696137,
+    "wavpack -hh -x3": 30326966,
+    "mac normal": 30209660,
+    "mac extra high": 29650808,
+    "ofr 2": 29647696,
+    "ofr 10": 29142617,
+    "crab fast": 29889311,
+    "crab normal": 29021674,
+    "crab max": 28917562
+   }
+  },
+  {
    "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t03.flac",
    "wav": 56840828,
    "matches_flac_md5": true,
@@ -5940,6 +5617,57 @@
     "crab fast": 31632434,
     "crab normal": 30155484,
     "crab max": 29966190
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t02.flac",
+   "wav": 57120716,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 32657781,
+    "flac -8": 32666929,
+    "wavpack -hh -x3": 32466448,
+    "mac normal": 32214804,
+    "mac extra high": 32031348,
+    "ofr 2": 32009000,
+    "ofr 10": 31676223,
+    "crab fast": 32278122,
+    "crab normal": 31739844,
+    "crab max": 31685641
+   }
+  },
+  {
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t06.flac",
+   "wav": 56953724,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 30792604,
+    "flac -8": 30809758,
+    "wavpack -hh -x3": 30578348,
+    "mac normal": 30064284,
+    "mac extra high": 29450980,
+    "ofr 2": 29711806,
+    "ofr 10": 28535689,
+    "crab fast": 29956682,
+    "crab normal": 28673217,
+    "crab max": 28508075
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t04.flac",
+   "wav": 56805548,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 31205777,
+    "flac -8": 31218125,
+    "wavpack -hh -x3": 31058588,
+    "mac normal": 30782520,
+    "mac extra high": 30539844,
+    "ofr 2": 30584970,
+    "ofr 10": 30174834,
+    "crab fast": 30830338,
+    "crab normal": 30260018,
+    "crab max": 30204055
    }
   },
   {
@@ -5977,6 +5705,23 @@
    }
   },
   {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t06.flac",
+   "wav": 49018076,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 30622615,
+    "flac -8": 30646843,
+    "wavpack -hh -x3": 30330756,
+    "mac normal": 30069960,
+    "mac extra high": 29789344,
+    "ofr 2": 29967980,
+    "ofr 10": 29487617,
+    "crab fast": 30221123,
+    "crab normal": 29515409,
+    "crab max": 29436150
+   }
+  },
+  {
    "file": "esmith2000-09-28/esmith2000-09-28d1t08.flac",
    "wav": 44598668,
    "matches_flac_md5": true,
@@ -5990,7 +5735,58 @@
     "ofr 10": 27470099,
     "crab fast": 28227106,
     "crab normal": 27422957,
-    "crab max": 27309950
+    "crab max": 27309947
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d02t15.flac",
+   "wav": 57631100,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 30903717,
+    "flac -8": 30918996,
+    "wavpack -hh -x3": 30677514,
+    "mac normal": 30247216,
+    "mac extra high": 29849128,
+    "ofr 2": 27568936,
+    "ofr 10": 26957881,
+    "crab fast": 27978841,
+    "crab normal": 27027696,
+    "crab max": 26912316
+   }
+  },
+  {
+   "file": "esmith2000-09-28/esmith2000-09-28d1t05.flac",
+   "wav": 42157292,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 27517966,
+    "flac -8": 27531087,
+    "wavpack -hh -x3": 27123152,
+    "mac normal": 27059992,
+    "mac extra high": 26501696,
+    "ofr 2": 26537504,
+    "ofr 10": 26033348,
+    "crab fast": 26649911,
+    "crab normal": 25862649,
+    "crab max": 25744368
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d01t06.flac",
+   "wav": 57028988,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 31229015,
+    "flac -8": 31240278,
+    "wavpack -hh -x3": 31042918,
+    "mac normal": 30695444,
+    "mac extra high": 30277992,
+    "ofr 2": 27405259,
+    "ofr 10": 26818843,
+    "crab fast": 27758642,
+    "crab normal": 26880987,
+    "crab max": 26762963
    }
   },
   {
@@ -6028,54 +5824,54 @@
    }
   },
   {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t05.flac",
-   "wav": 42157292,
+   "file": "billystrings2022-10-31/billy2022-10-31d01t11.flac",
+   "wav": 56530364,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 27517966,
-    "flac -8": 27531087,
-    "wavpack -hh -x3": 27123152,
-    "mac normal": 27059992,
-    "mac extra high": 26501696,
-    "ofr 2": 26537504,
-    "ofr 10": 26033348,
-    "crab fast": 26646423,
-    "crab normal": 25859154,
-    "crab max": 25743381
+    "flac -8 -e -p": 31041896,
+    "flac -8": 31054441,
+    "wavpack -hh -x3": 30853446,
+    "mac normal": 30473476,
+    "mac extra high": 30078144,
+    "ofr 2": 27201763,
+    "ofr 10": 26601068,
+    "crab fast": 27572526,
+    "crab normal": 26667744,
+    "crab max": 26545415
    }
   },
   {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t15.flac",
-   "wav": 57631100,
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t07.flac",
+   "wav": 44601020,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 30903717,
-    "flac -8": 30918996,
-    "wavpack -hh -x3": 30677514,
-    "mac normal": 30247216,
-    "mac extra high": 29849128,
-    "ofr 2": 27568936,
-    "ofr 10": 26957881,
-    "crab fast": 27978841,
-    "crab normal": 27027696,
-    "crab max": 26912316
+    "flac -8 -e -p": 28241718,
+    "flac -8": 28263923,
+    "wavpack -hh -x3": 27957890,
+    "mac normal": 27714184,
+    "mac extra high": 27420532,
+    "ofr 2": 27604027,
+    "ofr 10": 27120532,
+    "crab fast": 27853975,
+    "crab normal": 27154287,
+    "crab max": 27072183
    }
   },
   {
-   "file": "billystrings2022-10-31/billy2022-10-31d01t06.flac",
-   "wav": 57028988,
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t04.flac",
+   "wav": 48258380,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 31229015,
-    "flac -8": 31240278,
-    "wavpack -hh -x3": 31042918,
-    "mac normal": 30695444,
-    "mac extra high": 30277992,
-    "ofr 2": 27405259,
-    "ofr 10": 26818843,
-    "crab fast": 27758642,
-    "crab normal": 26880987,
-    "crab max": 26762963
+    "flac -8 -e -p": 27080643,
+    "flac -8": 27096104,
+    "wavpack -hh -x3": 26892868,
+    "mac normal": 26461140,
+    "mac extra high": 25948044,
+    "ofr 2": 26164677,
+    "ofr 10": 25107669,
+    "crab fast": 26322290,
+    "crab normal": 25229071,
+    "crab max": 25088672
    }
   },
   {
@@ -6096,74 +5892,6 @@
    }
   },
   {
-   "file": "billystrings2022-10-31/billy2022-10-31d01t11.flac",
-   "wav": 56530364,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 31041896,
-    "flac -8": 31054441,
-    "wavpack -hh -x3": 30853446,
-    "mac normal": 30473476,
-    "mac extra high": 30078144,
-    "ofr 2": 27201763,
-    "ofr 10": 26601068,
-    "crab fast": 27572526,
-    "crab normal": 26667744,
-    "crab max": 26545415
-   }
-  },
-  {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t03.flac",
-   "wav": 41016572,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 25555459,
-    "flac -8": 25567255,
-    "wavpack -hh -x3": 25266582,
-    "mac normal": 25146884,
-    "mac extra high": 24631492,
-    "ofr 2": 24755006,
-    "ofr 10": 24211362,
-    "crab fast": 24599743,
-    "crab normal": 23825790,
-    "crab max": 23806899
-   }
-  },
-  {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t14.flac",
-   "wav": 40494428,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 24403657,
-    "flac -8": 24416822,
-    "wavpack -hh -x3": 24131684,
-    "mac normal": 24041160,
-    "mac extra high": 23650360,
-    "ofr 2": 23444772,
-    "ofr 10": 23074397,
-    "crab fast": 23582194,
-    "crab normal": 22891674,
-    "crab max": 22823023
-   }
-  },
-  {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t07.flac",
-   "wav": 60698108,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 27288297,
-    "flac -8": 27307282,
-    "wavpack -hh -x3": 27301336,
-    "mac normal": 26804768,
-    "mac extra high": 26146908,
-    "ofr 2": 23758559,
-    "ofr 10": 22820257,
-    "crab fast": 24063270,
-    "crab normal": 22912599,
-    "crab max": 22760821
-   }
-  },
-  {
    "file": "billystrings2022-10-31/billy2022-10-31d02t09.flac",
    "wav": 62017580,
    "matches_flac_md5": true,
@@ -6181,20 +5909,37 @@
    }
   },
   {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t20.flac",
-   "wav": 40856636,
+   "file": "esmith2000-09-28/esmith2000-09-28d1t03.flac",
+   "wav": 41016572,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 23863251,
-    "flac -8": 23877439,
-    "wavpack -hh -x3": 23675246,
-    "mac normal": 23493068,
-    "mac extra high": 23090364,
-    "ofr 2": 23090622,
-    "ofr 10": 22609042,
-    "crab fast": 22829831,
-    "crab normal": 22152958,
-    "crab max": 22098320
+    "flac -8 -e -p": 25555459,
+    "flac -8": 25567255,
+    "wavpack -hh -x3": 25266582,
+    "mac normal": 25146884,
+    "mac extra high": 24631492,
+    "ofr 2": 24755006,
+    "ofr 10": 24211362,
+    "crab fast": 24600071,
+    "crab normal": 23825792,
+    "crab max": 23806909
+   }
+  },
+  {
+   "file": "esmith2000-09-28/esmith2000-09-28d1t14.flac",
+   "wav": 40494428,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 24403657,
+    "flac -8": 24416822,
+    "wavpack -hh -x3": 24131684,
+    "mac normal": 24041160,
+    "mac extra high": 23650360,
+    "ofr 2": 23444772,
+    "ofr 10": 23074397,
+    "crab fast": 23582722,
+    "crab normal": 22892157,
+    "crab max": 22823505
    }
   },
   {
@@ -6232,6 +5977,23 @@
    }
   },
   {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t05.flac",
+   "wav": 40169852,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 24328471,
+    "flac -8": 24344065,
+    "wavpack -hh -x3": 24091946,
+    "mac normal": 23875064,
+    "mac extra high": 23673008,
+    "ofr 2": 23774016,
+    "ofr 10": 23428248,
+    "crab fast": 24005731,
+    "crab normal": 23448128,
+    "crab max": 23385846
+   }
+  },
+  {
    "file": "esmith2003-01-31.flac16/es2003-01-31d1t12.flac",
    "wav": 52132124,
    "matches_flac_md5": true,
@@ -6246,6 +6008,57 @@
     "crab fast": 24919375,
     "crab normal": 24044614,
     "crab max": 23900985
+   }
+  },
+  {
+   "file": "esmith2000-09-28/esmith2000-09-28d1t20.flac",
+   "wav": 40856636,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 23863251,
+    "flac -8": 23877439,
+    "wavpack -hh -x3": 23675246,
+    "mac normal": 23493068,
+    "mac extra high": 23090364,
+    "ofr 2": 23090622,
+    "ofr 10": 22609042,
+    "crab fast": 22834603,
+    "crab normal": 22157762,
+    "crab max": 22099121
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d02t07.flac",
+   "wav": 60698108,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 27288297,
+    "flac -8": 27307282,
+    "wavpack -hh -x3": 27301336,
+    "mac normal": 26804768,
+    "mac extra high": 26146908,
+    "ofr 2": 23758559,
+    "ofr 10": 22820257,
+    "crab fast": 24063322,
+    "crab normal": 22912621,
+    "crab max": 22761106
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t03.flac",
+   "wav": 39476012,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 22762540,
+    "flac -8": 22769756,
+    "wavpack -hh -x3": 22618118,
+    "mac normal": 22439124,
+    "mac extra high": 22273428,
+    "ofr 2": 22303321,
+    "ofr 10": 21999092,
+    "crab fast": 22496382,
+    "crab normal": 22062755,
+    "crab max": 22027556
    }
   },
   {
@@ -6312,8 +6125,8 @@
     "ofr 2": 21393825,
     "ofr 10": 20994514,
     "crab fast": 21518754,
-    "crab normal": 20880583,
-    "crab max": 20804240
+    "crab normal": 20885085,
+    "crab max": 20804303
    }
   },
   {
@@ -6328,9 +6141,9 @@
     "mac extra high": 20938276,
     "ofr 2": 20728116,
     "ofr 10": 20020954,
-    "crab fast": 20283102,
-    "crab normal": 19402032,
-    "crab max": 19466687
+    "crab fast": 20291214,
+    "crab normal": 19408245,
+    "crab max": 19471662
    }
   },
   {
@@ -6363,25 +6176,8 @@
     "ofr 2": 19886673,
     "ofr 10": 19233847,
     "crab fast": 20213606,
-    "crab normal": 19308116,
+    "crab normal": 19308160,
     "crab max": 19188798
-   }
-  },
-  {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t13.flac",
-   "wav": 34162844,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 21442341,
-    "flac -8": 21452590,
-    "wavpack -hh -x3": 21167078,
-    "mac normal": 21074740,
-    "mac extra high": 20707064,
-    "ofr 2": 20101575,
-    "ofr 10": 19740730,
-    "crab fast": 20190554,
-    "crab normal": 19658438,
-    "crab max": 19582589
    }
   },
   {
@@ -6402,6 +6198,40 @@
    }
   },
   {
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t05.flac",
+   "wav": 40141628,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 21993455,
+    "flac -8": 22005680,
+    "wavpack -hh -x3": 21828122,
+    "mac normal": 21470868,
+    "mac extra high": 21049896,
+    "ofr 2": 21233704,
+    "ofr 10": 20380476,
+    "crab fast": 21434059,
+    "crab normal": 20483306,
+    "crab max": 20351712
+   }
+  },
+  {
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t11.flac",
+   "wav": 37808444,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 21741934,
+    "flac -8": 21754294,
+    "wavpack -hh -x3": 21538962,
+    "mac normal": 21217760,
+    "mac extra high": 20874876,
+    "ofr 2": 21007268,
+    "ofr 10": 20246849,
+    "crab fast": 21192655,
+    "crab normal": 20335472,
+    "crab max": 20220189
+   }
+  },
+  {
    "file": "esmith2000-09-28/esmith2000-09-28d1t12.flac",
    "wav": 38944460,
    "matches_flac_md5": true,
@@ -6413,9 +6243,43 @@
     "mac extra high": 20001524,
     "ofr 2": 20176850,
     "ofr 10": 19329860,
-    "crab fast": 20206867,
-    "crab normal": 19319334,
+    "crab fast": 20211403,
+    "crab normal": 19323425,
     "crab max": 19226206
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t10.flac",
+   "wav": 39988748,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 22399660,
+    "flac -8": 22408517,
+    "wavpack -hh -x3": 22271462,
+    "mac normal": 22103112,
+    "mac extra high": 21958704,
+    "ofr 2": 21948537,
+    "ofr 10": 21729888,
+    "crab fast": 22129651,
+    "crab normal": 21767492,
+    "crab max": 21734958
+   }
+  },
+  {
+   "file": "esmith2000-09-28/esmith2000-09-28d1t18.flac",
+   "wav": 39266684,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 21734482,
+    "flac -8": 21746543,
+    "wavpack -hh -x3": 21536758,
+    "mac normal": 21313972,
+    "mac extra high": 20861220,
+    "ofr 2": 20704165,
+    "ofr 10": 20156805,
+    "crab fast": 19484906,
+    "crab normal": 18724057,
+    "crab max": 18771289
    }
   },
   {
@@ -6436,20 +6300,88 @@
    }
   },
   {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t18.flac",
-   "wav": 39266684,
+   "file": "esmith2000-09-28/esmith2000-09-28d1t13.flac",
+   "wav": 34162844,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 21734482,
-    "flac -8": 21746543,
-    "wavpack -hh -x3": 21536758,
-    "mac normal": 21313972,
-    "mac extra high": 20861220,
-    "ofr 2": 20704165,
-    "ofr 10": 20156805,
-    "crab fast": 19481834,
-    "crab normal": 18720890,
-    "crab max": 18773048
+    "flac -8 -e -p": 21442341,
+    "flac -8": 21452590,
+    "wavpack -hh -x3": 21167078,
+    "mac normal": 21074740,
+    "mac extra high": 20707064,
+    "ofr 2": 20101575,
+    "ofr 10": 19740730,
+    "crab fast": 20191262,
+    "crab normal": 19659156,
+    "crab max": 19582862
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d02t05.flac",
+   "wav": 47663324,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 22030855,
+    "flac -8": 22040298,
+    "wavpack -hh -x3": 21985022,
+    "mac normal": 21599744,
+    "mac extra high": 21224216,
+    "ofr 2": 19263685,
+    "ofr 10": 18713426,
+    "crab fast": 19573071,
+    "crab normal": 18770873,
+    "crab max": 18662298
+   }
+  },
+  {
+   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t01.flac",
+   "wav": 33876524,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 21357196,
+    "flac -8": 21366480,
+    "wavpack -hh -x3": 21241238,
+    "mac normal": 21236424,
+    "mac extra high": 21126252,
+    "ofr 2": 21058861,
+    "ofr 10": 20844905,
+    "crab fast": 20986243,
+    "crab normal": 20693052,
+    "crab max": 20608959
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d02t02.flac",
+   "wav": 48940460,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 21773016,
+    "flac -8": 21784578,
+    "wavpack -hh -x3": 21761164,
+    "mac normal": 21323808,
+    "mac extra high": 20789928,
+    "ofr 2": 18889369,
+    "ofr 10": 18126517,
+    "crab fast": 19166343,
+    "crab normal": 18192843,
+    "crab max": 18082469
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d02t06.flac",
+   "wav": 47195276,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 21703328,
+    "flac -8": 21714558,
+    "wavpack -hh -x3": 21642344,
+    "mac normal": 21262816,
+    "mac extra high": 20805464,
+    "ofr 2": 18975436,
+    "ofr 10": 18319564,
+    "crab fast": 19293493,
+    "crab normal": 18393092,
+    "crab max": 18286406
    }
   },
   {
@@ -6487,71 +6419,20 @@
    }
   },
   {
-   "file": "dbt2023-04-01.m21.flac24/dbt2023-04-01t01.flac",
-   "wav": 33876524,
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t09.flac",
+   "wav": 32629340,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 21357196,
-    "flac -8": 21366480,
-    "wavpack -hh -x3": 21241238,
-    "mac normal": 21236424,
-    "mac extra high": 21126252,
-    "ofr 2": 21058861,
-    "ofr 10": 20844905,
-    "crab fast": 20986243,
-    "crab normal": 20693052,
-    "crab max": 20608959
-   }
-  },
-  {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t05.flac",
-   "wav": 47663324,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 22030855,
-    "flac -8": 22040298,
-    "wavpack -hh -x3": 21985022,
-    "mac normal": 21599744,
-    "mac extra high": 21224216,
-    "ofr 2": 19263685,
-    "ofr 10": 18713426,
-    "crab fast": 19573071,
-    "crab normal": 18770873,
-    "crab max": 18662298
-   }
-  },
-  {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t06.flac",
-   "wav": 47195276,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 21703328,
-    "flac -8": 21714558,
-    "wavpack -hh -x3": 21642344,
-    "mac normal": 21262816,
-    "mac extra high": 20805464,
-    "ofr 2": 18975436,
-    "ofr 10": 18319564,
-    "crab fast": 19293477,
-    "crab normal": 18393088,
-    "crab max": 18286390
-   }
-  },
-  {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t02.flac",
-   "wav": 48940460,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 21773016,
-    "flac -8": 21784578,
-    "wavpack -hh -x3": 21761164,
-    "mac normal": 21323808,
-    "mac extra high": 20789928,
-    "ofr 2": 18889369,
-    "ofr 10": 18126517,
-    "crab fast": 19166343,
-    "crab normal": 18192843,
-    "crab max": 18082469
+    "flac -8 -e -p": 21339293,
+    "flac -8": 21354959,
+    "wavpack -hh -x3": 21136236,
+    "mac normal": 20984844,
+    "mac extra high": 20781056,
+    "ofr 2": 20898378,
+    "ofr 10": 20559794,
+    "crab fast": 21072426,
+    "crab normal": 20574855,
+    "crab max": 20515704
    }
   },
   {
@@ -6572,40 +6453,6 @@
    }
   },
   {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t04.flac",
-   "wav": 32356508,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 20212231,
-    "flac -8": 20221805,
-    "wavpack -hh -x3": 20017740,
-    "mac normal": 19940060,
-    "mac extra high": 19592656,
-    "ofr 2": 19630081,
-    "ofr 10": 19306089,
-    "crab fast": 19783258,
-    "crab normal": 19225793,
-    "crab max": 19206909
-   }
-  },
-  {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t19.flac",
-   "wav": 34649708,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 20197428,
-    "flac -8": 20207582,
-    "wavpack -hh -x3": 19980638,
-    "mac normal": 19849600,
-    "mac extra high": 19456108,
-    "ofr 2": 19271563,
-    "ofr 10": 18768917,
-    "crab fast": 19082478,
-    "crab normal": 18401005,
-    "crab max": 18332279
-   }
-  },
-  {
    "file": "esmith2000-09-28/esmith2000-09-28d1t02.flac",
    "wav": 32862188,
    "matches_flac_md5": true,
@@ -6623,71 +6470,37 @@
    }
   },
   {
-   "file": "esmith2003-01-31.flac16/es2003-01-31d1t09.flac",
-   "wav": 45268988,
+   "file": "esmith2000-09-28/esmith2000-09-28d1t04.flac",
+   "wav": 32356508,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 20958283,
-    "flac -8": 20973295,
-    "wavpack -hh -x3": 20811956,
-    "mac normal": 20510196,
-    "mac extra high": 20203308,
-    "ofr 2": 20453965,
-    "ofr 10": 19953455,
-    "crab fast": 20626331,
-    "crab normal": 20017802,
-    "crab max": 19921593
+    "flac -8 -e -p": 20212231,
+    "flac -8": 20221805,
+    "wavpack -hh -x3": 20017740,
+    "mac normal": 19940060,
+    "mac extra high": 19592656,
+    "ofr 2": 19630081,
+    "ofr 10": 19306089,
+    "crab fast": 19784450,
+    "crab normal": 19226962,
+    "crab max": 19213874
    }
   },
   {
-   "file": "billystrings2022-10-31/billy2022-10-31d01t08.flac",
-   "wav": 47726828,
+   "file": "esmith2000-09-28/esmith2000-09-28d1t19.flac",
+   "wav": 34649708,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 21521394,
-    "flac -8": 21532243,
-    "wavpack -hh -x3": 21477490,
-    "mac normal": 21087204,
-    "mac extra high": 20652268,
-    "ofr 2": 18272367,
-    "ofr 10": 17634645,
-    "crab fast": 18547087,
-    "crab normal": 17701107,
-    "crab max": 17598780
-   }
-  },
-  {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t11.flac",
-   "wav": 33652460,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 19804641,
-    "flac -8": 19815941,
-    "wavpack -hh -x3": 19613862,
-    "mac normal": 19490224,
-    "mac extra high": 19181000,
-    "ofr 2": 19164402,
-    "ofr 10": 18872584,
-    "crab fast": 19154250,
-    "crab normal": 18611257,
-    "crab max": 18611205
-   }
-  },
-  {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t15.flac",
-   "wav": 30416108,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 17643885,
-    "flac -8": 17652317,
-    "wavpack -hh -x3": 17490016,
-    "mac normal": 17368104,
-    "mac extra high": 16892488,
-    "ofr 2": 17072154,
-    "ofr 10": 16485844,
-    "crab fast": 17106890,
-    "crab normal": 16416796,
-    "crab max": 16366155
+    "flac -8 -e -p": 20197428,
+    "flac -8": 20207582,
+    "wavpack -hh -x3": 19980638,
+    "mac normal": 19849600,
+    "mac extra high": 19456108,
+    "ofr 2": 19271563,
+    "ofr 10": 18768917,
+    "crab fast": 19082590,
+    "crab normal": 18401071,
+    "crab max": 18337218
    }
   },
   {
@@ -6708,6 +6521,40 @@
    }
   },
   {
+   "file": "esmith2003-01-31.flac16/es2003-01-31d1t09.flac",
+   "wav": 45268988,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 20958283,
+    "flac -8": 20973295,
+    "wavpack -hh -x3": 20811956,
+    "mac normal": 20510196,
+    "mac extra high": 20203308,
+    "ofr 2": 20453965,
+    "ofr 10": 19953455,
+    "crab fast": 20626331,
+    "crab normal": 20017802,
+    "crab max": 19921593
+   }
+  },
+  {
+   "file": "esmith2000-09-28/esmith2000-09-28d1t11.flac",
+   "wav": 33652460,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 19804641,
+    "flac -8": 19815941,
+    "wavpack -hh -x3": 19613862,
+    "mac normal": 19490224,
+    "mac extra high": 19181000,
+    "ofr 2": 19164402,
+    "ofr 10": 18872584,
+    "crab fast": 19154258,
+    "crab normal": 18611257,
+    "crab max": 18611205
+   }
+  },
+  {
    "file": "esmith2003-01-31.flac16/es2003-01-31d2t03.flac",
    "wav": 43686092,
    "matches_flac_md5": true,
@@ -6722,6 +6569,40 @@
     "crab fast": 20300443,
     "crab normal": 19590226,
     "crab max": 19482566
+   }
+  },
+  {
+   "file": "esmith2000-09-28/esmith2000-09-28d1t15.flac",
+   "wav": 30416108,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 17643885,
+    "flac -8": 17652317,
+    "wavpack -hh -x3": 17490016,
+    "mac normal": 17368104,
+    "mac extra high": 16892488,
+    "ofr 2": 17072154,
+    "ofr 10": 16485844,
+    "crab fast": 17106866,
+    "crab normal": 16416796,
+    "crab max": 16373439
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d01t08.flac",
+   "wav": 47726828,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 21521394,
+    "flac -8": 21532243,
+    "wavpack -hh -x3": 21477490,
+    "mac normal": 21087204,
+    "mac extra high": 20652268,
+    "ofr 2": 18272367,
+    "ofr 10": 17634645,
+    "crab fast": 18547087,
+    "crab normal": 17701129,
+    "crab max": 17598780
    }
   },
   {
@@ -6793,6 +6674,23 @@
    }
   },
   {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d3t02.flac",
+   "wav": 36321980,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 18143893,
+    "flac -8": 18152523,
+    "wavpack -hh -x3": 17996338,
+    "mac normal": 17780000,
+    "mac extra high": 17544200,
+    "ofr 2": 17675563,
+    "ofr 10": 17283093,
+    "crab fast": 17854279,
+    "crab normal": 17337622,
+    "crab max": 17276612
+   }
+  },
+  {
    "file": "esmith2003-01-31.flac16/es2003-01-31d1t08.flac",
    "wav": 38502284,
    "matches_flac_md5": true,
@@ -6810,6 +6708,23 @@
    }
   },
   {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d1t04.flac",
+   "wav": 29127212,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 17764479,
+    "flac -8": 17778445,
+    "wavpack -hh -x3": 17567186,
+    "mac normal": 17397964,
+    "mac extra high": 17226580,
+    "ofr 2": 17314329,
+    "ofr 10": 17042732,
+    "crab fast": 17477779,
+    "crab normal": 17059571,
+    "crab max": 17015998
+   }
+  },
+  {
    "file": "esmith2003-01-31.flac16/es2003-01-31d1t02.flac",
    "wav": 35009564,
    "matches_flac_md5": true,
@@ -6824,23 +6739,6 @@
     "crab fast": 17081287,
     "crab normal": 16524748,
     "crab max": 16454103
-   }
-  },
-  {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t01.flac",
-   "wav": 2636636,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 954710,
-    "flac -8": 955102,
-    "wavpack -hh -x3": 944124,
-    "mac normal": 936252,
-    "mac extra high": 929380,
-    "ofr 2": 881110,
-    "ofr 10": 871829,
-    "crab fast": 883130,
-    "crab normal": 859617,
-    "crab max": 857206
    }
   },
   {
@@ -6872,94 +6770,9 @@
     "mac extra high": 13557260,
     "ofr 2": 13613732,
     "ofr 10": 13194051,
-    "crab fast": 13650915,
-    "crab normal": 13112977,
-    "crab max": 13105200
-   }
-  },
-  {
-   "file": "esmith2000-09-28/esmith2000-09-28d1t17.flac",
-   "wav": 25368716,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 14363294,
-    "flac -8": 14371158,
-    "wavpack -hh -x3": 14239404,
-    "mac normal": 14099964,
-    "mac extra high": 13765648,
-    "ofr 2": 13833216,
-    "ofr 10": 13422535,
-    "crab fast": 13413358,
-    "crab normal": 12883476,
-    "crab max": 12913393
-   }
-  },
-  {
-   "file": "billystrings2022-10-31/billy2022-10-31d01t12.flac",
-   "wav": 11618924,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 5380720,
-    "flac -8": 5386252,
-    "wavpack -hh -x3": 5324292,
-    "mac normal": 5254280,
-    "mac extra high": 5207364,
-    "ofr 2": 4969639,
-    "ofr 10": 4887627,
-    "crab fast": 4875858,
-    "crab normal": 4747625,
-    "crab max": 4766144
-   }
-  },
-  {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t14.flac",
-   "wav": 10515836,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 4366557,
-    "flac -8": 4369193,
-    "wavpack -hh -x3": 4341490,
-    "mac normal": 4293656,
-    "mac extra high": 4259244,
-    "ofr 2": 3889797,
-    "ofr 10": 3845230,
-    "crab fast": 3922946,
-    "crab normal": 3833767,
-    "crab max": 3824839
-   }
-  },
-  {
-   "file": "esmith2003-01-31.flac16/es2003-01-31d2t01.flac",
-   "wav": 10666364,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 4335004,
-    "flac -8": 4343779,
-    "wavpack -hh -x3": 4310630,
-    "mac normal": 4237724,
-    "mac extra high": 4188996,
-    "ofr 2": 4217198,
-    "ofr 10": 4142755,
-    "crab fast": 4248238,
-    "crab normal": 4149406,
-    "crab max": 4135353
-   }
-  },
-  {
-   "file": "esmith2003-01-31.flac16/es2003-01-31d1t18.flac",
-   "wav": 37044044,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 17356579,
-    "flac -8": 17369970,
-    "wavpack -hh -x3": 17223028,
-    "mac normal": 16978928,
-    "mac extra high": 16666400,
-    "ofr 2": 16930430,
-    "ofr 10": 16440344,
-    "crab fast": 17070378,
-    "crab normal": 16508240,
-    "crab max": 16425580
+    "crab fast": 13655351,
+    "crab normal": 13117145,
+    "crab max": 13105363
    }
   },
   {
@@ -6980,37 +6793,139 @@
    }
   },
   {
-   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d2t03.flac",
-   "wav": 22861484,
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d02t01.flac",
+   "wav": 14083820,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 12343090,
-    "flac -8": 12349966,
-    "wavpack -hh -x3": 12237036,
-    "mac normal": 12029976,
-    "mac extra high": 11770128,
-    "ofr 2": 11891197,
-    "ofr 10": 11362103,
-    "crab fast": 11986826,
-    "crab normal": 11424379,
-    "crab max": 11350546
+    "flac -8 -e -p": 6756009,
+    "flac -8": 6760070,
+    "wavpack -hh -x3": 6730146,
+    "mac normal": 6668644,
+    "mac extra high": 6640404,
+    "ofr 2": 6612342,
+    "ofr 10": 6574867,
+    "crab fast": 6651942,
+    "crab normal": 6589590,
+    "crab max": 6583894
    }
   },
   {
-   "file": "esmith2003-01-31.flac16/es2003-01-31d1t05.flac",
-   "wav": 29082524,
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d02t03.flac",
+   "wav": 15165740,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 14493538,
-    "flac -8": 14503048,
-    "wavpack -hh -x3": 14388620,
-    "mac normal": 14176952,
-    "mac extra high": 13930248,
-    "ofr 2": 14135390,
-    "ofr 10": 13749152,
-    "crab fast": 14257174,
-    "crab normal": 13791655,
-    "crab max": 13724280
+    "flac -8 -e -p": 8156447,
+    "flac -8": 8159499,
+    "wavpack -hh -x3": 8116638,
+    "mac normal": 8057332,
+    "mac extra high": 8012372,
+    "ofr 2": 7993974,
+    "ofr 10": 7927885,
+    "crab fast": 8053006,
+    "crab normal": 7942419,
+    "crab max": 7934920
+   }
+  },
+  {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d03t04.flac",
+   "wav": 9582092,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 5656784,
+    "flac -8": 5658143,
+    "wavpack -hh -x3": 5627280,
+    "mac normal": 5584544,
+    "mac extra high": 5549056,
+    "ofr 2": 5546474,
+    "ofr 10": 5484614,
+    "crab fast": 5594551,
+    "crab normal": 5499920,
+    "crab max": 5494096
+   }
+  },
+  {
+   "file": "esmith2000-09-28/esmith2000-09-28d1t17.flac",
+   "wav": 25368716,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 14363294,
+    "flac -8": 14371158,
+    "wavpack -hh -x3": 14239404,
+    "mac normal": 14099964,
+    "mac extra high": 13765648,
+    "ofr 2": 13833216,
+    "ofr 10": 13422535,
+    "crab fast": 13428558,
+    "crab normal": 12894841,
+    "crab max": 12924396
+   }
+  },
+  {
+   "file": "esmith2003-01-31.flac16/es2003-01-31d1t18.flac",
+   "wav": 37044044,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 17356579,
+    "flac -8": 17369970,
+    "wavpack -hh -x3": 17223028,
+    "mac normal": 16978928,
+    "mac extra high": 16666400,
+    "ofr 2": 16930430,
+    "ofr 10": 16440344,
+    "crab fast": 17070378,
+    "crab normal": 16508240,
+    "crab max": 16425580
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d02t11.flac",
+   "wav": 32036636,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 15526931,
+    "flac -8": 15535850,
+    "wavpack -hh -x3": 15501504,
+    "mac normal": 15230520,
+    "mac extra high": 14916348,
+    "ofr 2": 13679159,
+    "ofr 10": 13231494,
+    "crab fast": 13878051,
+    "crab normal": 13275579,
+    "crab max": 13206855
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d02t01.flac",
+   "wav": 2636636,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 954710,
+    "flac -8": 955102,
+    "wavpack -hh -x3": 944124,
+    "mac normal": 936252,
+    "mac extra high": 929380,
+    "ofr 2": 881110,
+    "ofr 10": 871829,
+    "crab fast": 883130,
+    "crab normal": 859617,
+    "crab max": 857206
+   }
+  },
+  {
+   "file": "gd85-06-30.oade-schoeps.sacks.25242.sbeok.flacf/gd85-06-30oade-d2t05.flac",
+   "wav": 21509084,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 12330597,
+    "flac -8": 12341215,
+    "wavpack -hh -x3": 12226226,
+    "mac normal": 12106816,
+    "mac extra high": 11976504,
+    "ofr 2": 12055913,
+    "ofr 10": 11840051,
+    "crab fast": 12160546,
+    "crab normal": 11853179,
+    "crab max": 11818039
    }
   },
   {
@@ -7031,20 +6946,20 @@
    }
   },
   {
-   "file": "billystrings2022-10-31/billy2022-10-31d02t11.flac",
-   "wav": 32036636,
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d2t03.flac",
+   "wav": 22861484,
    "matches_flac_md5": true,
    "sizes": {
-    "flac -8 -e -p": 15526931,
-    "flac -8": 15535850,
-    "wavpack -hh -x3": 15501504,
-    "mac normal": 15230520,
-    "mac extra high": 14916348,
-    "ofr 2": 13679159,
-    "ofr 10": 13231494,
-    "crab fast": 13877991,
-    "crab normal": 13275528,
-    "crab max": 13206811
+    "flac -8 -e -p": 12343090,
+    "flac -8": 12349966,
+    "wavpack -hh -x3": 12237036,
+    "mac normal": 12029976,
+    "mac extra high": 11770128,
+    "ofr 2": 11891197,
+    "ofr 10": 11362103,
+    "crab fast": 11986826,
+    "crab normal": 11424379,
+    "crab max": 11350546
    }
   },
   {
@@ -7065,6 +6980,108 @@
    }
   },
   {
+   "file": "gd1977-05-08.shure57.stevenson.29303.flac16/gd1977-05-08d01t01.flac",
+   "wav": 7020764,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 3651720,
+    "flac -8": 3653344,
+    "wavpack -hh -x3": 3634908,
+    "mac normal": 3606060,
+    "mac extra high": 3587264,
+    "ofr 2": 3579987,
+    "ofr 10": 3555068,
+    "crab fast": 3606183,
+    "crab normal": 3562932,
+    "crab max": 3557241
+   }
+  },
+  {
+   "file": "dbt2007-04-27.km184.flac16/dbt2007-04-27d1t08.flac",
+   "wav": 26857532,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 12682857,
+    "flac -8": 12690288,
+    "wavpack -hh -x3": 12609068,
+    "mac normal": 12369100,
+    "mac extra high": 12081964,
+    "ofr 2": 12196430,
+    "ofr 10": 11658218,
+    "crab fast": 12294371,
+    "crab normal": 11732695,
+    "crab max": 11648189
+   }
+  },
+  {
+   "file": "esmith2003-01-31.flac16/es2003-01-31d1t05.flac",
+   "wav": 29082524,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 14493538,
+    "flac -8": 14503048,
+    "wavpack -hh -x3": 14388620,
+    "mac normal": 14176952,
+    "mac extra high": 13930248,
+    "ofr 2": 14135390,
+    "ofr 10": 13749152,
+    "crab fast": 14257174,
+    "crab normal": 13791655,
+    "crab max": 13724280
+   }
+  },
+  {
+   "file": "esmith2003-01-31.flac16/es2003-01-31d2t01.flac",
+   "wav": 10666364,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 4335004,
+    "flac -8": 4343779,
+    "wavpack -hh -x3": 4310630,
+    "mac normal": 4237724,
+    "mac extra high": 4188996,
+    "ofr 2": 4217198,
+    "ofr 10": 4142755,
+    "crab fast": 4248238,
+    "crab normal": 4149406,
+    "crab max": 4135353
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d02t14.flac",
+   "wav": 10515836,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 4366557,
+    "flac -8": 4369193,
+    "wavpack -hh -x3": 4341490,
+    "mac normal": 4293656,
+    "mac extra high": 4259244,
+    "ofr 2": 3889797,
+    "ofr 10": 3845230,
+    "crab fast": 3922982,
+    "crab normal": 3833761,
+    "crab max": 3824839
+   }
+  },
+  {
+   "file": "billystrings2022-10-31/billy2022-10-31d01t12.flac",
+   "wav": 11618924,
+   "matches_flac_md5": true,
+   "sizes": {
+    "flac -8 -e -p": 5380720,
+    "flac -8": 5386252,
+    "wavpack -hh -x3": 5324292,
+    "mac normal": 5254280,
+    "mac extra high": 5207364,
+    "ofr 2": 4969639,
+    "ofr 10": 4887627,
+    "crab fast": 4875858,
+    "crab normal": 4747625,
+    "crab max": 4767948
+   }
+  },
+  {
    "file": "esmith2003-01-31.flac16/es2003-01-31d1t17.flac",
    "wav": 34188716,
    "matches_flac_md5": true,
@@ -7080,23 +7097,6 @@
     "crab normal": 13594691,
     "crab max": 13537493
    }
-  },
-  {
-   "file": "gybe2019-08-10/gybe2019-08-10d1t03.flac",
-   "wav": 255187244,
-   "matches_flac_md5": true,
-   "sizes": {
-    "flac -8 -e -p": 162881719,
-    "flac -8": 162967006,
-    "wavpack -hh -x3": 162445496,
-    "mac normal": 161606288,
-    "mac extra high": 160926200,
-    "ofr 2": 160829191,
-    "ofr 10": 158809876,
-    "crab fast": 160125347,
-    "crab normal": 157763229,
-    "crab max": 157380157
-   }
   }
  ],
  "speed": [
@@ -7106,44 +7106,44 @@
    "seconds": 25,
    "times": {
     "flac -8 -e -p": [
-     4.6627216300112195,
-     0.04065944702597335
+     4.653893431997858,
+     0.04207393201068044
     ],
     "flac -8": [
-     0.15217034902889282,
-     0.040919200982898474
+     0.14952043897937983,
+     0.03896438702940941
     ],
     "wavpack -hh -x3": [
-     0.95665294904029,
-     0.10986775398487225
+     0.9639331980142742,
+     0.10746938292868435
     ],
     "mac normal": [
-     0.12522267503663898,
-     0.11956971802283078
+     0.13239476596936584,
+     0.12413706595543772
     ],
     "mac extra high": [
-     0.19748717499896884,
-     0.18936699395999312
+     0.20310060400515795,
+     0.19425480300560594
     ],
     "ofr 2": [
-     0.2775487040053122,
-     0.21377981500700116
+     0.26605795801151544,
+     0.19821661908645183
     ],
     "ofr 10": [
-     2.431460221996531,
-     1.3145717059960589
+     2.441489532007836,
+     1.3049641320249066
     ],
     "crab fast": [
-     0.3806052600266412,
-     0.09409317199606448
+     0.36229234898928553,
+     0.09170348499901593
     ],
     "crab normal": [
-     0.8286343369982205,
-     0.5153967719525099
+     0.7142319860868156,
+     0.5151734229875728
     ],
     "crab max": [
-     1.993248790036887,
-     1.2382733260164969
+     1.56004983803723,
+     1.2448872529203072
     ]
    }
   },
@@ -7153,44 +7153,44 @@
    "seconds": 25,
    "times": {
     "flac -8 -e -p": [
-     1.9247535350150429,
-     0.028884054976515472
+     1.8425406749593094,
+     0.02910435397643596
     ],
     "flac -8": [
-     0.10400717100128531,
-     0.02844175900099799
+     0.09665759094059467,
+     0.027901186025701463
     ],
     "wavpack -hh -x3": [
-     0.8615465780021623,
-     0.09365496196551248
+     0.8682879389962181,
+     0.09788947191555053
     ],
     "mac normal": [
-     0.10021076200064272,
-     0.10142855695448816
+     0.10248499305453151,
+     0.10440000402741134
     ],
     "mac extra high": [
-     0.1563281409908086,
-     0.154299727990292
+     0.1623605740023777,
+     0.16203191503882408
     ],
     "ofr 2": [
-     0.404848235019017,
-     0.17792599101085216
+     0.4004782630363479,
+     0.18212512007448822
     ],
     "ofr 10": [
-     2.3633073539822362,
-     1.2056022070464678
+     2.3853590849321336,
+     1.216237862012349
     ],
     "crab fast": [
-     0.7276233179727569,
-     0.09063941601198167
+     0.5416088249767199,
+     0.08918823301792145
     ],
     "crab normal": [
-     1.4566197359818034,
-     0.4815507259918377
+     0.9422595659270883,
+     0.4801337519893423
     ],
     "crab max": [
-     2.6630372010404244,
-     1.1280572100076824
+     1.6538223689422011,
+     1.1268048870842904
     ]
    }
   },
@@ -7200,44 +7200,44 @@
    "seconds": 25,
    "times": {
     "flac -8 -e -p": [
-     1.8475319390418008,
-     0.03087578999111429
+     1.9116950070019811,
+     0.029570371960289776
     ],
     "flac -8": [
-     0.10456751700257882,
-     0.029825992009136826
+     0.10263055202085525,
+     0.029904405935667455
     ],
     "wavpack -hh -x3": [
-     0.8682649420225061,
-     0.09494250797433779
+     0.8768194370204583,
+     0.0952192849945277
     ],
     "mac normal": [
-     0.1027738029952161,
-     0.10775655403267592
+     0.10686045093461871,
+     0.10807226609904319
     ],
     "mac extra high": [
-     0.15760749904438853,
-     0.16122493101283908
+     0.1679837650153786,
+     0.17020067607518286
     ],
     "ofr 2": [
-     0.24688717699609697,
-     0.18380881001939997
+     0.23907515697646886,
+     0.1740073129767552
     ],
     "ofr 10": [
-     2.177124231006019,
-     1.1700444219750352
+     2.1706655949819833,
+     1.1709095009136945
     ],
     "crab fast": [
-     0.11893356102518737,
-     0.06009822600753978
+     0.11949971504509449,
+     0.05764808494132012
     ],
     "crab normal": [
-     0.4789284580037929,
-     0.44956515199737623
+     0.45437582093290985,
+     0.46035361697431654
     ],
     "crab max": [
-     1.135287364013493,
-     1.146774766035378
+     1.107010013074614,
+     1.102374666952528
     ]
    }
   },
@@ -7247,44 +7247,44 @@
    "seconds": 25,
    "times": {
     "flac -8 -e -p": [
-     4.473997839959338,
-     0.0397046179859899
+     4.518788318964653,
+     0.0398169569671154
     ],
     "flac -8": [
-     0.14504561701323837,
-     0.03856183995958418
+     0.1435501059750095,
+     0.03829375095665455
     ],
     "wavpack -hh -x3": [
-     0.9555915740202181,
-     0.10246987297432497
+     0.942535241949372,
+     0.10538382397498935
     ],
     "mac normal": [
-     0.12270438601262867,
-     0.12428526702569798
+     0.1239154179347679,
+     0.12546404299791902
     ],
     "mac extra high": [
-     0.1816550879739225,
-     0.1823992800200358
+     0.1923090850468725,
+     0.1889931159093976
     ],
     "ofr 2": [
-     0.27020716498373076,
-     0.19575048401020467
+     0.2629004359478131,
+     0.19886109593790025
     ],
     "ofr 10": [
-     2.4175579519942403,
-     1.3293261929647997
+     2.4259798830607906,
+     1.3437985819764435
     ],
     "crab fast": [
-     0.7070842690300196,
-     0.09598474495578557
+     0.42554839490912855,
+     0.09540445904713124
     ],
     "crab normal": [
-     1.3440550779923797,
-     0.5184549789992161
+     0.8240110690239817,
+     0.5139072820311412
     ],
     "crab max": [
-     2.328248078993056,
-     1.2256652429932728
+     1.598879701923579,
+     1.2261766199953854
     ]
    }
   },
@@ -7294,44 +7294,44 @@
    "seconds": 25,
    "times": {
     "flac -8 -e -p": [
-     1.8527337010018528,
-     0.02955210697837174
+     1.8574991259956732,
+     0.030277246958576143
     ],
     "flac -8": [
-     0.10011944704456255,
-     0.027935950027313083
+     0.09930333192460239,
+     0.027947332011535764
     ],
     "wavpack -hh -x3": [
-     0.8693232960067689,
-     0.09137048904085532
+     0.8711647259769961,
+     0.09541390102822334
     ],
     "mac normal": [
-     0.10534219699911773,
-     0.10717229603324085
+     0.10150742891710252,
+     0.10219419002532959
     ],
     "mac extra high": [
-     0.16037722997134551,
-     0.1515250150114298
+     0.1624156410107389,
+     0.16628687898628414
     ],
     "ofr 2": [
-     0.5047511429875158,
-     0.18052345199976116
+     0.511966465972364,
+     0.17050261597614735
     ],
     "ofr 10": [
-     2.604056779993698,
-     1.1307084979489446
+     2.6446775540243834,
+     1.1351866479963064
     ],
     "crab fast": [
-     0.18254872201941907,
-     0.05824801098788157
+     0.18725473899394274,
+     0.061816995963454247
     ],
     "crab normal": [
-     0.5281708060065284,
-     0.461909921024926
+     0.538817722001113,
+     0.4619183900067583
     ],
     "crab max": [
-     1.1951619519968517,
-     1.103745011962019
+     1.181501241051592,
+     1.0958171599777415
     ]
    }
   },
@@ -7341,44 +7341,44 @@
    "seconds": 25,
    "times": {
     "flac -8 -e -p": [
-     1.8583788669784553,
-     0.02907056297408417
+     1.833993618027307,
+     0.029292486025951803
     ],
     "flac -8": [
-     0.09678954700939357,
-     0.0274246420012787
+     0.10002337396144867,
+     0.027893605059944093
     ],
     "wavpack -hh -x3": [
-     0.8597960820188746,
-     0.0959318489767611
+     0.8675441419472918,
+     0.09365823003463447
     ],
     "mac normal": [
-     0.10217176098376513,
-     0.10229640698526055
+     0.10102337703574449,
+     0.10242014296818525
     ],
     "mac extra high": [
-     0.1533927379641682,
-     0.1518460349761881
+     0.1699271909892559,
+     0.16879608703311533
     ],
     "ofr 2": [
-     0.24884528701659292,
-     0.17709204298444092
+     0.2426395040238276,
+     0.17949711496476084
     ],
     "ofr 10": [
-     2.207204310048837,
-     1.2348273849929683
+     2.2297608110820875,
+     1.2495741040911525
     ],
     "crab fast": [
-     0.12546618602937087,
-     0.060410230013076216
+     0.1304037949303165,
+     0.06198964302893728
     ],
     "crab normal": [
-     0.46595956303644925,
-     0.45988724601920694
+     0.457433468895033,
+     0.4482129029929638
     ],
     "crab max": [
-     1.1184797569876537,
-     1.1266838389565237
+     1.1163731729611754,
+     1.112577217980288
     ]
    }
   },
@@ -7388,44 +7388,44 @@
    "seconds": 25,
    "times": {
     "flac -8 -e -p": [
-     1.8621646939427592,
-     0.026771883014589548
+     1.9372535099973902,
+     0.02779140800703317
     ],
     "flac -8": [
-     0.10010494297603145,
-     0.026906431012321264
+     0.09670460701454431,
+     0.025670194998383522
     ],
     "wavpack -hh -x3": [
-     0.8858549380092882,
-     0.09297539701219648
+     0.8640644509578124,
+     0.0955650300020352
     ],
     "mac normal": [
-     0.10284007899463177,
-     0.10187112499261275
+     0.10287763306405395,
+     0.10469716403167695
     ],
     "mac extra high": [
-     0.1540959479752928,
-     0.15758893499150872
+     0.16966692404821515,
+     0.16341684095095843
     ],
     "ofr 2": [
-     0.23799065599450842,
-     0.1718452299828641
+     0.24541571107693017,
+     0.17414033703971654
     ],
     "ofr 10": [
-     2.2884724109899253,
-     1.2181182840140536
+     2.216630802024156,
+     1.185683669988066
     ],
     "crab fast": [
-     0.2999729189905338,
-     0.05964362499071285
+     0.2045679340371862,
+     0.059653040021657944
     ],
     "crab normal": [
-     0.8080492800218053,
-     0.46215572400251403
+     0.5780674410052598,
+     0.4683560789562762
     ],
     "crab max": [
-     1.4722307790070772,
-     1.1274783490225673
+     1.2252577729523182,
+     1.1281562660587952
     ]
    }
   },
@@ -7435,44 +7435,44 @@
    "seconds": 25,
    "times": {
     "flac -8 -e -p": [
-     1.8572666859836318,
-     0.029717447003349662
+     1.8656918199267238,
+     0.03062716405838728
     ],
     "flac -8": [
-     0.1002785509917885,
-     0.029593422019388527
+     0.10129692894406617,
+     0.0292117289500311
     ],
     "wavpack -hh -x3": [
-     0.87594162998721,
-     0.09298677800688893
+     0.8698250310262665,
+     0.09667520399671048
     ],
     "mac normal": [
-     0.1053218609886244,
-     0.10760474600829184
+     0.1099829999729991,
+     0.11278027098160237
     ],
     "mac extra high": [
-     0.16567321203183383,
-     0.16930253204191104
+     0.1601889100857079,
+     0.16171129897702485
     ],
     "ofr 2": [
-     0.2501699619460851,
-     0.18536356801632792
+     0.2473629720043391,
+     0.1742513000499457
     ],
     "ofr 10": [
-     2.2263832660391927,
-     1.2113702450296842
+     2.2161590030882508,
+     1.1903597180498764
     ],
     "crab fast": [
-     0.12287862098310143,
-     0.06238570698769763
+     0.12052356300409883,
+     0.05936642095912248
     ],
     "crab normal": [
-     0.48062857997138053,
-     0.4582452409667894
+     0.47814095695503056,
+     0.47327166493050754
     ],
     "crab max": [
-     1.1043819430051371,
-     1.104201534006279
+     1.1190638049738482,
+     1.1358511070720851
     ]
    }
   },
@@ -7482,44 +7482,44 @@
    "seconds": 25,
    "times": {
     "flac -8 -e -p": [
-     1.8235798990353942,
-     0.026343084988184273
+     1.8530703081050888,
+     0.02588364400435239
     ],
     "flac -8": [
-     0.09485280996887013,
-     0.025381562008988112
+     0.09363795001991093,
+     0.025015768012963235
     ],
     "wavpack -hh -x3": [
-     0.8809939930215478,
-     0.09465347597142681
+     0.8900753349298611,
+     0.09186583606060594
     ],
     "mac normal": [
-     0.09924106794642285,
-     0.10003391903592274
+     0.10253663395997137,
+     0.10184105508960783
     ],
     "mac extra high": [
-     0.15232248499523848,
-     0.14169011497870088
+     0.14693249005358666,
+     0.14091611793264747
     ],
     "ofr 2": [
-     0.24951035802951083,
-     0.17571330099599436
+     0.23391389206517488,
+     0.17660343600437045
     ],
     "ofr 10": [
-     2.2656073860125616,
-     1.1605435329838656
+     2.2553113360190764,
+     1.1480403209570795
     ],
     "crab fast": [
-     0.11881024396279827,
-     0.05872961599379778
+     0.12116782495286316,
+     0.05780087201856077
     ],
     "crab normal": [
-     0.46213847503531724,
-     0.4715940349851735
+     0.46550305699929595,
+     0.46269549697171897
     ],
     "crab max": [
-     1.098608567030169,
-     1.104365878039971
+     1.1360398619435728,
+     1.1291978619992733
     ]
    }
   },
@@ -7529,44 +7529,44 @@
    "seconds": 25,
    "times": {
     "flac -8 -e -p": [
-     4.373965054983273,
-     0.03887695801677182
+     4.355640085064806,
+     0.038204305921681225
     ],
     "flac -8": [
-     0.13998960697790608,
-     0.03980522695928812
+     0.13890024402644485,
+     0.03757066000252962
     ],
     "wavpack -hh -x3": [
-     0.9372053499682806,
-     0.10253911302424967
+     0.9483585649868473,
+     0.10932302195578814
     ],
     "mac normal": [
-     0.12445108703104779,
-     0.1255892170011066
+     0.12518949806690216,
+     0.12169265490956604
     ],
     "mac extra high": [
-     0.18239080801140517,
-     0.17873108998173848
+     0.186127134016715,
+     0.18640431703533977
     ],
     "ofr 2": [
-     0.2555733199696988,
-     0.19293020595796406
+     0.2672080509364605,
+     0.19210964802186936
     ],
     "ofr 10": [
-     2.4416647470206954,
-     1.258136551012285
+     2.424473345046863,
+     1.2654919740743935
     ],
     "crab fast": [
-     0.6427894420339726,
-     0.20969711703946814
+     0.5562145489966497,
+     0.2088640860747546
     ],
     "crab normal": [
-     1.2920356929535046,
-     0.6271703490056098
+     0.8525546919554472,
+     0.6361741810105741
     ],
     "crab max": [
-     2.260163997008931,
-     1.3080358559964225
+     1.5983962379395962,
+     1.3050143849104643
     ]
    }
   },
@@ -7576,44 +7576,44 @@
    "seconds": 332.28066666666666,
    "times": {
     "flac -8 -e -p": [
-     15.43618402298307,
-     0.6788458899827674
+     15.22880201600492,
+     0.6755496410187334
     ],
     "flac -8": [
-     0.3620875289780088,
-     0.6642765160067938
+     0.37380325503181666,
+     0.6504112479742616
     ],
     "wavpack -hh -x3": [
-     2.9602190970326774,
-     0.401639438001439
+     2.89080406492576,
+     0.4073615570086986
     ],
     "mac normal": [
-     0.31379825295880437,
-     0.3338123880093917
+     0.3210889679612592,
+     0.3542204010300338
     ],
     "mac extra high": [
-     0.5956473749829456,
-     0.6111671730177477
+     0.5767241839785129,
+     0.5597947399364784
     ],
     "ofr 2": [
-     3.9171596789965406,
-     2.81135432299925
+     3.8294934440637007,
+     2.7394650579662994
     ],
     "ofr 10": [
-     32.6346694920212,
-     17.938756496994756
+     32.56780369800981,
+     17.53706538595725
     ],
     "crab fast": [
-     1.0456112390384078,
-     0.38075860496610403
+     1.0158974130172282,
+     0.3883766389917582
     ],
     "crab normal": [
-     3.0590453519835137,
-     2.1338223190396093
+     2.458148712059483,
+     2.039123337948695
     ],
     "crab max": [
-     6.527972167998087,
-     5.199791088001803
+     5.497186021995731,
+     5.0625231170561165
     ]
    }
   },
@@ -7623,44 +7623,44 @@
    "seconds": 320.46666666666664,
    "times": {
     "flac -8 -e -p": [
-     6.2806704610120505,
-     0.5120387050556019
+     6.4840630639810115,
+     0.5459576320135966
     ],
     "flac -8": [
-     0.29472987999906763,
-     0.453866433002986
+     0.26775544008705765,
+     0.45629322598688304
     ],
     "wavpack -hh -x3": [
-     2.8935614170040935,
-     0.346970318001695
+     2.716976449941285,
+     0.32687669107690454
     ],
     "mac normal": [
-     0.2638742860290222,
-     0.28441371000371873
+     0.27292193891480565,
+     0.30524274602066725
     ],
     "mac extra high": [
-     0.44687924499157816,
-     0.48570222803391516
+     0.4853067030198872,
+     0.4942346529569477
     ],
     "ofr 2": [
-     4.98597498901654,
-     2.3561529730213806
+     4.962746550911106,
+     2.31144539907109
     ],
     "ofr 10": [
-     30.544056191982236,
-     15.4751757850172
+     30.852943407953717,
+     15.41010639606975
     ],
     "crab fast": [
-     1.9744143669959158,
-     0.27680213697021827
+     1.3269172449363396,
+     0.26846663502510637
     ],
     "crab normal": [
-     4.510898308013566,
-     1.723695566994138
+     2.784158301074058,
+     1.7856169909937307
     ],
     "crab max": [
-     9.27699141803896,
-     4.466618719976395
+     5.929878985974938,
+     4.540382588049397
     ]
    }
   },
@@ -7670,44 +7670,44 @@
    "seconds": 341.6933333333333,
    "times": {
     "flac -8 -e -p": [
-     6.890714115987066,
-     0.5614058449864388
+     6.84307798196096,
+     0.5869649359956384
     ],
     "flac -8": [
-     0.31414531799964607,
-     0.5132106599630788
+     0.3158381700050086,
+     0.5004348249640316
     ],
     "wavpack -hh -x3": [
-     2.9896391939837486,
-     0.3597352229990065
+     2.951699525001459,
+     0.34443457797169685
     ],
     "mac normal": [
-     0.2862622559769079,
-     0.3056386249954812
+     0.286075385985896,
+     0.3076634450117126
     ],
     "mac extra high": [
-     0.5228510739980265,
-     0.5431317759794183
+     0.5006777659291402,
+     0.5539319249801338
     ],
     "ofr 2": [
-     3.3918069130158983,
-     2.5521211510058492
+     3.322006733971648,
+     2.4105063289171085
     ],
     "ofr 10": [
-     31.05094798497157,
-     15.931432618002873
+     30.528934189933352,
+     16.819163858075626
     ],
     "crab fast": [
-     0.6035955469706096,
-     0.188286965014413
+     0.59056760603562,
+     0.19720387202687562
     ],
     "crab normal": [
-     1.783491262991447,
-     1.8449163219775073
+     1.8648050689371303,
+     1.734149420983158
     ],
     "crab max": [
-     4.951145496976096,
-     4.9952940350049175
+     4.861214322969317,
+     4.618755319039337
     ]
    }
   },
@@ -7717,44 +7717,44 @@
    "seconds": 292.88,
    "times": {
     "flac -8 -e -p": [
-     12.9628881450044,
-     0.6336347709875554
+     12.826745252939872,
+     0.6471605360275134
     ],
     "flac -8": [
-     0.3372715470031835,
-     0.6034157439717092
+     0.3367608960252255,
+     0.5997108420124277
     ],
     "wavpack -hh -x3": [
-     2.813754972012248,
-     0.36003714497201145
+     2.768144253990613,
+     0.3725770729361102
     ],
     "mac normal": [
-     0.32658674503909424,
-     0.30728866200661287
+     0.3136635960545391,
+     0.30271561606787145
     ],
     "mac extra high": [
-     0.5347418880555779,
-     0.5547067460138351
+     0.526973164989613,
+     0.5099755480187014
     ],
     "ofr 2": [
-     3.1317031999933533,
-     2.3091117019648664
+     3.120106704067439,
+     2.4367920239456
     ],
     "ofr 10": [
-     28.56726948497817,
-     16.285177121986635
+     28.642801896086894,
+     15.968359017977491
     ],
     "crab fast": [
-     1.4888042529928498,
-     0.3324550969991833
+     0.9615418770117685,
+     0.3527756610419601
     ],
     "crab normal": [
-     3.223278190009296,
-     1.7584467770066112
+     2.1520780220162123,
+     1.7247326899087057
     ],
     "crab max": [
-     7.716176478017587,
-     4.342227707034908
+     5.337150605977513,
+     4.389251932967454
     ]
    }
   },
@@ -7764,44 +7764,44 @@
    "seconds": 220.77333333333334,
    "times": {
     "flac -8 -e -p": [
-     4.4262796840048395,
-     0.4221820830134675
+     4.194626196986064,
+     0.4256168609717861
     ],
     "flac -8": [
-     0.19174358597956598,
-     0.3230598220252432
+     0.18273981497623026,
+     0.3143467380432412
     ],
     "wavpack -hh -x3": [
-     1.8636245210072957,
-     0.2141824159771204
+     1.9066181080415845,
+     0.22920683992560953
     ],
     "mac normal": [
-     0.18668443500064313,
-     0.19830079900566489
+     0.18661818793043494,
+     0.19909883302170783
     ],
     "mac extra high": [
-     0.3717501249630004,
-     0.3310148830059916
+     0.33372937294188887,
+     0.35369285102933645
     ],
     "ofr 2": [
-     3.5893370450357907,
-     1.5623455329914577
+     3.6964325660374016,
+     1.702316946000792
     ],
     "ofr 10": [
-     21.165346800000407,
-     10.307448152976576
+     21.6075994099956,
+     10.198954143095762
     ],
     "crab fast": [
-     0.5264782040030695,
-     0.12833263300126418
+     0.4762035630410537,
+     0.12090356403496116
     ],
     "crab normal": [
-     1.5008000950329006,
-     1.2044202429824509
+     1.2712946409592405,
+     1.1451857129577547
     ],
     "crab max": [
-     3.294564073032234,
-     3.13115521799773
+     3.238378463080153,
+     3.067288473015651
     ]
    }
   },
@@ -7811,44 +7811,44 @@
    "seconds": 234.69333333333333,
    "times": {
     "flac -8 -e -p": [
-     4.7723894260125235,
-     0.4292242109659128
+     4.483831080025993,
+     0.42720438400283456
     ],
     "flac -8": [
-     0.20199862198205665,
-     0.33868462196551263
+     0.19675889506470412,
+     0.3380421020556241
     ],
     "wavpack -hh -x3": [
-     1.9765667910105549,
-     0.24142416898394004
+     2.1417779369512573,
+     0.2610802910057828
     ],
     "mac normal": [
-     0.19221267697867006,
-     0.2098762959940359
+     0.19542665500193834,
+     0.20917980594094843
     ],
     "mac extra high": [
-     0.35112125502200797,
-     0.33179125300375745
+     0.35498986404854804,
+     0.3403518330305815
     ],
     "ofr 2": [
-     2.316112794971559,
-     1.6983844820060767
+     2.4598824499407783,
+     1.6894629709422588
     ],
     "ofr 10": [
-     20.984511837013997,
-     11.458357669005636
+     21.098757848958485,
+     11.240838936064392
     ],
     "crab fast": [
-     0.3725005520391278,
-     0.12857775099109858
+     0.3658032329985872,
+     0.13079709804151207
     ],
     "crab normal": [
-     1.2823345410288312,
-     1.3015753089566715
+     1.1852734569692984,
+     1.2457423829473555
     ],
     "crab max": [
-     3.302903782983776,
-     3.180293290002737
+     3.191186729934998,
+     3.250080310041085
     ]
    }
   },
@@ -7858,44 +7858,44 @@
    "seconds": 438.68,
    "times": {
     "flac -8 -e -p": [
-     8.72753447003197,
-     0.6687747109681368
+     9.32263652200345,
+     0.6597406490473077
     ],
     "flac -8": [
-     0.43307960900710896,
-     0.6198998849722557
+     0.4116448999848217,
+     0.5840849570231512
     ],
     "wavpack -hh -x3": [
-     3.8148867540294304,
-     0.4435673690168187
+     3.760671327007003,
+     0.4427420919528231
     ],
     "mac normal": [
-     0.3484310729545541,
-     0.3887780099757947
+     0.35680845694150776,
+     0.3839331690687686
     ],
     "mac extra high": [
-     0.6157230739481747,
-     0.6285469469730742
+     0.5924845009576529,
+     0.6645304890116677
     ],
     "ofr 2": [
-     4.227107469982002,
-     3.1461467019980773
+     4.219579048920423,
+     3.142113438108936
     ],
     "ofr 10": [
-     39.59281663602451,
-     21.243710198032204
+     40.89515505800955,
+     21.545412521925755
     ],
     "crab fast": [
-     1.0000661629601382,
-     0.2614479070180096
+     0.812603821977973,
+     0.2536446200683713
     ],
     "crab normal": [
-     3.4815064659924246,
-     2.408916897024028
+     2.6650849889265373,
+     2.1748392230365425
     ],
     "crab max": [
-     7.535336499975529,
-     5.913698885997292
+     6.424038344062865,
+     5.9601308619603515
     ]
    }
   },
@@ -7905,44 +7905,44 @@
    "seconds": 429.6933333333333,
    "times": {
     "flac -8 -e -p": [
-     9.182657493976876,
-     0.7195056259515695
+     8.399487356073223,
+     0.6874166859779507
     ],
     "flac -8": [
-     0.40698899200651795,
-     0.6037166530149989
+     0.38904796401038766,
+     0.6141560829710215
     ],
     "wavpack -hh -x3": [
-     3.687142233015038,
-     0.44183237198740244
+     3.6980786290951073,
+     0.45633951504714787
     ],
     "mac normal": [
-     0.36414816096657887,
-     0.38229157199384645
+     0.35148519393987954,
+     0.37980520899873227
     ],
     "mac extra high": [
-     0.6186960909981281,
-     0.6189513519639149
+     0.5969745110487565,
+     0.6094214209588245
     ],
     "ofr 2": [
-     4.1162739809951745,
-     3.300286420970224
+     4.34273104800377,
+     3.0588107260409743
     ],
     "ofr 10": [
-     38.77910772303585,
-     22.323110667988658
+     39.304207877023146,
+     21.926159241003916
     ],
     "crab fast": [
-     0.714391298010014,
-     0.2399935550056398
+     0.6835198069456965,
+     0.2481873920187354
     ],
     "crab normal": [
-     2.3789196599973366,
-     2.199113971029874
+     2.1479945429600775,
+     2.258248443948105
     ],
     "crab max": [
-     5.762568378006108,
-     5.981771224993281
+     5.803391413995996,
+     5.742857260047458
     ]
    }
   },
@@ -7952,44 +7952,44 @@
    "seconds": 1130.1733333333334,
    "times": {
     "flac -8 -e -p": [
-     22.172836847952567,
-     1.3576219090027735
+     22.081906541949138,
+     1.349964153021574
     ],
     "flac -8": [
-     1.1663948720088229,
-     1.3184065110399388
+     1.1414368990808725,
+     1.3018224770203233
     ],
     "wavpack -hh -x3": [
-     9.564516073965933,
-     1.1205036210012622
+     9.559924506931566,
+     1.137144753942266
     ],
     "mac normal": [
-     0.8688808340230025,
-     0.9681122280308045
+     0.828390613081865,
+     0.9427035530097783
     ],
     "mac extra high": [
-     1.440621415968053,
-     1.5019553620368242
+     1.4017663759877905,
+     1.49513135291636
     ],
     "ofr 2": [
-     11.292844192008488,
-     8.191605716012418
+     10.895395310013555,
+     8.156045602983795
     ],
     "ofr 10": [
-     103.60302214301191,
-     54.02874174097087
+     101.62226070801262,
+     54.133633202989586
     ],
     "crab fast": [
-     1.6824807759840041,
-     0.620294880005531
+     1.703346490045078,
+     0.5849540630588308
     ],
     "crab normal": [
-     5.719785914989188,
-     5.658332109975163
+     5.585031406022608,
+     5.6108016959624365
     ],
     "crab max": [
-     15.026693091029301,
-     15.4323532510316
+     15.333766772062518,
+     14.991747685009614
     ]
    }
   },
@@ -7999,44 +7999,44 @@
    "seconds": 859.5733333333334,
    "times": {
     "flac -8 -e -p": [
-     38.270723827008624,
-     1.5354073669877835
+     37.78324973199051,
+     1.5582809470361099
     ],
     "flac -8": [
-     1.1760414860327728,
-     1.5321314579923637
+     1.144161434029229,
+     1.4711595660774037
     ],
     "wavpack -hh -x3": [
-     8.361662312992848,
-     1.0228745880303904
+     8.141484273946844,
+     1.0543972509913146
     ],
     "mac normal": [
-     0.8740617749863304,
-     0.8878526809858158
+     0.9045882730279118,
+     0.8630769670708105
     ],
     "mac extra high": [
-     1.347529441001825,
-     1.359377376968041
+     1.3594089669641107,
+     1.3236332859378308
     ],
     "ofr 2": [
-     9.281508929037955,
-     6.9710275120451115
+     9.444750854047015,
+     7.15127016894985
     ],
     "ofr 10": [
-     84.6879849699908,
-     45.00707719800994
+     83.78745952399913,
+     43.897911011008546
     ],
     "crab fast": [
-     4.576175099995453,
-     1.2640489329933189
+     3.7849405399756506,
+     1.273156275972724
     ],
     "crab normal": [
-     10.181649874022696,
-     5.27236633800203
+     6.676345978979953,
+     5.316081418073736
     ],
     "crab max": [
-     20.22020912799053,
-     12.943177609995473
+     15.061504145036452,
+     12.837463739095256
     ]
    }
   }
@@ -8047,12 +8047,12 @@
    "bits": 16,
    "codec": "flac -8 -e -p",
    "1": [
-    3.8671875,
-    3.1171875
+    3.86328125,
+    3.11328125
    ],
    "20": [
-    16.20703125,
-    3.11328125
+    15.95703125,
+    3.1171875
    ]
   },
   {
@@ -8060,12 +8060,12 @@
    "bits": 16,
    "codec": "flac -8",
    "1": [
-    3.6640625,
-    3.09765625
+    3.6015625,
+    3.1640625
    ],
    "20": [
-    16.83203125,
-    3.1171875
+    16.859375,
+    3.17578125
    ]
   },
   {
@@ -8073,12 +8073,12 @@
    "bits": 16,
    "codec": "wavpack -hh -x3",
    "1": [
-    4.42578125,
-    2.83984375
+    4.3671875,
+    2.8046875
    ],
    "20": [
-    19.90625,
-    12.1015625
+    20.34375,
+    12.11328125
    ]
   },
   {
@@ -8086,12 +8086,12 @@
    "bits": 16,
    "codec": "mac normal",
    "1": [
-    5.609375,
-    5.42578125
+    5.56640625,
+    5.4140625
    ],
    "20": [
-    26.31640625,
-    16.1640625
+    26.32421875,
+    16.109375
    ]
   },
   {
@@ -8099,12 +8099,12 @@
    "bits": 16,
    "codec": "mac extra high",
    "1": [
-    9.625,
-    7.5
+    9.59765625,
+    7.49609375
    ],
    "20": [
-    90.56640625,
-    42.7421875
+    90.60546875,
+    42.78515625
    ]
   },
   {
@@ -8112,8 +8112,8 @@
    "bits": 16,
    "codec": "ofr 2",
    "1": [
-    11.015625,
-    2.7109375
+    11.01171875,
+    2.71484375
    ],
    "20": [
     11.01171875,
@@ -8129,7 +8129,7 @@
     2.77734375
    ],
    "20": [
-    10.9921875,
+    10.98828125,
     2.78125
    ]
   },
@@ -8138,12 +8138,12 @@
    "bits": 16,
    "codec": "crab fast",
    "1": [
-    9.4375,
-    5.79296875
+    7.26953125,
+    5.68359375
    ],
    "20": [
-    109.4765625,
-    27.36328125
+    74.890625,
+    26.71484375
    ]
   },
   {
@@ -8151,12 +8151,12 @@
    "bits": 16,
    "codec": "crab normal",
    "1": [
-    5.4921875,
-    6.02734375
+    5.6875,
+    6.07421875
    ],
    "20": [
-    33.125,
-    33.19921875
+    37.93359375,
+    33.3359375
    ]
   },
   {
@@ -8164,12 +8164,12 @@
    "bits": 16,
    "codec": "crab max",
    "1": [
-    6.30859375,
-    7.87890625
+    6.3671875,
+    7.8828125
    ],
    "20": [
-    52.69921875,
-    50.109375
+    60.21484375,
+    49.84375
    ]
   },
   {
@@ -8177,12 +8177,12 @@
    "bits": 24,
    "codec": "flac -8 -e -p",
    "1": [
-    3.8671875,
-    3.11328125
+    3.890625,
+    3.19140625
    ],
    "20": [
-    17.05859375,
-    3.13671875
+    17.0546875,
+    3.1328125
    ]
   },
   {
@@ -8190,12 +8190,12 @@
    "bits": 24,
    "codec": "flac -8",
    "1": [
-    3.921875,
-    3.125
+    3.88671875,
+    3.1171875
    ],
    "20": [
-    18.171875,
-    3.140625
+    17.828125,
+    3.125
    ]
   },
   {
@@ -8203,12 +8203,12 @@
    "bits": 24,
    "codec": "wavpack -hh -x3",
    "1": [
-    4.6953125,
-    2.9375
+    4.6875,
+    2.9453125
    ],
    "20": [
-    23.00390625,
-    14.37109375
+    23.1015625,
+    14.5625
    ]
   },
   {
@@ -8216,12 +8216,12 @@
    "bits": 24,
    "codec": "mac normal",
    "1": [
-    6.05859375,
-    5.76953125
+    6.08984375,
+    5.7734375
    ],
    "20": [
-    31.71875,
-    23.05078125
+    31.7109375,
+    23.10546875
    ]
   },
   {
@@ -8229,12 +8229,12 @@
    "bits": 24,
    "codec": "mac extra high",
    "1": [
-    11.3984375,
-    9.41015625
+    11.41796875,
+    9.26953125
    ],
    "20": [
-    111.34765625,
-    66.83984375
+    111.36328125,
+    66.87890625
    ]
   },
   {
@@ -8243,7 +8243,7 @@
    "codec": "ofr 2",
    "1": [
     10.47265625,
-    1.953125
+    1.94921875
    ],
    "20": [
     10.47265625,
@@ -8255,12 +8255,12 @@
    "bits": 24,
    "codec": "ofr 10",
    "1": [
-    10.44921875,
+    10.4453125,
     2.0234375
    ],
    "20": [
-    10.4453125,
-    2.01953125
+    10.44921875,
+    2.0234375
    ]
   },
   {
@@ -8268,12 +8268,12 @@
    "bits": 24,
    "codec": "crab fast",
    "1": [
-    8.72265625,
-    6.3046875
+    7.97265625,
+    6.3984375
    ],
    "20": [
-    75.83203125,
-    34.7890625
+    74.58203125,
+    34.51171875
    ]
   },
   {
@@ -8281,12 +8281,12 @@
    "bits": 24,
    "codec": "crab normal",
    "1": [
-    6.3125,
-    6.9609375
+    6.35546875,
+    6.95703125
    ],
    "20": [
-    50.390625,
-    45.8984375
+    48.9296875,
+    46.03125
    ]
   },
   {
@@ -8294,12 +8294,12 @@
    "bits": 24,
    "codec": "crab max",
    "1": [
-    6.7265625,
-    9.4140625
+    6.73046875,
+    9.44140625
    ],
    "20": [
-    77.33203125,
-    76.71875
+    75.765625,
+    77.359375
    ]
   }
  ],

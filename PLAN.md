@@ -1013,3 +1013,15 @@ All recordings of the live music corpus, 264 hours, compared with the version be
 - **All of them came back exactly.** The size stayed exactly the same for 2,354 recordings with `fast`.
 - **Single recordings differ little.** The worst is 1.2% larger with `fast` and 0.6% larger with `normal`, and the best is 1.4% smaller with both. Four recordings with `fast` are more than 0.1% larger.
 - **The time to encode** clips of 12 seconds from the 388 recordings went from 303 to 187 seconds with `fast`, and from 674 to 452 seconds with `normal`, added up over all threads.
+
+Both benchmarks were measured again. The ten public concerts, for 25 seconds of each on one thread:
+
+| Preset | Encode before | Encode now | Total size |
+| --- | ---: | ---: | ---: |
+| `fast` | 73× | 90× | +0.0005% |
+| `normal` | 31× | 40× | -0.0001% |
+| `max` | 15× | 19× | -0.0002% |
+
+- **The slowest concert** now encodes at 45× with `fast`, instead of 34×. The five concerts without amplification are about as fast as before.
+- **Converting all 22.7 hours** with `normal` and all threads takes 15:34 minutes instead of 17:37, including the check of each file.
+- **The tuning and held-out sets** became 0.002% to 0.003% larger. On one thread, `normal` now encodes at 44× instead of 39× there, `fast` at 129× instead of 121×, and `max` at 19× instead of 18×. The previous run was with format version 6, so not all of this comes from the search.

@@ -482,10 +482,10 @@ A **preset** is a set of choices with a name. More calculations give better pred
 | --- | --- | --- | --- |
 | Prediction | Stored coefficients | 2 solvers, 3 filters | 4 solvers, 5 filters |
 | Past samples used | 32 + 16 | 512 + 128 | 1,024 + 256 |
-| Size compared with the smallest FLAC files | -2.99% | -5.61% | -5.98% |
-| Encoding on one core | 121 × | 39 × | 18 × |
-| Decoding on one core | 299 × | 46 × | 20 × |
-| Decoding on 20 threads | 1,018 × | 175 × | 67 × |
+| Size compared with the smallest FLAC files | -2.99% | -5.60% | -5.98% |
+| Encoding on one core | 129 × | 44 × | 19 × |
+| Decoding on one core | 301 × | 48 × | 20 × |
+| Decoding on 20 threads | 939 × | 176 × | 66 × |
 
 The past samples are those of the channel itself plus those of the other channel, for the longest part of the predictor. The speeds are multiples of the playing speed: at 60 ×, one minute of music takes one second. They were measured on a laptop with an Intel i7-12700H. The sizes are for recordings that were not used while CRAB was designed.
 

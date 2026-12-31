@@ -26,26 +26,26 @@ text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.small{font-size:12
 <text class="dim small" x="517.2" y="345" text-anchor="middle">256×</text>
 <text class="dim small" x="620.75" y="345" text-anchor="middle">512×</text>
 <text class="dim small" x="724.3" y="345" text-anchor="middle">1024×</text>
-<circle class="a" cx="540.34" cy="223.11" r="6"></circle>
-<text class="a bold" x="540.34" y="243.11" text-anchor="middle">CRAB fast -3.0%</text>
-<circle class="a" cx="262.27" cy="289.56" r="6"></circle>
-<text class="a bold" x="286.27" y="309.56" text-anchor="middle">CRAB normal -5.6%</text>
-<circle class="a" cx="135.27" cy="298.99" r="6"></circle>
-<text class="a bold" x="163.27" y="287.99" text-anchor="middle">CRAB max -6.0%</text>
-<circle class="dim" cx="649.05" cy="147.08" r="4.5"></circle>
-<text class="ink small" x="649.05" y="167.08" text-anchor="middle">FLAC, smallest 0%</text>
-<circle class="dim" cx="675.0" cy="126.99" r="4.5"></circle>
-<text class="ink small" x="675.0" y="115.99" text-anchor="middle">FLAC, default +0.8%</text>
-<circle class="dim" cx="566.25" cy="97.71" r="4.5"></circle>
-<text class="ink small" x="566.25" y="86.71" text-anchor="middle">WavPack +1.9%</text>
-<circle class="dim" cx="500.45" cy="156.1" r="4.5"></circle>
-<text class="ink small" x="500.45" y="176.1" text-anchor="middle">WavPack, extra -0.4%</text>
-<circle class="dim" cx="424.58" cy="80.8" r="4.5"></circle>
-<text class="ink small" x="424.58" y="69.8" text-anchor="middle">Monkey&#x27;s Audio, extra high +2.6%</text>
-<circle class="dim" cx="406.36" cy="247.94" r="4.5"></circle>
-<text class="ink small" x="406.36" y="267.94" text-anchor="middle">OptimFROG -4.0%</text>
-<circle class="dim" cx="122.55" cy="294.2" r="4.5"></circle>
-<text class="ink small" x="138.55" y="314.2" text-anchor="middle">OptimFROG 10 -5.8%</text>
+<circle class="a" cx="541.34" cy="223.03" r="6"></circle>
+<text class="a bold" x="541.34" y="243.03" text-anchor="middle">CRAB fast -3.0%</text>
+<circle class="a" cx="266.02" cy="289.48" r="6"></circle>
+<text class="a bold" x="290.02" y="309.48" text-anchor="middle">CRAB normal -5.6%</text>
+<circle class="a" cx="132.53" cy="298.95" r="6"></circle>
+<text class="a bold" x="160.53" y="287.95" text-anchor="middle">CRAB max -6.0%</text>
+<circle class="dim" cx="659.25" cy="147.08" r="4.5"></circle>
+<text class="ink small" x="659.25" y="167.08" text-anchor="middle">FLAC, smallest 0%</text>
+<circle class="dim" cx="670.34" cy="126.99" r="4.5"></circle>
+<text class="ink small" x="670.34" y="115.99" text-anchor="middle">FLAC, default +0.8%</text>
+<circle class="dim" cx="575.45" cy="97.71" r="4.5"></circle>
+<text class="ink small" x="575.45" y="86.71" text-anchor="middle">WavPack +1.9%</text>
+<circle class="dim" cx="501.9" cy="156.1" r="4.5"></circle>
+<text class="ink small" x="501.9" y="176.1" text-anchor="middle">WavPack, extra -0.4%</text>
+<circle class="dim" cx="423.61" cy="80.8" r="4.5"></circle>
+<text class="ink small" x="423.61" y="69.8" text-anchor="middle">Monkey&#x27;s Audio, extra high +2.6%</text>
+<circle class="dim" cx="409.75" cy="247.94" r="4.5"></circle>
+<text class="ink small" x="409.75" y="267.94" text-anchor="middle">OptimFROG -4.0%</text>
+<circle class="dim" cx="119.58" cy="294.2" r="4.5"></circle>
+<text class="ink small" x="135.58" y="314.2" text-anchor="middle">OptimFROG 10 -5.8%</text>
 <text class="dim small" x="398" y="370" text-anchor="middle">decoding speed on one core, as a multiple of playing speed</text>
 <text class="dim small" x="70" y="38.42" text-anchor="start">larger files</text>
 <text class="dim small" x="70" y="263.75" text-anchor="start">smaller files</text></svg>
