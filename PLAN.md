@@ -350,7 +350,7 @@ Milestones 9 and 10 were planned before version 1.0, because they can change the
 
 ## Open questions
 
-- **FLAC reader:** is `claxon` good enough, or do we write our own? It refuses two rare kinds of valid files and does not notice a change of the sample rate. See [Results](#tags-and-conversion-2026-12-27).
+None at the moment.
 
 ## Decision log
 
@@ -401,6 +401,7 @@ Milestones 9 and 10 were planned before version 1.0, because they can change the
 | 2026-12-30 | The concerts benchmark uses ten public concerts from archive.org instead of private recordings, so that anybody can repeat it. See [Results](#public-concerts-2026-12-30) |
 | 2026-12-31 | The encoder compares candidates for amplified audio on a quarter of each frame, and skips the comparison if there is no doubt. Affected recordings encode about 1.5 times as fast, and are 0.005% larger on average. See [Results](#faster-search-2026-12-31) |
 | 2026-12-31 | The project goes to GitHub, still as an experiment. GitHub Actions runs the tests on Linux, Windows and macOS, and publishes the documentation and all benchmark results as a website |
+| 2026-12-31 | `claxon` stays the FLAC reader, because CRAB will not be released. It refuses two rare kinds of valid files, and does not notice a change of the sample rate. See [Results](#tags-and-conversion-2026-12-27) |
 
 ## Results
 
