@@ -43,7 +43,7 @@ impl Example {
     /// Decodes a changed file and checks that its audio is right and that every gap is reported.
     fn check(&self, file: &[u8]) -> Option<Decoded> {
         static POOL: LazyLock<ThreadPool> =
-            LazyLock::new(|| ThreadPool::new(NonZero::new(3).unwrap()));
+            LazyLock::new(|| ThreadPool::new(NonZero::new(3).unwrap()).unwrap());
         let input = Cursor::new(file);
         let mut decoder = if file.len().is_multiple_of(2) {
             Decoder::new(input).ok()?
@@ -347,7 +347,7 @@ fn repeated_frames_are_decoded_once() {
     let mut file = start_of_large_file();
     let silence = frame(0, 1 << 22, &CONSTANT);
     file.extend(silence.repeat(200_000));
-    let pool = ThreadPool::new(NonZero::new(2).unwrap());
+    let pool = ThreadPool::new(NonZero::new(2).unwrap()).unwrap();
     let mut decoder = Decoder::with_pool(&file[..], pool).unwrap();
     let block = decoder.read().unwrap().unwrap();
     assert_eq!(block.samples.len(), 8 << 22);
@@ -362,7 +362,7 @@ fn a_repeated_frame_replaces_an_invalid_one() {
     file.extend(frame(0, 10, &CONSTANT));
     file.extend(frame(1, 10, &CONSTANT));
     for threads in 1..4 {
-        let pool = ThreadPool::new(NonZero::new(threads).unwrap());
+        let pool = ThreadPool::new(NonZero::new(threads).unwrap()).unwrap();
         let decoded = Decoded::read(&mut Decoder::with_pool(&file[..], pool).unwrap());
         let positions: Vec<_> = decoded
             .blocks
@@ -446,7 +446,7 @@ fn a_damaged_header_is_recovered_on_several_threads() {
     let example = Example::new();
     let mut file = example.file.clone();
     file[128 + 10] ^= 1;
-    let pool = ThreadPool::new(NonZero::new(3).unwrap());
+    let pool = ThreadPool::new(NonZero::new(3).unwrap()).unwrap();
     let mut recovered = Decoder::recover_with_pool(Cursor::new(&file), pool).unwrap();
     assert!(Decoded::read(&mut recovered).samples() == example.samples);
 }

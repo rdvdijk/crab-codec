@@ -477,6 +477,59 @@ fn a_small_file_does_not_become_huge_without_permission() {
     assert_eq!(folder.files(), ["huge.crab", "song.crab", "song.wav"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn links_and_devices_are_not_replaced() {
+    use std::os::unix::fs::{FileTypeExt, symlink};
+
+    let folder = Folder::new("special");
+    folder.write("song.wav", &wav(1_000));
+    folder.succeed(&["encode", "song.wav"]);
+    let original = folder.read("song.wav");
+
+    folder.write("real/target.wav", b"old");
+    symlink("real/target.wav", folder.path("link.wav")).unwrap();
+    let decode = ["decode", "song.crab", "-o", "link.wav"];
+    assert!(folder.fail(&decode).contains("--force"));
+    folder.succeed(&["decode", "song.crab", "-o", "link.wav", "--force"]);
+    assert!(folder.path("link.wav").is_symlink());
+    assert!(folder.read("real/target.wav") == original);
+
+    symlink("nowhere/file.wav", folder.path("broken.wav")).unwrap();
+    folder.fail(&["decode", "song.crab", "-o", "broken.wav", "--force"]);
+    assert!(folder.path("broken.wav").is_symlink());
+
+    let pipe = folder.path("pipe");
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    for args in [&["decode", "song.crab"], &["encode", "song.wav"]] {
+        let reader = std::thread::spawn({
+            let pipe = pipe.clone();
+            move || fs::read(pipe).unwrap()
+        });
+        folder.succeed(&[args, &["-o", "pipe", "--force"][..]].concat());
+        assert!(fs::metadata(&pipe).unwrap().file_type().is_fifo());
+        let written = reader.join().unwrap();
+        if args[0] == "decode" {
+            assert!(written == original);
+        } else {
+            folder.write("from-pipe.crab", &written);
+            folder.succeed(&["test", "from-pipe.crab"]);
+        }
+    }
+    folder.succeed(&["decode", "song.crab", "-o", "/dev/null"]);
+    assert!(!folder.files().iter().any(|file| file.ends_with(".tmp")));
+}
+
+#[test]
+fn the_number_of_threads_is_limited() {
+    let folder = Folder::new("threads");
+    for threads in ["0", "1025"] {
+        let output = folder.run(&["test", "song.crab", "--threads", threads], b"");
+        assert_eq!(output.status.code(), Some(2));
+    }
+}
+
 #[test]
 fn messages_that_nobody_reads_do_not_stop_the_work() {
     let folder = Folder::new("unread");

@@ -19,11 +19,13 @@ unsafe impl GlobalAlloc for Measured {
         if in_use > HARD_LIMIT {
             return std::ptr::null_mut();
         }
+        // SAFETY: the caller keeps the rules of `alloc`, which are the same here.
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
         IN_USE.fetch_sub(layout.size(), Relaxed);
+        // SAFETY: `pointer` came from `System` with this layout, because `alloc` passes both on.
         unsafe { System.dealloc(pointer, layout) }
     }
 }

@@ -429,8 +429,8 @@ pub fn salvage_wav<R: Read + Seek>(
         .metadata_block(MetadataBlock::ORIGINAL_FILE)
         .and_then(|block| OriginalWav::parse(&block.data, bits));
     // The sizes in the original header are wrong for audio that ends too early.
-    let Some(original) = original.filter(|_| decoder.audio_hash().is_ok_and(|hash| hash.is_some()))
-    else {
+    let length_is_known = original.is_some() && decoder.audio_hash()?.is_some();
+    let Some(original) = original.filter(|_| length_is_known) else {
         write_new(decoder, output, on_error)?;
         return Ok(WavOutput::New);
     };

@@ -141,7 +141,7 @@ The [README](README.md#use) shows the commands, and `crab help` all options.
 - At most 4 files are handled at the same time, and they share one thread pool.
 - `encode` decodes its own output and compares it with the input, unless `--no-verify` is used. This costs time, but a new codec should prove itself first.
 - `decode --salvage` replaces damaged audio with silence.
-- Existing files are only replaced with `--force`. Output goes to a temporary file, which is renamed when it is complete and removed after an error or Ctrl+C.
+- Existing files are only replaced with `--force`. Output goes to a temporary file, which is renamed when it is complete and removed after an error or Ctrl+C. Named pipes and devices are written directly, and symbolic links stay links.
 - Exit codes: 0 if everything went well, 1 if something failed, 2 for a mistake in the command.
 
 ## Project layout *(proposed)*
@@ -427,3 +427,4 @@ None at the moment.
 | 2026-12-31 | A new set of 20 recordings, `independent`, takes over from the held-out set for milestones. The benchmark refuses to record it, so that it stays independent. See [Results](RESULTS.md#independent-recordings-2026-12-31) |
 | 2026-12-31 | The README now says usually 3 to 8% smaller than FLAC's instead of 3 to 5%. With `normal`, that holds for 16 of the 20 independent recordings, and for 178 of all 274 open ones. See [Results](RESULTS.md#independent-recordings-2026-12-31) |
 | 2026-12-31 | After the independent review: undoing amplification stays, the results get their own file, and the code for frames is split into three files |
+| 2026-12-31 | After a strict review of the Rust code: a failed write can no longer lead to a file that seems complete, a failed read no longer looks like damage, and `ThreadPool::new` returns an error if threads cannot start |

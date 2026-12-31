@@ -64,8 +64,8 @@ struct Inputs {
     #[arg(short, long)]
     recursive: bool,
     /// Number of threads. The default is one for each processor
-    #[arg(long, value_name = "N")]
-    threads: Option<NonZero<usize>>,
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..=1024))]
+    threads: Option<u16>,
     /// Only report problems
     #[arg(short, long)]
     quiet: bool,
@@ -73,16 +73,17 @@ struct Inputs {
 
 impl Inputs {
     fn thread_count(&self) -> usize {
-        let threads = self
-            .threads
-            .or_else(|| thread::available_parallelism().ok());
-        threads.map_or(1, NonZero::get)
+        self.threads.map_or_else(
+            || thread::available_parallelism().map_or(1, NonZero::get),
+            usize::from,
+        )
     }
 
     /// `None` if the calling thread should do all the work.
-    fn pool(&self) -> Option<ThreadPool> {
+    fn pool(&self) -> Result<Option<ThreadPool>> {
         let threads = NonZero::new(self.thread_count()).filter(|count| count.get() > 1);
-        threads.map(ThreadPool::new)
+        let pool = threads.map(ThreadPool::new).transpose();
+        pool.map_err(|error| format!("cannot start the threads: {error}").into())
     }
 }
 

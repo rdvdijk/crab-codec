@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::io;
 use std::num::NonZero;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -20,29 +21,31 @@ struct Threads {
 }
 
 impl ThreadPool {
-    pub fn new(threads: NonZero<usize>) -> Self {
+    /// Fails if the system refuses to start this many threads.
+    pub fn new(threads: NonZero<usize>) -> io::Result<Self> {
         let (jobs, queue) = mpsc::channel::<Job>();
         let queue = Arc::new(Mutex::new(queue));
-        let handles = (0..threads.get())
-            .map(|_| {
-                let queue = Arc::clone(&queue);
-                thread::spawn(move || {
-                    // The lock is released before the job runs.
-                    let next = || queue.lock().unwrap().recv();
-                    while let Ok(job) = next() {
-                        job();
-                    }
-                })
-            })
-            .collect();
-        Self(Arc::new(Threads {
+        // After an error, dropping this stops the threads that did start.
+        let mut started = Threads {
             jobs: Some(jobs),
-            handles,
-        }))
+            handles: Vec::new(),
+        };
+        for _ in 0..threads.get() {
+            let queue = Arc::clone(&queue);
+            let thread = thread::Builder::new().name("crab-worker".into());
+            started.handles.push(thread.spawn(move || {
+                // The lock is released before the job runs.
+                let next = || queue.lock().unwrap().recv();
+                while let Ok(job) = next() {
+                    job();
+                }
+            })?);
+        }
+        Ok(Self(Arc::new(started)))
     }
 
     /// A pool with one thread for each processor that this program may use.
-    pub fn with_all_processors() -> Self {
+    pub fn with_all_processors() -> io::Result<Self> {
         Self::new(thread::available_parallelism().unwrap_or(NonZero::<usize>::MIN))
     }
 
@@ -76,6 +79,8 @@ pub struct OrderedResults<T> {
     /// With the number of samples that each of them holds.
     results: VecDeque<(usize, Pending<T>)>,
     samples: usize,
+    /// Jobs only start as long as this exists.
+    wanted: Arc<()>,
 }
 
 enum Pending<T> {
@@ -90,6 +95,7 @@ impl<T: Send + 'static> OrderedResults<T> {
             pool,
             results: VecDeque::new(),
             samples: 0,
+            wanted: Arc::default(),
         }
     }
 
@@ -114,7 +120,11 @@ impl<T: Send + 'static> OrderedResults<T> {
             None => Pending::Ready(job()),
             Some(pool) => {
                 let (sender, receiver) = mpsc::sync_channel(1);
+                let wanted = Arc::downgrade(&self.wanted);
                 pool.start(Box::new(move || {
+                    if wanted.strong_count() == 0 {
+                        return;
+                    }
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
                     // Nobody waits for the result if the file was closed early.
                     let _ = sender.send(result);
@@ -143,19 +153,22 @@ impl<T: Send + 'static> OrderedResults<T> {
         })
     }
 
+    /// Forgets all results, and the jobs that did not start yet.
     pub fn clear(&mut self) {
         self.results.clear();
         self.samples = 0;
+        self.wanted = Arc::default();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
     fn pool(threads: usize) -> ThreadPool {
-        ThreadPool::new(NonZero::new(threads).unwrap())
+        ThreadPool::new(NonZero::new(threads).unwrap()).unwrap()
     }
 
     #[test]
@@ -181,6 +194,27 @@ mod tests {
         assert!(results.is_full());
         results.next();
         assert!(!results.is_full());
+    }
+
+    #[test]
+    fn cleared_jobs_do_not_start() {
+        let mut results = OrderedResults::new(Some(pool(1)));
+        let (release, wait) = mpsc::channel::<()>();
+        let (start, started) = mpsc::channel();
+        results.add(1, move || {
+            start.send(()).unwrap();
+            let _ = wait.recv();
+        });
+        started.recv().unwrap();
+        let cleared = Arc::new(AtomicBool::new(false));
+        let has_run = Arc::clone(&cleared);
+        results.add(1, move || has_run.store(true, Ordering::Relaxed));
+        results.clear();
+        release.send(()).unwrap();
+        // The only thread gets to this one last.
+        results.add(1, || ());
+        assert_eq!(results.next(), Some(()));
+        assert!(!cleared.load(Ordering::Relaxed));
     }
 
     #[test]

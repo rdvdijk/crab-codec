@@ -32,6 +32,8 @@ pub struct Decoder<R> {
     metadata_is_intact: bool,
     audio_start: u64,
     index: Option<Index>,
+    /// Where the source must continue, if it is somewhere else because a call failed.
+    resume_at: Option<u64>,
     /// The next sample to return, counted per channel.
     position: u64,
     /// Parts of the file after `position` that were already read.
@@ -106,6 +108,7 @@ impl<R: Read> Decoder<R> {
             metadata,
             metadata_is_intact,
             index: None,
+            resume_at: None,
             position: 0,
             parts: OrderedResults::new(pool),
             buffers: Buffers::default(),
@@ -147,6 +150,10 @@ impl<R: Read> Decoder<R> {
     /// After [`Error::DamagedAudio`], the next call continues with the audio after the damage. If
     /// all audio was read from the start, the last call compares it with the hash in the file.
     pub fn read(&mut self) -> Result<Option<Block>, Error> {
+        if self.resume_at.is_some() {
+            let error = "the position is unknown after an earlier error, and a new seek is needed";
+            return Err(io::Error::other(error).into());
+        }
         if let Some(frame) = self.after_damage.take() {
             return Ok(Some(self.accept(frame)));
         }
@@ -305,20 +312,14 @@ impl<R: Read + Seek> Decoder<R> {
     ///
     /// If the end of the file is damaged, this reads the whole file and counts what is left.
     pub fn total_samples(&mut self) -> Result<u64, Error> {
-        let offset = self.source.offset;
-        let samples = self.load_index()?.samples;
-        self.source.seek(offset)?;
-        Ok(samples)
+        Ok(self.load_index()?.samples)
     }
 
     /// The BLAKE3 hash of the audio that was encoded, or `None` if the end of the file is damaged.
     ///
     /// It covers interleaved little-endian signed integers of whole bytes.
     pub fn audio_hash(&mut self) -> Result<Option<[u8; 32]>, Error> {
-        let offset = self.source.offset;
-        let hash = self.load_index()?.hash;
-        self.source.seek(offset)?;
-        Ok(hash)
+        Ok(self.load_index()?.hash)
     }
 
     /// Continues reading at exactly this sample, counted per channel, or at the end if there are
@@ -326,8 +327,7 @@ impl<R: Read + Seek> Decoder<R> {
     pub fn seek(&mut self, sample: u64) -> Result<(), Error> {
         let index = self.load_index()?;
         let position = sample.min(index.samples);
-        let offset = index.offset(position);
-        self.source.seek(offset)?;
+        self.resume_at = Some(index.offset(position));
         self.position = position;
         self.hasher = (position == 0).then(AudioHasher::default);
         self.parts.clear();
@@ -337,14 +337,30 @@ impl<R: Read + Seek> Decoder<R> {
         self.end_is_damaged = false;
         self.input_ended = false;
         self.finished = false;
+        self.resume()?;
         Ok(())
     }
 
+    /// Does not change where the source continues.
     fn load_index(&mut self) -> Result<&Index, Error> {
+        self.resume()?;
         let index = match self.index.take() {
             Some(index) => index,
-            None => self.source.read_index(&self.header, self.audio_start)?,
+            None => {
+                self.resume_at = Some(self.source.offset);
+                let index = self.source.read_index(&self.header, self.audio_start);
+                self.resume()?;
+                index?
+            }
         };
         Ok(self.index.insert(index))
+    }
+
+    fn resume(&mut self) -> io::Result<()> {
+        if let Some(offset) = self.resume_at {
+            self.source.seek(offset)?;
+            self.resume_at = None;
+        }
+        Ok(())
     }
 }

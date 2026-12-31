@@ -38,7 +38,7 @@ pub fn measure(path: &Path) -> Result<()> {
     let all = thread::available_parallelism()?.get();
     let counts = [1, 2, 4, 8, 14, 20, 32, 64].into_iter();
     for threads in counts.filter(|&count| count < all).chain([all]) {
-        let pool = ThreadPool::new(NonZero::new(threads).ok_or("no threads")?);
+        let pool = ThreadPool::new(NonZero::new(threads).ok_or("no threads")?)?;
         let file = encode(format, &samples, Some(pool.clone()))?;
         let mut encoding = Duration::MAX;
         let mut decoding = Duration::MAX;

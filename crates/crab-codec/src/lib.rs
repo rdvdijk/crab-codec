@@ -36,7 +36,7 @@
 //!
 //! # let mut wav = b"RIFF\x2C\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();
 //! # wav.extend(b"\x44\xAC\0\0\x88\x58\x01\0\x02\0\x10\0data\x08\0\0\0\x01\0\x02\0\x03\0\x04\0");
-//! let pool = ThreadPool::with_all_processors();
+//! let pool = ThreadPool::with_all_processors()?;
 //! // In a real program, `wav` and the result are files.
 //! let mut reader = WavReader::new(Cursor::new(&wav))?;
 //! let mut options = EncoderOptions::default();

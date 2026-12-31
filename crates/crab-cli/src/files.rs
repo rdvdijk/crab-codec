@@ -7,7 +7,6 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, IsTerminal, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 pub fn is_pipe(path: &Path) -> bool {
@@ -131,7 +130,7 @@ pub fn plan(inputs: &Inputs, output: &Output, extensions: &[&str], new_extension
                     .push(format!("{shown}: the output would replace the input"));
                 continue;
             }
-            if output_path.exists() && !output.force {
+            if output_path.exists() && !is_special(&output_path) && !output.force {
                 if found.in_folder {
                     plan.skipped += 1;
                     if is_newer(&found.path, &output_path) {
@@ -184,6 +183,11 @@ fn cannot_write(path: &Path, error: &io::Error) -> String {
 
 fn is_same_file(a: &Path, b: &Path) -> bool {
     matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Whether this is a pipe or a device, such as `/dev/null`. Writing to it replaces nothing.
+fn is_special(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|metadata| !metadata.is_file() && !metadata.is_dir())
 }
 
 /// An output gets the time of its input, but some file systems store it in steps of 2 seconds.
@@ -275,15 +279,44 @@ pub fn remove_temporary_files_when_interrupted() {
 pub struct Temporary(PathBuf);
 
 impl Temporary {
-    fn create(path: PathBuf, options: &mut OpenOptions) -> io::Result<(File, Self)> {
+    /// Uses the first name that does not exist yet. A program that was killed leaves its files behind.
+    fn create(
+        name: impl Fn(u32) -> PathBuf,
+        options: &mut OpenOptions,
+    ) -> io::Result<(File, Self)> {
+        const ATTEMPTS: u32 = 1_000;
+        options.read(true).write(true).create_new(true);
         let mut files = TEMPORARY_FILES.lock().unwrap();
-        let file = options
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(&path)?;
-        files.push(path.clone());
-        Ok((file, Self(path)))
+        let mut number = 0;
+        loop {
+            let path = name(number);
+            match options.open(&path) {
+                Ok(file) => {
+                    files.push(path.clone());
+                    return Ok((file, Self(path)));
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists && number < ATTEMPTS => {
+                    number += 1;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    /// Like [`Temporary::rename`], but fails if `to` exists.
+    fn rename_to_new(self, to: &Path) -> io::Result<()> {
+        // Another program may create the file at any moment. A rename would replace it, but a link
+        // never does. The first name is removed when `self` is dropped.
+        match fs::hard_link(&self.0, to) {
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
+                // Some file systems have no links.
+                if fs::symlink_metadata(to).is_ok() {
+                    return Err(io::ErrorKind::AlreadyExists.into());
+                }
+                self.rename(to)
+            }
+            result => result,
+        }
     }
 
     fn rename(self, to: &Path) -> io::Result<()> {
@@ -314,19 +347,18 @@ impl InputFile {
     /// Standard input is copied to a temporary file first, because some formats need to be read
     /// more than once.
     pub fn open(path: &Path) -> io::Result<Self> {
-        static NUMBER: AtomicU32 = AtomicU32::new(0);
         if !is_pipe(path) {
             return Ok(Self {
                 file: File::open(path)?,
                 _copy: None,
             });
         }
-        let number = NUMBER.fetch_add(1, Ordering::Relaxed);
-        let name = format!("crab-{}-{number}.tmp", std::process::id());
+        let folder = std::env::temp_dir();
+        let name = |number| folder.join(format!("crab-{}-{number}.tmp", std::process::id()));
         let mut options = OpenOptions::new();
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let (mut file, copy) = Temporary::create(std::env::temp_dir().join(name), &mut options)?;
+        let (mut file, copy) = Temporary::create(name, &mut options)?;
         io::copy(&mut io::stdin().lock(), &mut file)?;
         file.rewind()?;
         Ok(Self {
@@ -343,9 +375,10 @@ impl InputFile {
     }
 }
 
-/// Output that only gets its final name when it is complete.
 pub enum OutputFile {
-    Pipe(io::Stdout),
+    /// Standard output, a named pipe or a device. It cannot be read back.
+    Stream(Box<dyn Write>),
+    /// This only gets its final name when it is complete.
     File {
         file: File,
         temporary: Temporary,
@@ -363,25 +396,36 @@ impl OutputFile {
                     "audio is not written to a terminal. Use --output to write a file".into(),
                 );
             }
-            return Ok(Self::Pipe(stdout));
+            return Ok(Self::Stream(Box::new(stdout)));
+        }
+        let failed = |error| cannot_write(path, &error);
+        if is_special(path) {
+            let output = OpenOptions::new().write(true).open(path).map_err(failed)?;
+            return Ok(Self::Stream(Box::new(output)));
         }
         if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder).map_err(|error| cannot_write(path, &error))?;
+            fs::create_dir_all(folder).map_err(failed)?;
         }
-        let name = path.with_added_extension(format!("{}.tmp", std::process::id()));
-        let (file, temporary) = Temporary::create(name, &mut OpenOptions::new())
-            .map_err(|error| cannot_write(path, &error))?;
+        // A symbolic link must stay a link.
+        let path = if path.is_symlink() {
+            path.canonicalize().map_err(failed)?
+        } else {
+            path.to_owned()
+        };
+        let name =
+            |number| path.with_added_extension(format!("{}-{number}.tmp", std::process::id()));
+        let (file, temporary) = Temporary::create(name, &mut OpenOptions::new()).map_err(failed)?;
         Ok(Self::File {
             file,
             temporary,
-            path: path.to_owned(),
+            path,
             force,
         })
     }
 
     pub fn set_permissions(&self, permissions: fs::Permissions) -> io::Result<()> {
         match self {
-            Self::Pipe(_) => Ok(()),
+            Self::Stream(_) => Ok(()),
             Self::File { file, .. } => file.set_permissions(permissions),
         }
     }
@@ -405,27 +449,29 @@ impl OutputFile {
         file.sync_all()?;
         // Windows cannot rename open files.
         drop(file);
-        if path.exists() && !force {
-            return Err(already_exists(&path).into());
-        }
-        temporary
-            .rename(&path)
-            .map_err(|error| cannot_write(&path, &error))?;
-        Ok(())
+        let result = if force {
+            temporary.rename(&path)
+        } else {
+            temporary.rename_to_new(&path)
+        };
+        result.map_err(|error| match error.kind() {
+            io::ErrorKind::AlreadyExists => already_exists(&path).into(),
+            _ => cannot_write(&path, &error).into(),
+        })
     }
 }
 
 impl Write for OutputFile {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         match self {
-            Self::Pipe(pipe) => pipe.write(bytes),
+            Self::Stream(stream) => stream.write(bytes),
             Self::File { file, .. } => file.write(bytes),
         }
     }
 
     fn flush(&mut self) -> io::Result<()> {
         match self {
-            Self::Pipe(pipe) => pipe.flush(),
+            Self::Stream(stream) => stream.flush(),
             Self::File { file, .. } => file.flush(),
         }
     }
@@ -434,7 +480,7 @@ impl Write for OutputFile {
 impl Seek for OutputFile {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         match self {
-            Self::Pipe(_) => Err(io::ErrorKind::NotSeekable.into()),
+            Self::Stream(_) => Err(io::ErrorKind::NotSeekable.into()),
             Self::File { file, .. } => file.seek(to),
         }
     }

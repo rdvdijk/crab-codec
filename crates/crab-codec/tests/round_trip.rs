@@ -139,7 +139,7 @@ fn random_audio_survives() {
             options.frame_length = Some(frame_length as u32);
         }
 
-        let pool = ThreadPool::new(NonZero::new(1 + random.below(9)).unwrap());
+        let pool = ThreadPool::new(NonZero::new(1 + random.below(9)).unwrap()).unwrap();
         if random.below(2) == 0 {
             options.pool = Some(pool.clone());
         }
@@ -192,7 +192,7 @@ fn files_do_not_depend_on_the_number_of_threads() {
     options.frame_length = Some(4_096);
     let expected = encode(format, options.clone(), &samples);
     for threads in [1, 2, 3, 8, 33] {
-        let pool = ThreadPool::new(NonZero::new(threads).unwrap());
+        let pool = ThreadPool::new(NonZero::new(threads).unwrap()).unwrap();
         options.pool = Some(pool.clone());
         let file = encode(format, options.clone(), &samples);
         assert!(file == expected, "{threads} threads");
@@ -216,7 +216,7 @@ fn reading_ahead_is_limited() {
     options.frame_length = Some(1_000);
     let file = encode(AudioFormat::new(44_100, 1, 16), options, &samples);
     let read = Cell::new(0);
-    let pool = ThreadPool::new(NonZero::new(2).unwrap());
+    let pool = ThreadPool::new(NonZero::new(2).unwrap()).unwrap();
     let mut decoder = Decoder::with_pool(Counted(&file, &read), pool).unwrap();
     decoder.read().unwrap();
     // Four frames of at most 2 bytes per sample, and some headers.

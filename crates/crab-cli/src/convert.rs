@@ -23,7 +23,7 @@ pub fn encode(args: &EncodeArgs) -> Result<bool> {
         AUDIO
     };
     let plan = files::plan(&args.inputs, &args.output, extensions, "crab");
-    let pool = args.inputs.pool();
+    let pool = args.inputs.pool()?;
     let went_well = progress::run(&plan, &args.inputs, "encoded", |job, progress| {
         encode_file(job, args, pool.clone(), progress)
     });
@@ -50,7 +50,8 @@ fn encode_file(
     options.total_samples = reader.total_samples();
 
     let mut output = OutputFile::create(&job.output, args.output.force)?;
-    let verify = !args.no_verify && !is_pipe(&job.output);
+    let is_stream = matches!(output, OutputFile::Stream(_));
+    let verify = !args.no_verify && !is_stream;
     let part = if verify {
         args.preset.encoding_part()
     } else {
@@ -70,7 +71,7 @@ fn encode_file(
         }
         progress.set(part * values as f64 / total_values.max(1) as f64);
     }
-    if is_pipe(&job.output) {
+    if is_stream {
         encoder.finish()?;
     } else {
         encoder.finish_with_summary()?;
@@ -113,7 +114,7 @@ fn encode_file(
 pub fn decode(args: &DecodeArgs) -> Result<bool> {
     let extension = if args.raw { "raw" } else { "wav" };
     let plan = files::plan(&args.inputs, &args.output, CRAB, extension);
-    let pool = args.inputs.pool();
+    let pool = args.inputs.pool()?;
     let went_well = progress::run(&plan, &args.inputs, "decoded", |job, progress| {
         decode_file(job, args, pool.clone(), progress)
     });
@@ -247,7 +248,7 @@ fn salvage(
 
 pub fn test(args: &TestArgs) -> Result<bool> {
     let plan = files::find_inputs(&args.inputs, CRAB);
-    let pool = args.inputs.pool();
+    let pool = args.inputs.pool()?;
     let went_well = progress::run(&plan, &args.inputs, "intact", |job, progress| {
         progress.stage("checking");
         let input = InputFile::open(&job.input)?;

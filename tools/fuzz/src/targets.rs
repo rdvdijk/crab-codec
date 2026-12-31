@@ -71,7 +71,8 @@ const MAX_FRAME_LENGTH: u32 = 1 << 10;
 /// In frames of at least 16 parts of 4,096 samples, the encoder compares only some of the parts.
 const LONG: usize = 16 << 12;
 
-static POOL: LazyLock<ThreadPool> = LazyLock::new(|| ThreadPool::new(NonZero::new(2).unwrap()));
+static POOL: LazyLock<ThreadPool> =
+    LazyLock::new(|| ThreadPool::new(NonZero::new(2).unwrap()).unwrap());
 
 fn with_checksum(mut bytes: Vec<u8>) -> Vec<u8> {
     bytes.extend(crc32fast::hash(&bytes).to_le_bytes());

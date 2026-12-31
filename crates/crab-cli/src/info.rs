@@ -12,7 +12,7 @@ use std::io::{self, Write as _};
 
 pub fn info(args: &InfoArgs) -> Result<bool> {
     let plan = files::find_inputs(&args.inputs, CRAB);
-    let pool = args.inputs.pool().filter(|_| args.md5);
+    let pool = args.inputs.pool()?.filter(|_| args.md5);
     let mut went_well = plan.problems.is_empty() && !plan.jobs.is_empty();
     for problem in &plan.problems {
         show(&format!("crab: {problem}\n"));

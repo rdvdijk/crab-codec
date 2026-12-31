@@ -54,7 +54,11 @@ impl fmt::Display for Error {
                 f.write_str("the restored file differs from the one that was encoded")
             }
             Self::DamagedAudio { start, end } => {
-                write!(f, "samples {start} to {} are damaged or missing", end - 1)
+                write!(
+                    f,
+                    "samples {start} to {} are damaged or missing",
+                    end.saturating_sub(1)
+                )
             }
             Self::Incomplete => f.write_str("the file is incomplete"),
             Self::DamagedEnd => f.write_str("the last bytes of the file are damaged or missing"),

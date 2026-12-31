@@ -9,7 +9,7 @@ use crate::packed::Packing;
 use crate::pool::{OrderedResults, ThreadPool};
 use crate::settings::Settings;
 use crate::summary::Summary;
-use std::io::{Seek, SeekFrom, Write};
+use std::io::{self, Seek, SeekFrom, Write};
 use std::sync::Arc;
 
 /// Keeps very low sample rates from spending most of the file on frame headers.
@@ -51,6 +51,8 @@ pub struct Encoder<W: Write> {
     frame_bytes: Vec<u32>,
     /// The sum of `frame_bytes`.
     all_frame_bytes: u64,
+    /// Whether a frame is missing in the output, so that the file can never be completed.
+    write_failed: bool,
 }
 
 impl<W: Write> Encoder<W> {
@@ -106,12 +108,14 @@ impl<W: Write> Encoder<W> {
             samples: 0,
             frame_bytes: Vec::new(),
             all_frame_bytes: 0,
+            write_failed: false,
         })
     }
 
     /// Adds interleaved samples, in pieces of any size.
     ///
-    /// After an error, the file cannot be completed.
+    /// A sample that does not fit in the bit depth is refused before anything changes. After an error
+    /// of the output, the file cannot be completed, and all later calls fail too.
     pub fn write(&mut self, mut samples: &[i32]) -> Result<(), Error> {
         let range = sample_range(self.header.format.bits.into());
         if !samples.iter().all(|sample| range.contains(sample)) {
@@ -119,6 +123,7 @@ impl<W: Write> Encoder<W> {
                 "a sample does not fit in the bit depth",
             ));
         }
+        self.check_output()?;
         let full = self.header.frame_length as usize * self.packing.moment_bytes();
         while !samples.is_empty() {
             if self.pending.is_empty() {
@@ -172,6 +177,7 @@ impl<W: Write> Encoder<W> {
 
     /// Returns the output, what is now known about the audio, and the size of the file.
     fn write_rest(mut self) -> Result<(W, Summary, i64), Error> {
+        self.check_output()?;
         if !(self.pending.len()).is_multiple_of(self.packing.moment_bytes()) {
             return Err(Error::InvalidInput("the last sample lacks some channels"));
         }
@@ -228,11 +234,21 @@ impl<W: Write> Encoder<W> {
         Ok(())
     }
 
+    fn check_output(&self) -> io::Result<()> {
+        if self.write_failed {
+            return Err(io::Error::other("an earlier write failed"));
+        }
+        Ok(())
+    }
+
     /// Writes the oldest frame, once it is ready.
     fn write_frame(&mut self) -> Result<(), Error> {
         if let Some((header, payload)) = self.frames.next() {
+            // The frame is lost if one of these fails.
+            self.write_failed = true;
             self.output.write_all(&header.to_bytes())?;
             self.output.write_all(&payload)?;
+            self.write_failed = false;
             self.frame_bytes.push(header.total_bytes() as u32);
             self.all_frame_bytes += header.total_bytes() as u64;
         }
