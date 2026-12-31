@@ -1,3 +1,5 @@
+//! Compares CRAB with other lossless codecs, and records the results.
+
 mod codecs;
 mod record;
 mod report;
@@ -130,6 +132,7 @@ fn parse_args(
     Ok(Some(options))
 }
 
+/// The folder of the whole workspace.
 pub fn project_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }

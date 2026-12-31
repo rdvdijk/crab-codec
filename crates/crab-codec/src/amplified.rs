@@ -326,48 +326,56 @@ pub fn find(
     }
 }
 
+/// Samples that are enough to tell factors apart, and methods.
+const FEW: usize = 1 << 8;
+const MANY: usize = 1 << 12;
+
 fn find_near(samples: &[i32], peak: &Peak, step: f64, limit: i64) -> Option<Found> {
-    /// The least number of bits that each sample has to become smaller.
-    const WORTHWHILE: f64 = 0.1;
-    /// Less is not a reason to prefer a gain that comes later.
-    const CLEARLY: f64 = 1e-5;
-    /// Samples that are enough to tell factors apart, and methods.
-    const FEW: usize = 1 << 8;
-    const MANY: usize = 1 << 12;
+    let search = Search { samples, limit };
+    let without_offset = search.without_offset(peak, step);
+    // Most programs add no offset.
+    if without_offset.is_some_and(|found| found.is_exact()) {
+        return without_offset;
+    }
+    search.with_offset(peak, step, without_offset)
+}
 
-    let better = |gains: &mut dyn Iterator<Item = Gain>, count, mut best: Option<Found>| {
-        let some = samples.iter().step_by(samples.len().div_ceil(count));
-        for gain in gains.filter(Gain::is_valid) {
-            let least = best.map_or(WORTHWHILE, |best| best.saved) + CLEARLY;
-            best = try_gain(gain, some.clone(), limit, least).or(best);
+/// Compares gains by what they save for some of the samples.
+struct Search<'a> {
+    samples: &'a [i32],
+    limit: i64,
+}
+
+impl Search<'_> {
+    fn without_offset(&self, peak: &Peak, step: f64) -> Option<Found> {
+        /// The corrections of a gain that most samples do not fit take more bits than this.
+        const MOST_FIT: f64 = 1.5;
+
+        let grids = [Rounding::Down.bias(), Rounding::Nearest.bias()]
+            .map(|start| gain::fixed_grid(self.samples, peak, step, start));
+        let on_grids = |method| {
+            let grids = grids.iter();
+            grids.map(move |grid| Gain::on(grid, method, self.limit))
+        };
+        let likely = self.best(Method::all().flat_map(on_grids), FEW, None)?.gain;
+        let grid = self.grid(&likely).fit_step(self.samples);
+        let measured = Gain::on(&grid, likely.method, self.limit);
+        let cost = try_gain(measured, self.some(FEW), self.limit, f64::NEG_INFINITY)?.cost;
+        // The variants only matter if most samples fit.
+        if cost < MOST_FIT {
+            self.best(self.variants(&grid, likely.method.rounding), MANY, None)
+        } else {
+            self.best([measured].into_iter(), MANY, None)
         }
-        best
-    };
-    let measured = |gain: &Gain| Grid {
-        step: gain.factor * gain.amplifier(limit).scale,
-        start: f64::from(gain.offset) + gain.method.rounding.bias(),
-    };
+    }
 
-    let grids = [Rounding::Down.bias(), Rounding::Nearest.bias()]
-        .map(|start| gain::fixed_grid(samples, peak, step, start));
-    let gains = |method| grids.iter().map(move |grid| Gain::on(grid, method, limit));
-    let plain = better(&mut Method::all().flat_map(gains), FEW, None);
-    let plain = plain.map(|likely| {
-        let grid = measured(&likely.gain).fit_step(samples);
-        (Gain::on(&grid, likely.gain.method, limit), grid)
-    });
-    let rough = plain.and_then(|(gain, _)| {
-        let some = samples.iter().step_by(samples.len().div_ceil(FEW));
-        try_gain(gain, some, limit, f64::NEG_INFINITY)
-    });
-    // The variants only matter if most samples fit.
-    let plain = plain.filter(|_| rough.is_none_or(|rough| rough.cost < 1.5));
-    let rough = rough.filter(|_| plain.is_none());
-    // The rounding changes half of the samples, so it is certain. The rest changes only a few.
-    let plain = plain.into_iter().flat_map(|(likely, grid)| {
-        let methods = Method::all().filter(move |method| method.rounding == likely.method.rounding);
+    /// Gains that differ too little to tell them apart with a few samples.
+    ///
+    /// The rounding changes half of the samples, so it is certain. The rest changes only a few.
+    fn variants(&self, grid: &Grid, rounding: Rounding) -> impl Iterator<Item = Gain> {
+        let methods = Method::all().filter(move |method| method.rounding == rounding);
         methods.flat_map(move |method| {
-            let gain = Gain::on(&grid, method, limit);
+            let gain = Gain::on(grid, method, self.limit);
             // Programs often keep a 32-bit factor. The measured one can be slightly wrong.
             let single = (gain.factor as f32).to_bits();
             let near = [single, single - 1, single + 1, single - 2, single + 2];
@@ -376,23 +384,51 @@ fn find_near(samples: &[i32], peak: &Peak, step: f64, limit: i64) -> Option<Foun
                 .chain([gain.factor])
                 .map(move |factor| Gain { factor, ..gain })
         })
-    });
-    let rough = rough.map(|rough| rough.gain);
-    let plain = better(&mut rough.into_iter().chain(plain), MANY, None);
-    // Most programs add no offset.
-    if plain.is_some_and(|plain| plain.is_exact()) {
-        return plain;
     }
 
-    let grid = gain::free_grid(samples, peak, step);
-    let gains = Rounding::ALL.map(|rounding| Gain::with_offset(&grid, false, rounding));
-    let offset = better(&mut gains.into_iter(), FEW, None);
-    let offset = offset.into_iter().flat_map(|likely| {
-        let likely = likely.gain;
-        let grid = measured(&likely).fit(samples);
-        [false, true].map(|single| Gain::with_offset(&grid, single, likely.method.rounding))
-    });
-    better(&mut offset.into_iter(), MANY, plain)
+    /// Returns `without_offset` if no gain with an offset is better.
+    fn with_offset(&self, peak: &Peak, step: f64, without_offset: Option<Found>) -> Option<Found> {
+        let grid = gain::free_grid(self.samples, peak, step);
+        let gains = Rounding::ALL.map(|rounding| Gain::with_offset(&grid, false, rounding));
+        let Some(likely) = self.best(gains.into_iter(), FEW, None) else {
+            return without_offset;
+        };
+        let grid = self.grid(&likely.gain).fit(self.samples);
+        let rounding = likely.gain.method.rounding;
+        let gains = [false, true].map(|single| Gain::with_offset(&grid, single, rounding));
+        self.best(gains.into_iter(), MANY, without_offset)
+    }
+
+    /// The best of `gains` and `best`, for about `count` samples.
+    fn best(
+        &self,
+        gains: impl Iterator<Item = Gain>,
+        count: usize,
+        mut best: Option<Found>,
+    ) -> Option<Found> {
+        /// The least number of bits that each sample has to become smaller.
+        const WORTHWHILE: f64 = 0.1;
+        /// Less is not a reason to prefer a gain that comes later.
+        const CLEARLY: f64 = 1e-5;
+
+        for gain in gains.filter(Gain::is_valid) {
+            let least = best.map_or(WORTHWHILE, |best| best.saved) + CLEARLY;
+            best = try_gain(gain, self.some(count), self.limit, least).or(best);
+        }
+        best
+    }
+
+    fn some(&self, count: usize) -> impl ExactSizeIterator<Item = &i32> {
+        let step = self.samples.len().div_ceil(count);
+        self.samples.iter().step_by(step)
+    }
+
+    fn grid(&self, gain: &Gain) -> Grid {
+        Grid {
+            step: gain.factor * gain.amplifier(self.limit).scale,
+            start: f64::from(gain.offset) + gain.method.rounding.bias(),
+        }
+    }
 }
 
 /// Returns `None` if this saves at most `least` bits for each sample.

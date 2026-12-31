@@ -1,5 +1,6 @@
 use crate::error::Error;
 
+/// The properties of uncompressed audio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct AudioFormat {
@@ -14,6 +15,8 @@ pub struct AudioFormat {
 }
 
 impl AudioFormat {
+    /// For unknown speakers. The [`Encoder`](crate::Encoder) refuses values that are out of range.
+    #[must_use]
     pub fn new(sample_rate: u32, channels: u8, bits: u8) -> Self {
         Self {
             sample_rate,

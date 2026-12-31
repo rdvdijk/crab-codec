@@ -1,8 +1,10 @@
 use std::{fmt, io};
 
+/// Why something could not be read or written.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {
+    /// Reading the input or writing the output failed.
     Io(io::Error),
     /// The input does not start like a CRAB file.
     NotCrab,
@@ -25,7 +27,9 @@ pub enum Error {
     InvalidInput(&'static str),
     /// Samples `start..end` of each channel could not be read. Decoding can continue after them.
     DamagedAudio {
+        /// The first missing sample.
         start: u64,
+        /// The first sample after the missing ones.
         end: u64,
     },
     /// The file ends too early, so an unknown amount of audio may be missing.
@@ -72,7 +76,8 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Io(error) => Some(error),
+            // The text of this error is already that of `error`.
+            Self::Io(error) => error.source(),
             _ => None,
         }
     }

@@ -7,10 +7,15 @@ pub mod files;
 /// Interleaved PCM audio.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Signal {
+    /// What makes this one special, for messages.
     pub name: String,
+    /// Samples per second of each channel.
     pub sample_rate: u32,
+    /// Bits per sample.
     pub bits: u32,
+    /// The number of channels.
     pub channels: usize,
+    /// Interleaved samples.
     pub samples: Vec<i32>,
 }
 
@@ -249,14 +254,17 @@ fn sine(frames: usize, peak: i32) -> Vec<i32> {
 }
 
 /// Xorshift generator: small, and identical on every platform.
+#[derive(Debug)]
 pub struct Noise(u32);
 
 impl Noise {
+    /// Equal seeds give equal noise.
     pub fn new(seed: u32) -> Self {
         // Xorshift stays at zero forever if it starts there.
         Self(seed.wrapping_mul(0x9E37_79B9) | 1)
     }
 
+    /// 32 random bits.
     pub fn next_u32(&mut self) -> u32 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 17;

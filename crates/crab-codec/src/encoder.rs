@@ -9,19 +9,23 @@ use crate::packed::Packing;
 use crate::pool::{OrderedResults, ThreadPool};
 use crate::settings::Settings;
 use crate::summary::Summary;
+use std::fmt;
 use std::io::{self, Seek, SeekFrom, Write};
 use std::sync::Arc;
 
 /// Keeps very low sample rates from spending most of the file on frame headers.
 const MIN_DEFAULT_FRAME_LENGTH: u32 = 1 << 14;
 
+/// How to encode a file, and what to store with it. The default is the preset `normal`.
 #[derive(Clone, Debug, Default)]
 #[non_exhaustive]
 pub struct EncoderOptions {
+    /// How to compress the audio.
     pub settings: Settings,
     /// Samples per channel in each frame. If this is `None`, about 4 seconds for settings with a filter
     /// of 1,024 taps or more, and 2 seconds for others.
     pub frame_length: Option<u32>,
+    /// Tags, pictures and other data to store before the audio.
     pub metadata: Vec<MetadataBlock>,
     /// The number of samples per channel, if it is known before. It is only for the line of text at
     /// the start of the file, and [`Encoder::finish_with_summary`] corrects it.
@@ -55,15 +59,34 @@ pub struct Encoder<W: Write> {
     write_failed: bool,
 }
 
+impl<W: Write> fmt::Debug for Encoder<W> {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.debug_struct("Encoder")
+            .field("format", &self.header.format)
+            .field("settings", &self.settings)
+            .field("samples", &self.samples)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<W: Write> Encoder<W> {
     /// Starts a file with the default options.
     ///
     /// The output is written in large pieces, so it does not need a buffer.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Encoder::with_options`].
     pub fn new(output: W, format: AudioFormat) -> Result<Self, Error> {
         Self::with_options(output, format, EncoderOptions::default())
     }
 
-    /// Fails if the audio format or an option is not supported, before anything is written.
+    /// Starts a file.
+    ///
+    /// # Errors
+    ///
+    /// If the audio format or an option is not supported, before anything is written, or if writing
+    /// fails.
     pub fn with_options(
         mut output: W,
         format: AudioFormat,

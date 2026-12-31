@@ -1,3 +1,5 @@
+//! Everything that is encoded has to come back exactly.
+
 mod common;
 
 use common::{Decoded, Random, START, decode, encode, for_each};

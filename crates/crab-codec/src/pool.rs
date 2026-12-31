@@ -21,7 +21,11 @@ struct Threads {
 }
 
 impl ThreadPool {
-    /// Fails if the system refuses to start this many threads.
+    /// Starts the threads. They stop when the last clone is dropped.
+    ///
+    /// # Errors
+    ///
+    /// If the system refuses to start this many threads.
     pub fn new(threads: NonZero<usize>) -> io::Result<Self> {
         let (jobs, queue) = mpsc::channel::<Job>();
         let queue = Arc::new(Mutex::new(queue));
@@ -49,6 +53,8 @@ impl ThreadPool {
         Self::new(thread::available_parallelism().unwrap_or(NonZero::<usize>::MIN))
     }
 
+    /// The number of threads.
+    #[must_use]
     pub fn threads(&self) -> usize {
         self.0.handles.len()
     }

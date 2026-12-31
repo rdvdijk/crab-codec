@@ -7,6 +7,7 @@ use crate::format::{AudioFormat, AudioHasher};
 use crate::frame::decode_frame;
 use crate::packed::Packing;
 use crate::pool::{OrderedResults, ThreadPool};
+use std::fmt;
 use std::io::{self, Read, Seek};
 
 /// A piece of decoded audio.
@@ -72,10 +73,24 @@ struct DecodedFrame {
     data: Vec<u8>,
 }
 
+impl<R> fmt::Debug for Decoder<R> {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.debug_struct("Decoder")
+            .field("format", &self.header.format)
+            .field("position", &self.position)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<R: Read> Decoder<R> {
     /// Reads the start of a file, up to the audio.
     ///
     /// The input is read in large pieces, so it does not need a buffer.
+    ///
+    /// # Errors
+    ///
+    /// If reading fails, or if this is not a CRAB file, has another format version, or is damaged at
+    /// the start. Damaged metadata is not an error, see [`Decoder::metadata_is_intact`].
     pub fn new(input: R) -> Result<Self, Error> {
         Self::open(input, None)
     }
@@ -122,10 +137,12 @@ impl<R: Read> Decoder<R> {
         })
     }
 
+    /// The properties of the audio.
     pub fn format(&self) -> AudioFormat {
         self.header.format
     }
 
+    /// Everything that was stored with the audio, including padding.
     pub fn metadata(&self) -> &[MetadataBlock] {
         &self.metadata
     }
@@ -149,6 +166,10 @@ impl<R: Read> Decoder<R> {
     ///
     /// After [`Error::DamagedAudio`], the next call continues with the audio after the damage. If
     /// all audio was read from the start, the last call compares it with the hash in the file.
+    ///
+    /// # Errors
+    ///
+    /// If reading fails, which can be tried again, or if a part of the file is damaged or missing.
     pub fn read(&mut self) -> Result<Option<Block>, Error> {
         if self.resume_at.is_some() {
             let error = "the position is unknown after an earlier error, and a new seek is needed";
@@ -293,6 +314,10 @@ impl<R: Read> Decoder<R> {
 /// These need the whole file, starting at position 0 of the input.
 impl<R: Read + Seek> Decoder<R> {
     /// Opens a file whose header is damaged, with the copy of the header at the end of the file.
+    ///
+    /// # Errors
+    ///
+    /// If reading fails, or if the copy is damaged as well.
     pub fn recover(input: R) -> Result<Self, Error> {
         Self::open_damaged(input, None)
     }
@@ -311,6 +336,10 @@ impl<R: Read + Seek> Decoder<R> {
     /// The number of samples per channel.
     ///
     /// If the end of the file is damaged, this reads the whole file and counts what is left.
+    ///
+    /// # Errors
+    ///
+    /// Only if reading fails.
     pub fn total_samples(&mut self) -> Result<u64, Error> {
         Ok(self.load_index()?.samples)
     }
@@ -318,12 +347,20 @@ impl<R: Read + Seek> Decoder<R> {
     /// The BLAKE3 hash of the audio that was encoded, or `None` if the end of the file is damaged.
     ///
     /// It covers interleaved little-endian signed integers of whole bytes.
+    ///
+    /// # Errors
+    ///
+    /// Only if reading fails.
     pub fn audio_hash(&mut self) -> Result<Option<[u8; 32]>, Error> {
         Ok(self.load_index()?.hash)
     }
 
     /// Continues reading at exactly this sample, counted per channel, or at the end if there are
     /// fewer.
+    ///
+    /// # Errors
+    ///
+    /// Only if reading fails. Until another call succeeds, the position is then unknown.
     pub fn seek(&mut self, sample: u64) -> Result<(), Error> {
         let index = self.load_index()?;
         let position = sample.min(index.samples);

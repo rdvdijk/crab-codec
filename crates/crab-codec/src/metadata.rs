@@ -21,6 +21,8 @@ impl Default for Tags {
 }
 
 impl Tags {
+    /// No tags, written by this library.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             vendor: concat!("crab-codec ", env!("CARGO_PKG_VERSION")).into(),
@@ -41,6 +43,11 @@ impl Tags {
         Some(Self { vendor, entries })
     }
 
+    /// The tags in the form that a file stores.
+    ///
+    /// # Errors
+    ///
+    /// If they take 4 GiB or more.
     pub fn to_block(&self) -> Result<MetadataBlock, Error> {
         let mut data = Vec::new();
         put(&mut data, &self.vendor, u32::to_le_bytes)?;
@@ -67,6 +74,10 @@ impl Tags {
     }
 
     /// Adds a tag after the others.
+    ///
+    /// # Errors
+    ///
+    /// If the name is empty, or has other characters than printable ASCII without `=` and `~`.
     pub fn add(&mut self, name: &str, value: &str) -> Result<(), Error> {
         let is_allowed = |byte| matches!(byte, b' '..=b'}') && byte != b'=';
         if name.is_empty() || !name.bytes().all(is_allowed) {
@@ -96,21 +107,31 @@ fn split(entry: &[u8]) -> Option<(&str, &str)> {
 pub struct Picture {
     /// What the picture shows, with the numbers that FLAC and ID3 use. 3 is the front cover.
     pub picture_type: u32,
+    /// Such as `image/png`.
     pub mime_type: String,
+    /// Free text.
     pub description: String,
     /// In pixels. 0 if unknown, like the other numbers below.
     pub width: u32,
+    /// In pixels.
     pub height: u32,
+    /// Of all colors together.
     pub bits_per_pixel: u32,
     /// The size of the palette, for pictures that have one.
     pub colors: u32,
+    /// The contents of the image file.
     pub data: Vec<u8>,
 }
 
 impl Picture {
+    /// The `picture_type` of the front cover.
     pub const FRONT_COVER: u32 = 3;
 
     /// Takes the contents of a PNG or JPEG file.
+    ///
+    /// # Errors
+    ///
+    /// If it is another kind of file.
     pub fn from_image(picture_type: u32, data: Vec<u8>) -> Result<Self, Error> {
         let image = png(&data)
             .or_else(|| jpeg(&data))
@@ -147,6 +168,11 @@ impl Picture {
         })
     }
 
+    /// The picture in the form that a file stores.
+    ///
+    /// # Errors
+    ///
+    /// If it takes 4 GiB or more.
     pub fn to_block(&self) -> Result<MetadataBlock, Error> {
         let mut data = self.picture_type.to_be_bytes().to_vec();
         put(&mut data, self.mime_type.as_bytes(), u32::to_be_bytes)?;

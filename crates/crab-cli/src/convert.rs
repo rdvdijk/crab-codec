@@ -1,6 +1,6 @@
 //! The commands `encode`, `decode` and `test`.
 
-use crate::files::{self, InputFile, Job, OutputFile, is_pipe};
+use crate::files::{self, InputFile, Job, OutputFile};
 use crate::input::{AudioReader, moment_bytes, sample_bytes, to_raw};
 use crate::progress::{self, FileProgress, size};
 use crate::{DecodeArgs, EncodeArgs, Result, TestArgs};
@@ -61,7 +61,7 @@ fn encode_file(
     let total_values = reader.total_samples().unwrap_or(0) * u64::from(format.channels);
     let mut values = 0;
     let written = Cell::new(0);
-    let counting = Counting(&mut output, &written, |_| ());
+    let counting = Counting::new(&mut output, &written, |_| ());
     let mut encoder = Encoder::with_options(counting, format, options)?;
     while let Some(samples) = reader.read()? {
         encoder.write(&samples)?;
@@ -99,7 +99,7 @@ fn encode_file(
         })
         .map_err(|error| format!("the result is wrong, which is a bug in CRAB: {error}"))?;
     }
-    output.finish((!is_pipe(&job.input)).then_some(&input.file))?;
+    output.finish(Some(&input))?;
 
     progress.reporter().note(&format!(
         "{} -> {}: {}, {:.1}%",
@@ -139,7 +139,18 @@ fn decode_file(
         (&input.file).rewind()?;
     }
     if let Some(damaged) = damaged {
-        return salvage(job, args, damaged, &input.file, progress);
+        let (result, problems) = salvage(job, args, damaged, &input, progress)?;
+        let saved = match result {
+            WavOutput::Original => "the original WAV file",
+            WavOutput::New => "the intact audio",
+        };
+        // An error, because something can be missing.
+        return Err(format!(
+            "damaged, but {saved} is now in {}: {}",
+            job.output,
+            join(&problems)
+        )
+        .into());
     }
     progress.stage("decoding");
     let mut decoder = open(&input.file, pool)?;
@@ -149,7 +160,7 @@ fn decode_file(
     let done = |written| progress.set(checked + (1.0 - checked) * written as f64 / total);
     let written = Cell::new(0);
     let mut output = OutputFile::create(&job.output, args.output.force)?;
-    let mut counting = Counting(&mut output, &written, done);
+    let mut counting = Counting::new(&mut output, &written, done);
     let mut is_original = false;
     if args.raw {
         let format = decoder.format();
@@ -164,7 +175,7 @@ fn decode_file(
         })?;
         is_original = result == WavOutput::Original;
     }
-    output.finish((!is_pipe(&job.input)).then_some(&input.file))?;
+    output.finish(Some(&input))?;
 
     let shown = job.shown_output.display();
     let input = job.shown_input.display();
@@ -210,40 +221,31 @@ fn check_size(audio_bytes: u64, file_bytes: u64) -> Result<()> {
     Ok(())
 }
 
-/// Always fails, to tell what is missing.
+/// Returns what the output contains, and everything that is wrong with the input.
 fn salvage(
     job: &Job,
     args: &DecodeArgs,
     mut damaged: Damaged,
-    input: &File,
+    input: &InputFile,
     progress: &FileProgress,
-) -> Result<()> {
+) -> Result<(WavOutput, Vec<Error>)> {
     progress.stage("decoding");
     let audio_bytes = audio_bytes(&mut damaged.decoder)?;
     if !args.allow_huge {
-        check_size(audio_bytes, input.metadata()?.len())?;
+        check_size(audio_bytes, input.file.metadata()?.len())?;
     }
     let total = audio_bytes.max(1) as f64;
     let done = |written| progress.set(0.5 + 0.5 * written as f64 / total);
     let written = Cell::new(0);
     let mut output = OutputFile::create(&job.output, args.output.force)?;
-    let counting = Counting(&mut output, &written, done);
+    let counting = Counting::new(&mut output, &written, done);
     let mut result = WavOutput::New;
     let problems = damaged.problems(|decoder, report| {
         result = salvage_wav(decoder, counting, report)?;
         Ok(())
     })?;
-    output.finish((!is_pipe(&job.input)).then_some(input))?;
-    let saved = match result {
-        WavOutput::Original => "the original WAV file",
-        WavOutput::New => "the intact audio",
-    };
-    Err(format!(
-        "damaged, but {saved} is now in {}: {}",
-        job.output.display(),
-        join(&problems)
-    )
-    .into())
+    output.finish(Some(input))?;
+    Ok((result, problems))
 }
 
 pub fn test(args: &TestArgs) -> Result<bool> {
@@ -398,7 +400,7 @@ fn check<R: Read + Seek>(
         .is_some()
     {
         let written = Cell::new(0);
-        let sink = Counting(io::sink(), &written, |bytes| done(bytes as f64 / total));
+        let sink = Counting::new(io::sink(), &written, |bytes| done(bytes as f64 / total));
         write_wav(decoder, sink)?;
         return Ok(());
     }
@@ -417,25 +419,39 @@ pub fn audio_bytes<R: Read + Seek>(decoder: &mut Decoder<R>) -> std::result::Res
 }
 
 /// Keeps the position in the output, which is the number of bytes written, and reports it each time.
-struct Counting<'a, W, F>(W, &'a Cell<u64>, F);
+struct Counting<'a, W, F> {
+    inner: W,
+    position: &'a Cell<u64>,
+    report: F,
+}
+
+impl<'a, W, F: Fn(u64)> Counting<'a, W, F> {
+    fn new(inner: W, position: &'a Cell<u64>, report: F) -> Self {
+        Self {
+            inner,
+            position,
+            report,
+        }
+    }
+}
 
 impl<W: Write, F: Fn(u64)> Write for Counting<'_, W, F> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let written = self.0.write(bytes)?;
-        self.1.set(self.1.get() + written as u64);
-        self.2(self.1.get());
+        let written = self.inner.write(bytes)?;
+        self.position.set(self.position.get() + written as u64);
+        (self.report)(self.position.get());
         Ok(written)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.0.flush()
+        self.inner.flush()
     }
 }
 
 impl<W: Seek, F> Seek for Counting<'_, W, F> {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
-        let position = self.0.seek(to)?;
-        self.1.set(position);
+        let position = self.inner.seek(to)?;
+        self.position.set(position);
         Ok(position)
     }
 }

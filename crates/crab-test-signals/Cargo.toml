@@ -4,6 +4,7 @@ description = "Generated edge-case audio and shared helpers for testing the CRAB
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 publish = false
 
 [lints]

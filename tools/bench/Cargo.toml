@@ -4,10 +4,11 @@ description = "Compares CRAB with other lossless codecs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 publish = false
 
 [lints]
 workspace = true
 
 [dependencies]
-crab-codec = { path = "../../crates/crab-codec" }
+crab-codec.workspace = true

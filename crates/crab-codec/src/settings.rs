@@ -56,11 +56,13 @@ impl Default for Settings {
 impl Settings {
     /// Files are about 3% larger than with [`Settings::normal`]. Encoding is about 3 times as fast,
     /// and decoding about 6 times.
+    #[must_use]
     pub fn fast() -> Self {
         Self::Stored
     }
 
     /// The default.
+    #[must_use]
     pub fn normal() -> Self {
         Self::new(
             &[(16, 128, 4), (8, 128, 2)],
@@ -69,6 +71,7 @@ impl Settings {
     }
 
     /// Files are about 0.3% smaller than with [`Settings::normal`], in about twice the time.
+    #[must_use]
     pub fn max() -> Self {
         Self::new(
             &[(32, 128, 6), (16, 128, 4), (16, 128, 2), (8, 32, 2)],
@@ -124,6 +127,7 @@ impl Settings {
 
 impl Adaptive {
     /// The [`Encoder`](crate::Encoder) refuses settings that are out of range.
+    #[must_use]
     pub fn new(solvers: Vec<Solver>, filters: Vec<Filter>) -> Self {
         Self { solvers, filters }
     }
@@ -152,6 +156,7 @@ impl Adaptive {
 
 impl Solver {
     /// See the fields for the values that are allowed.
+    #[must_use]
     pub fn new(samples: u8, block: u8, memory: u8) -> Self {
         Self {
             samples,
@@ -170,6 +175,7 @@ impl Solver {
 
 impl Filter {
     /// See the fields for the values that are allowed.
+    #[must_use]
     pub fn new(taps: u16, other_taps: u16, rate: u16) -> Self {
         Self {
             taps,

@@ -7,6 +7,7 @@ use crate::metadata::Tags;
 use crate::packed::Packing;
 use claxon::frame::FrameReader;
 use claxon::input::BufferedReader;
+use std::fmt;
 use std::io::{self, BufReader, Read};
 
 const STREAM_INFO: u8 = 0;
@@ -40,8 +41,20 @@ pub struct FlacReader<R: Read> {
     finished: bool,
 }
 
+impl<R: Read> fmt::Debug for FlacReader<R> {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.debug_struct("FlacReader")
+            .field("format", &self.format)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<R: Read> FlacReader<R> {
     /// Reads the start of a file, up to the audio.
+    ///
+    /// # Errors
+    ///
+    /// If reading fails, or if this is not a FLAC file with audio that CRAB supports.
     pub fn new(input: R) -> Result<Self, Error> {
         let mut input = BufReader::new(input);
         let mut magic: [u8; 4] = bytes(&mut input)?;
@@ -112,6 +125,7 @@ impl<R: Read> FlacReader<R> {
         })
     }
 
+    /// The properties of the audio.
     pub fn format(&self) -> AudioFormat {
         self.format
     }
@@ -134,6 +148,10 @@ impl<R: Read> FlacReader<R> {
     /// Reads the next interleaved samples, or returns `None` at the end.
     ///
     /// The last call compares the audio with the MD5 hash in the file, if there is one.
+    ///
+    /// # Errors
+    ///
+    /// If reading fails, or if the file is damaged or uses a feature that is not supported.
     pub fn read(&mut self) -> Result<Option<Vec<i32>>, Error> {
         if self.finished {
             return Ok(None);

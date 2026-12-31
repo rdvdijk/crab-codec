@@ -22,7 +22,7 @@ pub fn info(args: &InfoArgs) -> Result<bool> {
         match describe(job, args.md5, pool.clone()) {
             Ok(text) => print(text.as_bytes())?,
             Err(error) => {
-                show(&format!("crab: {}: {error}\n", job.input.display()));
+                show(&format!("crab: {}: {error}\n", job.input));
                 went_well = false;
             }
         }
@@ -108,7 +108,7 @@ fn describe(job: &Job, with_md5: bool, pool: Option<ThreadPool>) -> Result<Strin
             kind => line("Unknown data", format!("{bytes} of kind {kind}")),
         }
     }
-    Ok(format!("{}\n{out}", job.input.display()))
+    Ok(format!("{}\n{out}", job.input))
 }
 
 fn describe_picture(data: &[u8]) -> String {

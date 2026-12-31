@@ -17,6 +17,10 @@ use std::path::Path;
 ///
 /// If the program is stopped, the unfinished new file stays behind. To prevent that, use
 /// [`replace_metadata`] and [`copy_with_metadata`] with a file of your own.
+///
+/// # Errors
+///
+/// If reading or writing fails, or if the file header, the present metadata or `blocks` is invalid.
 pub fn update_metadata(path: &Path, blocks: &[MetadataBlock], padding: usize) -> Result<(), Error> {
     // A symbolic link must stay a link.
     let path = fs::canonicalize(path)?;
@@ -54,6 +58,10 @@ fn rewrite(
 ///
 /// Returns whether there was. If not, the file is unchanged, and [`copy_with_metadata`] can make a
 /// new one. The file must be open for reading and writing.
+///
+/// # Errors
+///
+/// The same as for [`update_metadata`].
 pub fn replace_metadata(file: &mut File, blocks: &[MetadataBlock]) -> Result<bool, Error> {
     let room = audio_start(&mut *file)? - METADATA_START as u64;
     let mut blocks = in_safe_order(blocks);
@@ -99,6 +107,10 @@ fn original_file_bytes(file: &mut File, blocks: &[MetadataBlock]) -> Result<Opti
 }
 
 /// Copies a `.crab` file with other metadata, and with `padding` bytes of room for later changes.
+///
+/// # Errors
+///
+/// The same as for [`update_metadata`].
 pub fn copy_with_metadata(
     mut input: impl Read + Seek,
     mut output: impl Write,

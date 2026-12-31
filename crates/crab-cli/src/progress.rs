@@ -351,7 +351,7 @@ pub fn run(
                     if let Err(error) = handle(job, &progress) {
                         progress.failed();
                         failed.fetch_add(1, Ordering::Relaxed);
-                        reporter.problem(&format!("crab: {}: {error}", job.input.display()));
+                        reporter.problem(&format!("crab: {}: {error}", job.input));
                     }
                 }
             });
@@ -408,14 +408,15 @@ pub fn size(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::files::Location;
     use std::path::PathBuf;
 
     fn plan(names: &[&str]) -> Plan {
         let job = |name: &&str| Job {
-            input: PathBuf::from("folder").join(name),
+            input: Location::File(PathBuf::from("folder").join(name)),
             shown_input: name.into(),
             shown_output: PathBuf::new(),
-            output: PathBuf::new(),
+            output: Location::Standard,
             input_bytes: 1_000,
         };
         Plan {

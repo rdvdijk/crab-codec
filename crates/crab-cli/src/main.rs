@@ -1,9 +1,12 @@
+//! The command line program `crab`.
+
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use crab_codec::{AudioFormat, Settings, ThreadPool};
 use std::num::NonZero;
-use std::path::PathBuf;
 use std::process::ExitCode;
 use std::thread;
+
+use files::Location;
 
 mod convert;
 mod files;
@@ -59,7 +62,7 @@ impl Command {
 struct Inputs {
     /// Files to read, or - for standard input
     #[arg(required = true, value_name = "FILE")]
-    files: Vec<PathBuf>,
+    files: Vec<Location>,
     /// Also accept folders, and handle all suitable files in them
     #[arg(short, long)]
     recursive: bool,
@@ -91,7 +94,7 @@ impl Inputs {
 struct Output {
     /// File or folder to write, or - for standard output. The default is next to the input
     #[arg(short, long, value_name = "PATH")]
-    output: Option<PathBuf>,
+    output: Option<Location>,
     /// Replace files that already exist
     #[arg(short, long)]
     force: bool,

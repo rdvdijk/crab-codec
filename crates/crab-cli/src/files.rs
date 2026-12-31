@@ -2,21 +2,60 @@
 
 use crate::{Inputs, Output, Result, terminal};
 use std::collections::HashSet;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
+use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, IsTerminal, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
-pub fn is_pipe(path: &Path) -> bool {
-    path == Path::new("-")
+/// Where to read or write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Location {
+    /// Standard input or output, written as `-`.
+    Standard,
+    File(PathBuf),
+}
+
+impl Location {
+    pub fn file(&self) -> Option<&Path> {
+        match self {
+            Self::Standard => None,
+            Self::File(path) => Some(path),
+        }
+    }
+
+    /// `-` for standard input and output.
+    fn shown(&self) -> &Path {
+        self.file().unwrap_or(Path::new("-"))
+    }
+
+    fn is_folder(&self) -> bool {
+        self.file().is_some_and(Path::is_dir)
+    }
+}
+
+impl From<OsString> for Location {
+    fn from(argument: OsString) -> Self {
+        if argument == "-" {
+            Self::Standard
+        } else {
+            Self::File(argument.into())
+        }
+    }
+}
+
+impl fmt::Display for Location {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        self.shown().display().fmt(f)
+    }
 }
 
 pub struct Job {
-    pub input: PathBuf,
+    pub input: Location,
     /// The same as `input` if nothing is written.
-    pub output: PathBuf,
+    pub output: Location,
     /// The input for messages, without the folder in `Plan::from`.
     pub shown_input: PathBuf,
     /// The output for messages, without a folder that is clear from the other messages.
@@ -39,7 +78,7 @@ pub struct Plan {
 }
 
 struct Found {
-    path: PathBuf,
+    location: Location,
     /// The path that the output gets inside an output folder.
     relative: PathBuf,
     in_folder: bool,
@@ -50,14 +89,14 @@ impl Found {
         if from.is_some() {
             self.relative.clone()
         } else {
-            self.path.clone()
+            self.location.shown().to_owned()
         }
     }
 }
 
 fn only_folder(inputs: &Inputs) -> Option<PathBuf> {
     match &inputs.files[..] {
-        [folder] if inputs.recursive && !is_pipe(folder) && folder.is_dir() => Some(folder.clone()),
+        [Location::File(folder)] if inputs.recursive && folder.is_dir() => Some(folder.clone()),
         _ => None,
     }
 }
@@ -73,9 +112,9 @@ pub fn find_inputs(inputs: &Inputs, extensions: &[&str]) -> Plan {
         plan.jobs.push(Job {
             shown_output: shown.clone(),
             shown_input: shown,
-            input_bytes: size(&found.path),
-            output: found.path.clone(),
-            input: found.path,
+            input_bytes: size(&found.location),
+            output: found.location.clone(),
+            input: found.location,
         });
     }
     plan
@@ -88,74 +127,82 @@ pub fn plan(inputs: &Inputs, output: &Output, extensions: &[&str], new_extension
         ..Plan::default()
     };
     let found = find(inputs, extensions, &mut plan.problems);
-    let target = output.output.as_deref();
-    let to_folder = target.is_some_and(|target| {
-        !is_pipe(target)
-            && (target.is_dir()
-                || inputs.files.len() > 1
-                || inputs.files.iter().any(|file| file.is_dir())
-                || target
-                    .as_os_str()
-                    .to_string_lossy()
-                    .ends_with(['/', std::path::MAIN_SEPARATOR]))
-    });
-    if target.is_some_and(is_pipe) && found.len() > 1 {
+    let target = output.output.as_ref();
+    if target == Some(&Location::Standard) && found.len() > 1 {
         plan.problems
             .push("only one file can be written to standard output".into());
         return plan;
     }
 
-    if to_folder {
-        plan.to = target.map(Path::to_owned);
-    }
+    let is_folder = |target: &&Path| {
+        target.is_dir()
+            || inputs.files.len() > 1
+            || inputs.files.iter().any(Location::is_folder)
+            || target
+                .as_os_str()
+                .to_string_lossy()
+                .ends_with(['/', std::path::MAIN_SEPARATOR])
+    };
+    let folder = target.and_then(Location::file).filter(is_folder);
+    plan.to = folder.map(Path::to_owned);
     let mut outputs = HashSet::new();
     for found in found {
-        let output_path = match target {
-            Some(folder) if to_folder => folder.join(found.relative.with_extension(new_extension)),
-            Some(file) => file.to_owned(),
-            None if is_pipe(&found.path) => found.path.clone(),
-            None => found.path.with_extension(new_extension),
+        let output_location = match (folder, target, &found.location) {
+            (Some(folder), ..) => {
+                Location::File(folder.join(found.relative.with_extension(new_extension)))
+            }
+            (None, Some(target), _) => target.clone(),
+            (None, None, Location::Standard) => Location::Standard,
+            (None, None, Location::File(path)) => {
+                Location::File(path.with_extension(new_extension))
+            }
         };
-        let shown = output_path.display();
-        if !is_pipe(&output_path) {
-            if !outputs.insert(comparable(&output_path)) {
+        if let Location::File(output_path) = &output_location {
+            let input = &found.location;
+            let shown = output_path.display();
+            if !outputs.insert(comparable(output_path)) {
                 plan.problems.push(format!(
-                    "{}: another file is already converted to {shown}",
-                    found.path.display()
+                    "{input}: another file is already converted to {shown}"
                 ));
                 continue;
             }
-            if is_same_file(&found.path, &output_path) {
+            if input
+                .file()
+                .is_some_and(|input| is_same_file(input, output_path))
+            {
                 plan.problems
                     .push(format!("{shown}: the output would replace the input"));
                 continue;
             }
-            if output_path.exists() && !is_special(&output_path) && !output.force {
+            if output_path.exists() && !is_special(output_path) && !output.force {
                 if found.in_folder {
                     plan.skipped += 1;
-                    if is_newer(&found.path, &output_path) {
+                    if input
+                        .file()
+                        .is_some_and(|input| is_newer(input, output_path))
+                    {
                         plan.notes.push(format!(
-                            "{}: skipped, although it is newer than {shown}. Use --force to \
-                             convert it again",
-                            found.path.display()
+                            "{input}: skipped, although it is newer than {shown}. Use --force to \
+                             convert it again"
                         ));
                     }
                 } else {
-                    plan.problems.push(already_exists(&output_path));
+                    plan.problems.push(already_exists(output_path));
                 }
                 continue;
             }
         }
+        let output_path = output_location.shown();
         let shown_output = match output_path.file_name() {
-            Some(name) if to_folder || target.is_none() => name.into(),
-            _ => output_path.clone(),
+            Some(name) if folder.is_some() || target.is_none() => name.into(),
+            _ => output_path.to_owned(),
         };
         plan.jobs.push(Job {
             shown_input: found.shown(plan.from.as_ref()),
             shown_output,
-            input_bytes: size(&found.path),
-            input: found.path,
-            output: output_path,
+            input_bytes: size(&found.location),
+            input: found.location,
+            output: output_location,
         });
     }
     plan
@@ -201,26 +248,32 @@ fn is_newer(input: &Path, output: &Path) -> bool {
     }
 }
 
-fn size(path: &Path) -> u64 {
-    fs::metadata(path).map_or(0, |metadata| metadata.len())
+/// 0 if it is not known.
+fn size(location: &Location) -> u64 {
+    let metadata = location.file().and_then(|path| fs::metadata(path).ok());
+    metadata.map_or(0, |metadata| metadata.len())
 }
 
 fn find(inputs: &Inputs, extensions: &[&str], problems: &mut Vec<String>) -> Vec<Found> {
     let mut found = Vec::new();
-    for path in &inputs.files {
-        if !path.is_dir() || is_pipe(path) {
-            found.push(Found {
-                path: path.clone(),
-                relative: path.file_name().unwrap_or_default().into(),
+    for location in &inputs.files {
+        match location {
+            Location::File(folder) if folder.is_dir() => {
+                if !inputs.recursive {
+                    problems.push(format!(
+                        "{location} is a folder. Use --recursive to handle the files in it"
+                    ));
+                } else if let Err(error) =
+                    find_in_folder(folder, folder, extensions, &mut found, problems)
+                {
+                    problems.push(format!("{location}: {error}"));
+                }
+            }
+            _ => found.push(Found {
+                location: location.clone(),
+                relative: location.shown().file_name().unwrap_or_default().into(),
                 in_folder: false,
-            });
-        } else if !inputs.recursive {
-            problems.push(format!(
-                "{} is a folder. Use --recursive to handle the files in it",
-                path.display()
-            ));
-        } else if let Err(error) = find_in_folder(path, path, extensions, &mut found, problems) {
-            problems.push(format!("{}: {error}", path.display()));
+            }),
         }
     }
     found
@@ -250,7 +303,7 @@ fn find_in_folder(
         {
             let relative = path.strip_prefix(root).unwrap_or(&path).to_owned();
             found.push(Found {
-                path,
+                location: Location::File(path),
                 relative,
                 in_folder: true,
             });
@@ -340,17 +393,18 @@ impl Drop for Temporary {
 /// A file to read from any position.
 pub struct InputFile {
     pub file: File,
-    _copy: Option<Temporary>,
+    /// Only for standard input.
+    copy: Option<Temporary>,
 }
 
 impl InputFile {
     /// Standard input is copied to a temporary file first, because some formats need to be read
     /// more than once.
-    pub fn open(path: &Path) -> io::Result<Self> {
-        if !is_pipe(path) {
+    pub fn open(location: &Location) -> io::Result<Self> {
+        if let Location::File(path) = location {
             return Ok(Self {
                 file: File::open(path)?,
-                _copy: None,
+                copy: None,
             });
         }
         let folder = std::env::temp_dir();
@@ -363,8 +417,16 @@ impl InputFile {
         file.rewind()?;
         Ok(Self {
             file,
-            _copy: Some(copy),
+            copy: Some(copy),
         })
+    }
+
+    /// `None` for standard input, and for file systems that do not store it.
+    fn modified(&self) -> Option<SystemTime> {
+        match self.copy {
+            None => self.file.metadata().ok()?.modified().ok(),
+            Some(_) => None,
+        }
     }
 
     pub fn first_bytes(&mut self) -> io::Result<Vec<u8>> {
@@ -388,8 +450,8 @@ pub enum OutputFile {
 }
 
 impl OutputFile {
-    pub fn create(path: &Path, force: bool) -> Result<Self> {
-        if is_pipe(path) {
+    pub fn create(location: &Location, force: bool) -> Result<Self> {
+        let Location::File(path) = location else {
             let stdout = io::stdout();
             if stdout.is_terminal() {
                 return Err(
@@ -397,7 +459,7 @@ impl OutputFile {
                 );
             }
             return Ok(Self::Stream(Box::new(stdout)));
-        }
+        };
         let failed = |error| cannot_write(path, &error);
         if is_special(path) {
             let output = OpenOptions::new().write(true).open(path).map_err(failed)?;
@@ -431,7 +493,7 @@ impl OutputFile {
     }
 
     /// Completes the file, with the same modification time as `input`.
-    pub fn finish(mut self, input: Option<&File>) -> Result<()> {
+    pub fn finish(mut self, input: Option<&InputFile>) -> Result<()> {
         self.flush()?;
         let Self::File {
             file,
@@ -442,7 +504,7 @@ impl OutputFile {
         else {
             return Ok(());
         };
-        if let Some(modified) = input.and_then(|input| input.metadata().ok()?.modified().ok()) {
+        if let Some(modified) = input.and_then(InputFile::modified) {
             // Not every file system can store it.
             let _ = file.set_modified(modified);
         }

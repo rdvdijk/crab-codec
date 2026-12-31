@@ -6,12 +6,29 @@ resolver = "3"
 # The second number is the version of the file format, which a test checks.
 version = "0.8.0"
 edition = "2024"
+# Not tested with this version. Clippy checks that the code uses nothing newer.
+rust-version = "1.91"
 license = "MIT OR Apache-2.0"
 
+[workspace.dependencies]
+blake3 = "1.8.9"
+clap = { version = "4.6.10", features = ["derive"] }
+claxon = "0.4.3"
+crab-codec = { version = "0.8.0", path = "crates/crab-codec" }
+crab-test-signals = { path = "crates/crab-test-signals" }
+crc32fast = "1.5.6"
+ctrlc = "3.5.4"
+md5 = "0.8.1"
+
 [workspace.lints.rust]
+missing_debug_implementations = "warn"
+missing_docs = "warn"
 unsafe_code = "deny"
 # Set by tools/fuzz/run.sh.
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
 
 # The codec is too slow to test without optimization. Overflow checks stay on.
 [profile.dev.package.crab-codec]

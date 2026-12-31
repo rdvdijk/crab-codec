@@ -112,6 +112,7 @@ impl FileHeader {
 pub struct MetadataBlock {
     /// From 1 to 255. The constants of this type are the kinds that have a meaning.
     pub kind: u8,
+    /// Less than 4 GiB.
     pub data: Vec<u8>,
 }
 
@@ -132,6 +133,7 @@ impl MetadataBlock {
     const END: u8 = 0;
 
     /// Room for this many bytes of later changes. See [`update_metadata`](crate::update_metadata).
+    #[must_use]
     pub fn padding(bytes: usize) -> Self {
         Self {
             kind: Self::PADDING,

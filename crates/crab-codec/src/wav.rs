@@ -7,6 +7,7 @@ use crate::format::AudioFormat;
 use crate::metadata::Tags;
 use crate::original::OriginalWav;
 use crate::packed::{Packing, write_samples};
+use std::fmt;
 use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
 
 const RIFF: [u8; 4] = *b"RIFF";
@@ -40,8 +41,20 @@ struct Layout {
     next_chunk: u64,
 }
 
+impl<R> fmt::Debug for WavReader<R> {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.debug_struct("WavReader")
+            .field("format", &self.layout.format)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<R: Read + Seek> WavReader<R> {
     /// Reads the whole file once, to find out whether it can be restored exactly.
+    ///
+    /// # Errors
+    ///
+    /// If reading fails, or if this is not a WAV file with audio that CRAB supports.
     pub fn new(mut input: R) -> Result<Self, Error> {
         let length = input.seek(SeekFrom::End(0))?;
         input.rewind()?;
@@ -84,6 +97,7 @@ impl<R: Read + Seek> WavReader<R> {
         })
     }
 
+    /// The properties of the audio.
     pub fn format(&self) -> AudioFormat {
         self.layout.format
     }
@@ -110,6 +124,10 @@ impl<R: Read + Seek> WavReader<R> {
     }
 
     /// Reads the next interleaved samples, or returns `None` at the end.
+    ///
+    /// # Errors
+    ///
+    /// Only if reading fails.
     pub fn read(&mut self) -> Result<Option<Vec<i32>>, Error> {
         let bytes = read_audio(&mut self.input, &mut self.remaining, &self.layout)?;
         let size = self.layout.sample_bytes;
@@ -317,7 +335,10 @@ pub enum WavOutput {
 
 /// Decodes a whole file to WAV, and restores the original WAV file if it was stored.
 ///
-/// The output is only valid if this succeeds, or fails with [`Error::DamagedEnd`].
+/// # Errors
+///
+/// If reading or writing fails, or if the file is damaged. The output is only valid if this succeeds,
+/// or fails with [`Error::DamagedEnd`].
 pub fn write_wav<R: Read + Seek>(
     decoder: &mut Decoder<R>,
     output: impl Write,
@@ -409,7 +430,11 @@ fn missing_values(error: &Error, format: &AudioFormat) -> u64 {
 /// data is written too. The result is [`WavOutput::Original`] only if it is the same as the
 /// original, byte for byte.
 ///
-/// `report` gets every problem that is found. This fails only if reading or writing does.
+/// `report` gets every problem that is found.
+///
+/// # Errors
+///
+/// Only if reading or writing fails.
 pub fn salvage_wav<R: Read + Seek>(
     decoder: &mut Decoder<R>,
     output: impl Write,

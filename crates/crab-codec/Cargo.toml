@@ -4,20 +4,21 @@ description = "CRAB: Completely Reversible Audio Bitstream, a lossless audio cod
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 publish = false
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-claxon = "0.4.3"
-crab-test-signals = { path = "../crab-test-signals" }
+claxon.workspace = true
+crab-test-signals.workspace = true
 
 [dependencies]
-blake3 = "1.8.9"
-claxon = { version = "0.4.3", optional = true }
-crc32fast = "1.5.6"
-md5 = { version = "0.8.1", optional = true }
+blake3.workspace = true
+claxon = { workspace = true, optional = true }
+crc32fast.workspace = true
+md5 = { workspace = true, optional = true }
 
 [features]
 default = ["flac"]

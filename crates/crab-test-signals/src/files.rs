@@ -9,6 +9,7 @@ pub fn moved_to() -> Option<PathBuf> {
     env::var_os("CRAB_TEST_FOLDER").map(PathBuf::from)
 }
 
+/// The folder with example files.
 pub fn testdata() -> PathBuf {
     moved_to().map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata"),

@@ -1,7 +1,7 @@
 //! Checksums of many overlapping parts of the same data.
 
-/// The polynomial of CRC-32, with the highest power in the lowest bit.
-const POLYNOMIAL: u32 = 0xEDB8_8320;
+use crc32fast::Hasher;
+
 const STEP: usize = 1 << 12;
 
 /// Calculates CRC-32 checksums of ranges of a stream without reading any byte many times.
@@ -31,15 +31,19 @@ impl RangeChecksums {
         }
 
         let step_after = (offset + from as u64 - self.start).div_ceil(STEP as u64) as usize;
-        let step_before = ((end - self.start) / STEP as u64) as usize;
-        if step_after > step_before {
-            return crc32fast::hash(&data[from..]);
-        }
         let position = |step: usize| (self.start + (step * STEP) as u64 - offset) as usize;
         let middle = position(step_after);
+        if middle >= data.len() {
+            return crc32fast::hash(&data[from..]);
+        }
+        let step_before = ((end - self.start) / STEP as u64) as usize;
         let whole = extend(self.prefixes[step_before], &data[position(step_before)..]);
         let first = crc32fast::hash(&data[from..middle]);
-        append_zeros(first ^ self.prefixes[step_after], data.len() - middle) ^ whole
+        // `combine` is linear: this replaces what comes before `middle` in `whole` by `first`.
+        let mut hasher = Hasher::new_with_initial(first ^ self.prefixes[step_after]);
+        let rest = (data.len() - middle) as u64;
+        hasher.combine(&Hasher::new_with_initial_len(whole, rest));
+        hasher.finalize()
     }
 
     pub fn clear(&mut self) {
@@ -65,44 +69,9 @@ impl RangeChecksums {
 }
 
 fn extend(checksum: u32, bytes: &[u8]) -> u32 {
-    let mut hasher = crc32fast::Hasher::new_with_initial(checksum);
+    let mut hasher = Hasher::new_with_initial(checksum);
     hasher.update(bytes);
     hasher.finalize()
-}
-
-/// What `checksum` contributes to the checksum of longer data, in which `bytes` more bytes follow.
-fn append_zeros(checksum: u32, bytes: usize) -> u32 {
-    /// x to the power of 8 * 2^i.
-    const POWERS: [u32; usize::BITS as usize] = {
-        let mut powers = [0; usize::BITS as usize];
-        let mut power = 1 << (31 - 8);
-        let mut i = 0;
-        while i < powers.len() {
-            powers[i] = power;
-            power = multiply(power, power);
-            i += 1;
-        }
-        powers
-    };
-    let used = POWERS
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| bytes >> i & 1 == 1);
-    used.fold(checksum, |product, (_, &power)| multiply(product, power))
-}
-
-/// Multiplies two polynomials modulo the one of CRC-32.
-const fn multiply(a: u32, mut b: u32) -> u32 {
-    let mut product = 0;
-    let mut i = 0;
-    while i < 32 {
-        if a << i >> 31 == 1 {
-            product ^= b;
-        }
-        b = b >> 1 ^ if b & 1 == 1 { POLYNOMIAL } else { 0 };
-        i += 1;
-    }
-    product
 }
 
 #[cfg(test)]

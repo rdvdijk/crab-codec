@@ -4,11 +4,13 @@ description = "Searches for input that breaks the CRAB decoder and file readers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 publish = false
 
 # Coverage counters and the memory limit need unsafe code, so this does not inherit the lints.
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
 
 [dependencies]
-crab-codec = { path = "../../crates/crab-codec" }
-crc32fast = "1.5.6"
+crab-codec.workspace = true
+crc32fast.workspace = true

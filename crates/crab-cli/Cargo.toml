@@ -4,6 +4,7 @@ description = "Command-line tool for the CRAB lossless audio codec"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 publish = false
 
 [[bin]]
@@ -14,10 +15,10 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-clap = { version = "4.6.10", features = ["derive"] }
-crab-codec = { version = "0.8.0", path = "../crab-codec" }
-ctrlc = "3.5.4"
-md5 = "0.8.1"
+clap.workspace = true
+crab-codec.workspace = true
+ctrlc.workspace = true
+md5.workspace = true
 
 [dev-dependencies]
-crab-test-signals = { path = "../crab-test-signals" }
+crab-test-signals.workspace = true
