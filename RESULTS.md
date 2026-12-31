@@ -655,6 +655,12 @@ A new session without any history of the project reviewed everything. It found n
 
 **Not changed:**
 
-- New held-out recordings, and running the fuzzer on GitHub. Both are in the [plan](PLAN.md#ideas-for-later).
+- New held-out recordings. They are in the [plan](PLAN.md#ideas-for-later).
 - Two files whose names differ only in case get the same output on a Windows drive that is used from Linux. Only with `--force`, one can replace the other.
 - `kill` leaves an unfinished `.tmp` file. Handling it would also stop work that was started with `nohup`.
+
+**Better checks,** also from this review:
+
+- The fuzzer has two new targets. `tags` changes the metadata of a file, and also stops halfway. `long` uses frames of 65,536 samples, for which the encoder compares only a quarter of the samples. Both noticed a mistake that was made on purpose, and neither found a real problem.
+- `--seconds` now includes the time to read saved inputs. Each process starts with other ones, because there can be too many to read them all.
+- GitHub also runs the fuzzer for two minutes and tests the library without FLAC support. It publishes the website only if everything passes, except perhaps the tests on macOS, because GitHub does not always have a Mac available.

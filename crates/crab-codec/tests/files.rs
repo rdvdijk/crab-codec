@@ -4,11 +4,10 @@ mod common;
 
 use common::{Random, START, decode, encode, for_each};
 use crab_codec::{
-    AudioFormat, Decoder, Encoder, EncoderOptions, Error, FlacReader, MetadataBlock, Picture,
-    Settings, Tags, WavOutput, WavReader, copy_with_metadata, salvage_wav, update_metadata,
-    write_wav,
+    AudioFormat, Decoder, Encoder, EncoderOptions, Error, MetadataBlock, Settings, WavOutput,
+    WavReader, copy_with_metadata, salvage_wav, update_metadata, write_wav,
 };
-use crab_test_signals::files::{temporary_folder, testdata};
+use crab_test_signals::files::temporary_folder;
 use std::fs;
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 
@@ -400,105 +399,112 @@ fn salvaging_keeps_the_other_data_of_the_original() {
     }
 }
 
-/// A FLAC file from the test audio, with other metadata before the audio.
-fn flac_with(blocks: &[(u8, &[u8])]) -> Vec<u8> {
-    let file = fs::read(testdata().join("audio/violin-live-16bit.flac")).unwrap();
-    let mut audio_start = 4;
-    loop {
-        let header = &file[audio_start..][..4];
-        audio_start += 4 + u32::from_be_bytes([0, header[1], header[2], header[3]]) as usize;
-        if header[0] & 0x80 != 0 {
-            break;
+#[cfg(feature = "flac")]
+mod flac {
+    use super::*;
+    use crab_codec::{FlacReader, Picture, Tags};
+    use crab_test_signals::files::testdata;
+
+    /// A FLAC file from the test audio, with other metadata before the audio.
+    fn flac_with(blocks: &[(u8, &[u8])]) -> Vec<u8> {
+        let file = fs::read(testdata().join("audio/violin-live-16bit.flac")).unwrap();
+        let mut audio_start = 4;
+        loop {
+            let header = &file[audio_start..][..4];
+            audio_start += 4 + u32::from_be_bytes([0, header[1], header[2], header[3]]) as usize;
+            if header[0] & 0x80 != 0 {
+                break;
+            }
+        }
+        let mut out = file[..42].to_vec();
+        out[4] &= 0x7F;
+        for (kind, data) in blocks {
+            out.push(*kind);
+            out.extend(&(data.len() as u32).to_be_bytes()[1..]);
+            out.extend(*data);
+        }
+        out.extend([0x81, 0, 0, 0]);
+        out.extend(&file[audio_start..]);
+        out
+    }
+
+    fn read_all(reader: &mut FlacReader<impl Read>) -> Result<Vec<i32>, Error> {
+        let mut samples = Vec::new();
+        while let Some(more) = reader.read()? {
+            samples.extend(more);
+        }
+        Ok(samples)
+    }
+
+    #[test]
+    fn flac_metadata_is_kept_unchanged() {
+        let mut tags = Tags::new();
+        tags.add("Title", "Première").unwrap();
+        tags.add("WAVEFORMATEXTENSIBLE_CHANNEL_MASK", "0x0600")
+            .unwrap();
+        let tags = tags.to_block().unwrap().data;
+        let image = b"\xFF\xD8\xFF\xC0\0\x11\x08\0\x10\0\x20\x03".to_vec();
+        let picture = Picture::from_image(Picture::FRONT_COVER, image).unwrap();
+        let picture = picture.to_block().unwrap().data;
+        let cue_sheet = noise(500);
+        let blocks = [
+            (6, &picture[..]),
+            (2, b"riffdata"),
+            (4, &tags),
+            (3, &[0; 18]),
+            (5, &cue_sheet),
+            (6, &picture),
+        ];
+        let flac = flac_with(&blocks);
+        let with_id3 = [&b"ID3\x04\0\0\0\0\x01\x02"[..], &[9; 130], &flac].concat();
+        let with_tail = [&flac[..], b"TAG", &[0; 125]].concat();
+
+        for file in [flac, with_id3, with_tail] {
+            let mut reader = FlacReader::new(&file[..]).unwrap();
+            assert_eq!(reader.format().channel_mask, 0x600);
+            assert_eq!(reader.skipped_blocks(), 1);
+            let samples = read_all(&mut reader).unwrap();
+            assert_eq!(Some(samples.len() as u64 / 2), reader.total_samples());
+
+            let options = fast(reader.metadata().to_vec());
+            let crab = encode(reader.format(), options, &samples);
+            let stored = Decoder::new(&crab[..]).unwrap();
+            let stored: Vec<_> = stored
+                .metadata()
+                .iter()
+                .map(|block| (block.kind, &block.data[..]))
+                .collect();
+            let expected = [
+                (2, &picture[..]),
+                (1, &tags),
+                (3, &cue_sheet),
+                (2, &picture),
+            ];
+            assert_eq!(stored, expected);
+            assert!(decode(&crab) == samples);
         }
     }
-    let mut out = file[..42].to_vec();
-    out[4] &= 0x7F;
-    for (kind, data) in blocks {
-        out.push(*kind);
-        out.extend(&(data.len() as u32).to_be_bytes()[1..]);
-        out.extend(*data);
-    }
-    out.extend([0x81, 0, 0, 0]);
-    out.extend(&file[audio_start..]);
-    out
-}
 
-fn read_all(reader: &mut FlacReader<impl Read>) -> Result<Vec<i32>, Error> {
-    let mut samples = Vec::new();
-    while let Some(more) = reader.read()? {
-        samples.extend(more);
-    }
-    Ok(samples)
-}
-
-#[test]
-fn flac_metadata_is_kept_unchanged() {
-    let mut tags = Tags::new();
-    tags.add("Title", "Première").unwrap();
-    tags.add("WAVEFORMATEXTENSIBLE_CHANNEL_MASK", "0x0600")
-        .unwrap();
-    let tags = tags.to_block().unwrap().data;
-    let image = b"\xFF\xD8\xFF\xC0\0\x11\x08\0\x10\0\x20\x03".to_vec();
-    let picture = Picture::from_image(Picture::FRONT_COVER, image).unwrap();
-    let picture = picture.to_block().unwrap().data;
-    let cue_sheet = noise(500);
-    let blocks = [
-        (6, &picture[..]),
-        (2, b"riffdata"),
-        (4, &tags),
-        (3, &[0; 18]),
-        (5, &cue_sheet),
-        (6, &picture),
-    ];
-    let flac = flac_with(&blocks);
-    let with_id3 = [&b"ID3\x04\0\0\0\0\x01\x02"[..], &[9; 130], &flac].concat();
-    let with_tail = [&flac[..], b"TAG", &[0; 125]].concat();
-
-    for file in [flac, with_id3, with_tail] {
-        let mut reader = FlacReader::new(&file[..]).unwrap();
-        assert_eq!(reader.format().channel_mask, 0x600);
-        assert_eq!(reader.skipped_blocks(), 1);
-        let samples = read_all(&mut reader).unwrap();
-        assert_eq!(Some(samples.len() as u64 / 2), reader.total_samples());
-
-        let options = fast(reader.metadata().to_vec());
-        let crab = encode(reader.format(), options, &samples);
-        let stored = Decoder::new(&crab[..]).unwrap();
-        let stored: Vec<_> = stored
-            .metadata()
-            .iter()
-            .map(|block| (block.kind, &block.data[..]))
-            .collect();
-        let expected = [
-            (2, &picture[..]),
-            (1, &tags),
-            (3, &cue_sheet),
-            (2, &picture),
-        ];
-        assert_eq!(stored, expected);
-        assert!(decode(&crab) == samples);
-    }
-}
-
-#[test]
-fn damaged_flac_files_are_refused() {
-    let file = flac_with(&[]);
-    let read = |file: &[u8]| read_all(&mut FlacReader::new(file)?);
-    assert!(read(&file).is_ok());
-    let mut other_hash = file.clone();
-    other_hash[41] ^= 1;
-    let mut damaged_audio = file.clone();
-    damaged_audio[file.len() / 2] ^= 1;
-    for file in [
-        &other_hash,
-        &damaged_audio,
-        &file[..file.len() - 1],
-        &file[..file.len() / 2],
-        &file[..20],
-        b"OggS",
-        b"",
-    ] {
-        assert!(matches!(read(file), Err(Error::InvalidFlac(_))));
+    #[test]
+    fn damaged_flac_files_are_refused() {
+        let file = flac_with(&[]);
+        let read = |file: &[u8]| read_all(&mut FlacReader::new(file)?);
+        assert!(read(&file).is_ok());
+        let mut other_hash = file.clone();
+        other_hash[41] ^= 1;
+        let mut damaged_audio = file.clone();
+        damaged_audio[file.len() / 2] ^= 1;
+        for file in [
+            &other_hash,
+            &damaged_audio,
+            &file[..file.len() - 1],
+            &file[..file.len() / 2],
+            &file[..20],
+            b"OggS",
+            b"",
+        ] {
+            assert!(matches!(read(file), Err(Error::InvalidFlac(_))));
+        }
     }
 }
 

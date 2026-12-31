@@ -10,6 +10,7 @@ mod targets;
 use coverage::Coverage;
 use memory::Measured;
 use mutate::{Random, mutate};
+use std::collections::HashSet;
 use std::error::Error;
 use std::fs::{self, File};
 use std::io::{Seek, Write};
@@ -34,7 +35,7 @@ Each target runs for N seconds (default 60) in a number of processes (default 2)
 Input that breaks something is saved in target/fuzz/findings. --repeat runs such a file again.
 The inputs that reach different code stay in target/fuzz/corpus for the next time.
 
-Targets: file, frame, metadata, wav, flac, round-trip (default: all, at the same time)
+Targets: file, frame, metadata, tags, wav, flac, round-trip, long (default: all, at the same time)
 ";
 
 const MAX_INPUT: usize = 20_000;
@@ -201,25 +202,35 @@ fn work(target: &Target, number: usize, seconds: u64) -> Result<()> {
     };
 
     for seed in (target.seeds)() {
+        if started.elapsed() >= seconds && !corpus.is_empty() {
+            break;
+        }
         if try_input(&seed, &mut coverage)? {
             corpus.push(seed);
         }
     }
-    let mut known = Vec::new();
+    let mut known = HashSet::new();
     let mut last_sync = None::<Instant>;
     let mut random = Random::new(number as u64 + 1 + u64::from(process::id()) * 1_000);
     while started.elapsed() < seconds {
         if last_sync.is_none_or(|last| last.elapsed() > SYNC_INTERVAL) {
-            for entry in fs::read_dir(&folder)? {
-                let path = entry?.path();
-                if known.contains(&path) {
-                    continue;
+            let paths = fs::read_dir(&folder)?.map(|entry| Ok(entry?.path()));
+            let mut paths = paths.collect::<Result<Vec<_>>>()?;
+            paths.retain(|path| !known.contains(path));
+            // There can be thousands, so each worker starts with other ones, and leaves time for
+            // new input.
+            let first = random.below(paths.len().max(1));
+            paths.rotate_left(first);
+            let until = started.elapsed() + seconds.saturating_sub(started.elapsed()) / 2;
+            for path in paths {
+                if started.elapsed() >= until {
+                    break;
                 }
                 let input = fs::read(&path)?;
                 if try_input(&input, &mut coverage)? {
                     corpus.push(input);
                 }
-                known.push(path);
+                known.insert(path);
             }
             last_sync = Some(Instant::now());
         }
@@ -239,7 +250,7 @@ fn work(target: &Target, number: usize, seconds: u64) -> Result<()> {
             let unfinished = current_input(target.name, number)?.with_extension("new");
             fs::write(&unfinished, &input)?;
             fs::rename(unfinished, &path)?;
-            known.push(path);
+            known.insert(path);
             corpus.push(input);
         }
     }

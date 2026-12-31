@@ -3,11 +3,12 @@
 use crab_codec::{
     Adaptive, AudioFormat, Decoder, Encoder, EncoderOptions, Error, Filter, FlacReader,
     MetadataBlock, Picture, Settings, Solver, Tags, ThreadPool, WavOutput, WavReader,
-    cue_sheet_text, salvage_wav, write_wav,
+    copy_with_metadata, cue_sheet_text, replace_metadata, salvage_wav, write_wav,
 };
-use std::io::{self, Cursor};
+use std::fs::{self, File};
+use std::io::{self, Cursor, Read, Seek, Write};
 use std::num::NonZero;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex};
 
 pub struct Target {
     pub name: &'static str,
@@ -33,6 +34,11 @@ pub const TARGETS: &[Target] = &[
         seeds: metadata_seeds,
     },
     Target {
+        name: "tags",
+        run: tags,
+        seeds: tags_seeds,
+    },
+    Target {
         name: "wav",
         run: wav,
         seeds: wav_seeds,
@@ -44,7 +50,12 @@ pub const TARGETS: &[Target] = &[
     },
     Target {
         name: "round-trip",
-        run: round_trip,
+        run: |input| round_trip(input, None),
+        seeds: round_trip_seeds,
+    },
+    Target {
+        name: "long",
+        run: |input| round_trip(input, Some(LONG)),
         seeds: round_trip_seeds,
     },
 ];
@@ -57,6 +68,8 @@ const FRAME_MARKER: [u8; 4] = [0xCB, 0xA7, 0x5D, b'F'];
 const FOOTER_MARKER: [u8; 4] = [0xCB, 0xA7, 0x5D, b'E'];
 /// Longer frames only take more time. The tests of the library cover the largest ones.
 const MAX_FRAME_LENGTH: u32 = 1 << 10;
+/// In frames of at least 16 parts of 4,096 samples, the encoder compares only some of the parts.
+const LONG: usize = 16 << 12;
 
 static POOL: LazyLock<ThreadPool> = LazyLock::new(|| ThreadPool::new(NonZero::new(2).unwrap()));
 
@@ -395,6 +408,127 @@ fn metadata_seeds() -> Vec<Vec<u8>> {
     seeds
 }
 
+/// Metadata blocks, each after its kind and size. The data is not checked here.
+fn blocks_of(input: &[u8]) -> Vec<MetadataBlock> {
+    const KINDS: [u8; 6] = [
+        MetadataBlock::TAGS,
+        MetadataBlock::PICTURE,
+        MetadataBlock::CUE_SHEET,
+        MetadataBlock::ORIGINAL_FILE,
+        MetadataBlock::PADDING,
+        99,
+    ];
+    let mut blocks = Vec::new();
+    let mut rest = input;
+    while let Some((&[kind, size], after)) = rest.split_first_chunk() {
+        let (data, after) = after.split_at(usize::from(size).min(after.len()));
+        rest = after;
+        blocks.push(MetadataBlock {
+            kind: KINDS[usize::from(kind) % KINDS.len()],
+            data: data.to_vec(),
+        });
+    }
+    blocks
+}
+
+const SONG: [i32; 200] = [7; 200];
+
+fn song_with(blocks: &[MetadataBlock]) -> Vec<u8> {
+    let mut options = EncoderOptions::default();
+    options.settings = Settings::fast();
+    options.metadata = blocks.to_vec();
+    let format = AudioFormat::new(44_100, 2, 16);
+    let mut encoder = Encoder::with_options(Vec::new(), format, options).unwrap();
+    encoder.write(&SONG).unwrap();
+    encoder.finish().unwrap()
+}
+
+/// The metadata without padding, after a check of the audio.
+fn song_metadata(file: &[u8]) -> (bool, Vec<MetadataBlock>) {
+    let mut decoder = Decoder::new(Cursor::new(file)).unwrap();
+    let mut blocks = decoder.metadata().to_vec();
+    blocks.retain(|block| block.kind != MetadataBlock::PADDING);
+    let (audio, errors) = decode(&mut decoder);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(audio == [(0, SONG.to_vec())], "the audio changed");
+    (decoder.metadata_is_intact(), blocks)
+}
+
+/// Changing the metadata of a file, also if that is interrupted halfway.
+///
+/// The input has the place of the interruption, the size of the old blocks, and all blocks.
+fn tags(input: &[u8]) {
+    /// Has no name, so it disappears with the process.
+    static FILE: LazyLock<Mutex<File>> = LazyLock::new(|| {
+        let folder = crate::project_root().join("target/fuzz/current");
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(format!("tags-{}", std::process::id()));
+        let mut options = File::options();
+        let options = options.read(true).write(true).create_new(true);
+        let file = options.open(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        Mutex::new(file)
+    });
+
+    let Some((&[low, high, size], blocks)) = input.split_first_chunk() else {
+        return;
+    };
+    let (old, new) = blocks.split_at(blocks.len().min(4 * usize::from(size)));
+    let (old, new) = (blocks_of(old), blocks_of(new));
+    let mut expected = new.clone();
+    expected.retain(|block| block.kind != MetadataBlock::PADDING);
+    expected.sort_by_key(|block| block.kind != MetadataBlock::ORIGINAL_FILE);
+    let original = |blocks: &[MetadataBlock]| {
+        let mut blocks = blocks.iter();
+        blocks
+            .find(|block| block.kind == MetadataBlock::ORIGINAL_FILE)
+            .cloned()
+    };
+
+    let before = song_with(&old);
+    let mut file = FILE.lock().unwrap();
+    file.set_len(0).unwrap();
+    file.rewind().unwrap();
+    file.write_all(&before).unwrap();
+    let replaced = replace_metadata(&mut file, &new).unwrap();
+    let mut after = Vec::new();
+    file.rewind().unwrap();
+    file.read_to_end(&mut after).unwrap();
+    if replaced {
+        assert_eq!(after.len(), before.len());
+        assert!(song_metadata(&after) == (true, expected.clone()));
+        let interrupted = usize::from(u16::from_le_bytes([low, high])) % after.len();
+        let halfway = [&after[..interrupted], &before[interrupted..]].concat();
+        let (_, blocks) = song_metadata(&halfway);
+        if original(&old).is_some() && original(&new).is_some() {
+            assert!(original(&blocks) == original(&old), "the original is lost");
+        }
+    } else {
+        assert!(after == before, "the file changed");
+    }
+
+    let mut copy = Vec::new();
+    copy_with_metadata(Cursor::new(&before), &mut copy, &new, usize::from(low)).unwrap();
+    assert!(song_metadata(&copy) == (true, expected));
+}
+
+fn tags_seeds() -> Vec<Vec<u8>> {
+    // Each block has 6 bytes of data, except the padding.
+    let block = |kind: u8, byte: u8| [&[kind, 6][..], &[byte; 6]].concat();
+    let padding = || [&[4, 98][..], &[0; 98]].concat();
+    let original = || block(3, 1);
+    let old = [original(), block(0, 2), padding()].concat();
+    let news = [
+        [original(), block(0, 3)].concat(),
+        [block(0, 3), block(1, 4), original()].concat(),
+        block(5, 5),
+        Vec::new(),
+    ];
+    news.iter()
+        .map(|new| [&[200, 0, (old.len() / 4) as u8][..], &old, new].concat())
+        .collect()
+}
+
 /// A WAV file. If it can be encoded, it must come back exactly.
 fn wav(input: &[u8]) {
     let Ok(mut reader) = WavReader::new(Cursor::new(input)) else {
@@ -459,9 +593,12 @@ fn flac(input: &[u8]) {
 }
 
 fn flac_seeds() -> Vec<Vec<u8>> {
+    // The test bench is only there after a download.
     let mut seeds: Vec<_> = ["subset", "uncommon", "faulty"]
         .into_iter()
-        .flat_map(|folder| read_folder(&format!("corpus/testbench/{folder}"), "flac"))
+        .map(|folder| format!("corpus/testbench/{folder}"))
+        .chain(["testdata/audio".into()])
+        .flat_map(|folder| read_folder(&folder, "flac"))
         .map(|mut file| {
             file.truncate(20_000);
             file
@@ -474,15 +611,21 @@ fn flac_seeds() -> Vec<Vec<u8>> {
 }
 
 /// Any audio with any settings has to survive, and threads must not change the file.
-fn round_trip(input: &[u8]) {
+///
+/// If `long` is given, the audio is repeated until one frame has that many samples.
+fn round_trip(input: &[u8], long: Option<usize>) {
     let Some((&[bits, channels, length, parts, ref options @ ..], data)) =
         input.split_first_chunk::<24>()
     else {
         return;
     };
-    let format = AudioFormat::new(44_100, 1 + channels % 8, 8 + bits % 17);
+    let most_channels = if long.is_some() { 2 } else { 8 };
+    let format = AudioFormat::new(44_100, 1 + channels % most_channels, 8 + bits % 17);
     let factor = 1.0 + f64::from(parts / 5) / 8.0;
-    let (parts, _) = options.as_chunks::<5>().0.split_at(usize::from(parts % 5));
+    // Long audio would otherwise take seconds.
+    let most_parts = if long.is_some() { 1 } else { 4 };
+    let count = usize::from(parts % 5).min(most_parts);
+    let (parts, _) = options.as_chunks::<5>().0.split_at(count);
     let filter = |&[taps, other_taps, rate_low, rate_high, _]: &[u8; 5]| {
         Filter::new(
             16 * (u16::from(taps % 32) + 1),
@@ -512,11 +655,15 @@ fn round_trip(input: &[u8]) {
         .map(|sample| ((f64::from(sample) * factor) as i32).clamp(-limit, limit - 1))
         .collect();
     samples.truncate(samples.len() / usize::from(format.channels) * usize::from(format.channels));
+    if let Some(long) = long {
+        let count = long * usize::from(format.channels);
+        samples = samples.iter().copied().cycle().take(count).collect();
+    }
 
     let encode = |pool| {
         let mut options = EncoderOptions::default();
         options.settings = settings.clone();
-        options.frame_length = Some(1 + 16 * u32::from(length));
+        options.frame_length = Some(long.map_or(1 + 16 * u32::from(length), |long| long as u32));
         options.pool = pool;
         let mut encoder = Encoder::with_options(Vec::new(), format, options).ok()?;
         encoder.write(&samples).unwrap();

@@ -184,7 +184,7 @@ Each milestone ends with its "Done when" condition met.
 - [x] Add `LICENSE-MIT`, `LICENSE-APACHE`, the `Cargo.toml` licence field and a contribution note in the README
 - [x] Write the CI workflow: formatting, Clippy, documentation, tests on x86-64 and ARM64
 - [x] Push to GitHub and see CI pass on both architectures
-- [x] Publish the documentation and all benchmark results as a website with GitHub Pages: `tools/site/build.py` makes it, and `.github/workflows/site.yml` publishes it
+- [x] Publish the documentation and all benchmark results as a website with GitHub Pages: `tools/site/build.py` makes it, and `.github/workflows/site.yml` publishes it after all checks pass, except perhaps those on macOS
 - [x] Choose **GitHub Actions** as the source under **Settings → Pages**, and see the website work: <https://rdvdijk.github.io/crab-codec/>
 - [x] Check that the names are free on crates.io: `crab-codec` and `crab-cli` were free on 2026-12-27. `crab` is taken, so only the command uses that name
 
@@ -342,7 +342,7 @@ Milestones 9 and 10 were planned before version 1.0, because they can change the
 - [ ] 32-bit integer and 32-bit float audio
 - [ ] WebAssembly decoder, so people can try `.crab` files in a browser
 - [ ] Choose new held-out recordings that nobody looks at
-- [ ] Run the fuzzer on GitHub, and make `--seconds` include the time to read its saved inputs
+- [x] Run the fuzzer on GitHub, and make `--seconds` include the time to read its saved inputs
 - Dropped: a C interface and a Symphonia decoder, as routes into audio players. CRAB stays an experiment without player support
 
 ## Risks

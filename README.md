@@ -124,13 +124,13 @@ A second decoder in Python follows the specification step by step, to check that
 python3 tools/reference-decoder/crab_decode.py testdata/reference/violin-normal.crab
 ```
 
-The fuzzer changes files at random to find input that breaks the decoder or the file readers. It takes a minute by default:
+The fuzzer changes files at random to find input that breaks the decoder or the file readers. It takes a minute by default, and keeps what it learned for the next time:
 
 ```bash
 tools/fuzz/run.sh
 ```
 
-GitHub runs the tests on Linux, Windows and macOS for every change to `main`, and publishes the documentation and the benchmark results as a website. In a new copy of the repository, first choose **GitHub Actions** as the source under **Settings → Pages**. This command makes the same website in `target/site`:
+For every change to `main`, GitHub runs the tests on Linux, Windows and macOS, and the fuzzer for two minutes. If all of that passes, except perhaps the tests on macOS, it publishes the documentation and the benchmark results as a website. In a new copy of the repository, first choose **GitHub Actions** as the source under **Settings → Pages**. This command makes the same website in `target/site`:
 
 ```bash
 tools/site/build.py
