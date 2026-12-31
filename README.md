@@ -14,13 +14,15 @@
 
 CRAB:
 
-- makes smaller files than FLAC: 5.6 to 10.2% smaller in total on our two sets of recordings, and 4.8% on ten public concert recordings
+- makes smaller files than FLAC: usually 3 to 5% smaller, and more than 10% for some recordings that were made louder afterwards
 - uses all CPU cores for both encoding and decoding
 - supports tags and pictures the way FLAC does
 - restores original WAV files byte for byte
 - keeps damage local: a damaged file loses only the parts that were hit
 
-In exchange, decoding takes more work than for FLAC: an hour of music takes about 20 seconds on a laptop with 20 threads, and about 75 seconds on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are still 3.0 to 7.4% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, or 47 MB with the preset `max`, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. [benchmarks/concerts/report.html](benchmarks/concerts/report.html) does the same for ten complete concerts from [archive.org](https://archive.org/details/etree). The [website](https://rdvdijk.github.io/crab-codec/) shows both, and the results of all earlier measurements. Without it, download the files to view them in a browser.
+OptimFROG makes files of about the same size. With the preset that comes closest, it takes about 4 times as long to encode and 3 times as long to decode on one thread, and it gains nothing from more threads. CRAB is also open source, and can decode what is left of a damaged file.
+
+Decoding takes about 15 times as much work as for FLAC: an hour of music takes about 20 seconds on a laptop with 20 threads, and about 75 seconds on one thread. The preset `fast` needs only 4 and 12 seconds, for files that are usually only 1 to 3% smaller than FLAC. It also needs more memory: about 30 MB for CD audio with that many threads, or 47 MB with the preset `max`, and less than 10 MB with one thread. [benchmarks/report.html](benchmarks/report.html) compares CRAB with FLAC, ALAC, WavPack, Monkey's Audio and OptimFROG. [benchmarks/concerts/report.html](benchmarks/concerts/report.html) does the same for ten complete concerts from [archive.org](https://archive.org/details/etree). The [website](https://rdvdijk.github.io/crab-codec/) shows both, and the results of all earlier measurements. Without it, download the files to view them in a browser.
 
 See [PLAN.md](PLAN.md) for the design and progress, and [SPEC.md](SPEC.md) for the format.
 
@@ -156,7 +158,7 @@ This command measures everything and draws [benchmarks/report.html](benchmarks/r
 cargo run --release -p crab-bench -- --record tuning heldout
 ```
 
-It takes about an hour, and other work on the computer would distort the speeds. Each run is saved in [benchmarks/runs](benchmarks/runs), and the page shows what changed since an earlier run. To see the effect of a change, leave out `heldout`: those recordings are only for milestones, so that they never influence the settings. ALAC is measured with `ffmpeg`.
+It takes about an hour, and other work on the computer would distort the speeds. Each run is saved in [benchmarks/runs](benchmarks/runs), and the page shows what changed since an earlier run. To see the effect of a change, leave out `heldout`: those recordings are only for milestones, so that the settings do not follow them. ALAC is measured with `ffmpeg`.
 
 CRAB is mainly meant for live recordings, so there is a separate benchmark with ten concerts: two each by Grateful Dead, Drive-By Truckers, Billy Strings, Elliott Smith and Godspeed You! Black Emperor. These commands download 10 GB, measure for about four hours, and write [benchmarks/concerts/report.html](benchmarks/concerts/report.html):
 

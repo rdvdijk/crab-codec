@@ -487,7 +487,7 @@ A **preset** is a set of choices with a name. More calculations give better pred
 | Decoding on one core | 301 × | 48 × | 20 × |
 | Decoding on 20 threads | 939 × | 176 × | 66 × |
 
-The past samples are those of the channel itself plus those of the other channel, for the longest part of the predictor. The speeds are multiples of the playing speed: at 60 ×, one minute of music takes one second. They were measured on a laptop with an Intel i7-12700H. The sizes are for recordings that were not used while CRAB was designed.
+The past samples are those of the channel itself plus those of the other channel, for the longest part of the predictor. The speeds are multiples of the playing speed: at 60 ×, one minute of music takes one second. They were measured on a laptop with an Intel i7-12700H. The sizes are for the held-out set: recordings that were not used to choose the settings. Three of them skip many sample values, and that finding led to a feature of CRAB. Without those three, the sizes are -1.69%, -4.19% and -4.53%.
 
 They are compared with `flac -8 -e -p`, because it makes nearly the smallest files that FLAC can. Most people use `flac -8` or the default setting instead. With `flac -8`, files are only about 0.1% larger, and encoding is about 25 times as fast.
 

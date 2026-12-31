@@ -121,12 +121,15 @@ const runs = RUNS.map(run => ({
 const run = runs.at(-1);
 const BASE = "flac -8 -e -p";
 const SETS = {
-  heldout: "Held-out recordings (never used to choose CRAB's settings)",
+  heldout: "Held-out recordings (not used to choose settings, but see below)",
   tuning: "Tuning recordings (used to choose CRAB's settings)",
   quick: "Excerpts of the tuning recordings",
 };
 // These recordings are 16-bit audio in 24-bit files, which Monkey's Audio and ALAC do not detect.
 const PADDED = ["musopen-schubert", "musopen-goldberg"];
+// Many sample values never occur in these recordings. CRAB has a feature for that, which has a large effect on the totals.
+const GAPS = ["hairy-larry", "broke-for-free"];
+const LEFT_OUT = { with: [], without: PADDED, gaps: GAPS };
 
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...children) => {
@@ -152,10 +155,10 @@ function select(id, label, options, initial) {
 }
 const sets = run.info.sets.split(" ");
 select("set", "Recordings", sets.map(set => [set, SETS[set]]), sets.includes("heldout") ? "heldout" : sets.at(-1));
-select("padded", "Special files", [["with", "All files"], ["without", "Without 16-bit audio in 24-bit files"]], "with");
+select("padded", "Special files", [["with", "All files"], ["without", "Without 16-bit audio in 24-bit files"], ["gaps", "Without audio that skips sample values"]], "with");
 select("threads", "Processor use", [["1", "One thread"], ["all", `All ${run.info.threads} threads`]], "all");
 
-const rowsOf = from => from.sizes.filter(row => row.set === $("set").value && ($("padded").value === "with" || !PADDED.includes(row.group)));
+const rowsOf = from => from.sizes.filter(row => row.set === $("set").value && !LEFT_OUT[$("padded").value].includes(row.group));
 
 function showTip(event, title, lines) {
   const tip = $("tip");
@@ -350,6 +353,7 @@ const count = sets.map(set => {
 }).join(" and ");
 $("method").append(
   el("p", {}, `Sizes: ${count}, all freely licensed. Every encoded file was decoded and compared with the original. For programs and settings that did not change, sizes can come from an earlier run.`),
+  el("p", {}, "The held-out recordings are not fully independent. They were measured regularly, and three of them showed that some audio skips many sample values, which CRAB now uses. Those recordings, and three amplified ones in the tuning set, have a large effect on the totals. Choose “Without audio that skips sample values” above to leave them out."),
   el("p", {}, "Speed with one thread: 25 seconds of every tuning recording. Speed with all threads: the first 3 minutes of one recording from each tuning group. The recordings differ, so do not compare the two exactly. Files were handled one at a time, and times include starting the program and reading and writing files. The best of up to three rounds counts; slow codecs get fewer rounds."),
   el("p", {}, "Memory: the most that each program used for the first 3 minutes of one recording, 16-bit stereo at 44.1 kHz. Higher sample rates and bit depths can take more."),
   el("p", {}, "CRAB ran without its check after encoding, because the other codecs do not check either. By default, the crab command does check, which takes longer."),

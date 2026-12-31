@@ -111,7 +111,7 @@ def runs_page(runs):
 <li><a href="concerts/report.html">Ten public concerts</a>: complete live recordings from archive.org (<a href="concerts/results.json">data</a>)</li>
 </ul>
 <h2>All runs</h2>
-<p>Total size compared with <code>{BASELINE}</code>, during the development of CRAB. Settings were chosen with the tuning set only. The held-out set shows whether they also work for other music.</p>
+<p>Total size compared with <code>{BASELINE}</code>, during the development of CRAB. Settings were chosen with the tuning set only. The held-out set shows whether they also work for other music, but it is not fully independent: recordings in it led to a feature of CRAB.</p>
 {table([*head, "Data"], lines)}
 <h2>Before CRAB</h2>
 <p>These were measured before the codec was built:</p>

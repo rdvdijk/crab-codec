@@ -215,7 +215,7 @@ Open recordings, and concerts that the artists allow fans to share without selli
 | `concerts` | 207 recordings of 10 concerts by 5 artists, downloaded only on request | 10.2 GB |
 | `testbench` | 50 FLAC decoder test files, for checking FLAC import only | 47 MB |
 
-- Use `heldout` only to check goals at milestones, never to choose settings.
+- Use `heldout` only to check goals at milestones, never to choose settings. It is not fully independent any more: `hairy-larry` led to renumbering unused values, and every recorded run measured the set.
 - The Musopen string quartets and Hebrides overture were left out. They contain almost nothing above 16 kHz, which could make CRAB look better than it is.
 - Every recording decodes cleanly. None shows the sharp cutoff of an MP3 conversion: the steepest drop is 15 dB, against 36 to 65 dB for our own MP3 test conversions. This cannot rule out lossy samples inside a mix.
 - Known gaps: little modern, heavily limited commercial music, no surround music, and few vocal recordings. Two performers appear in both sets, with different works: Kimiko Ishizaka and the Czech National Symphony Orchestra.
@@ -406,6 +406,8 @@ None at the moment.
 | 2026-12-31 | The encoder compares candidates for amplified audio on a quarter of each frame, and skips the comparison if there is no doubt. Affected recordings encode about 1.5 times as fast, and are 0.005% larger on average. See [Results](#faster-search-2026-12-31) |
 | 2026-12-31 | The project goes to GitHub, still as an experiment. GitHub Actions runs the tests on Linux, Windows and macOS, and publishes the documentation and all benchmark results as a website |
 | 2026-12-31 | `claxon` stays the FLAC reader, because CRAB will not be released. It refuses two rare kinds of valid files, and does not notice a change of the sample rate. See [Results](#tags-and-conversion-2026-12-27) |
+| 2026-12-31 | The README says that files are usually 3 to 5% smaller than FLAC's, and that OptimFROG reaches about the same size. The totals of the sets depend too much on a few recordings. See [Results](#independent-review-2026-12-31) |
+| 2026-12-31 | Claude never pushes to GitHub. Only the owner does |
 
 ## Results
 
@@ -1030,3 +1032,20 @@ Both benchmarks were measured again. The ten public concerts, for 25 seconds of 
 - **The slowest concert** now encodes at 45× with `fast`, instead of 34×. The five concerts without amplification are about as fast as before.
 - **Converting all 22.7 hours** with `normal` and all threads takes 15:34 minutes instead of 17:37, including the check of each file.
 - **The tuning and held-out sets** became 0.002% to 0.003% larger. On one thread, `normal` now encodes at 44× instead of 39× there, `fast` at 129× instead of 121×, and `max` at 19× instead of 18×. The previous run was with format version 6, so not all of this comes from the search.
+
+### Independent review, 2026-12-31
+
+A new session without any history of the project reviewed everything. It found no way to lose or change audio without an error, but it did find claims that were too favourable, and problems around the codec.
+
+**Claims.** Total size compared with `flac -8 -e -p`, with and without a few recordings that skip many sample values:
+
+| Recordings | `fast` | `normal` | `max` | OptimFROG preset 10 |
+| --- | ---: | ---: | ---: | ---: |
+| Tuning set | -7.36% | -10.17% | -10.40% | -4.66% |
+| Without the amplified album | -1.84% | -4.88% | -5.22% | -5.12% |
+| Held-out set | -2.99% | -5.60% | -5.98% | -5.79% |
+| Without `hairy-larry` | -1.69% | -4.19% | -4.53% | -4.37% |
+| Ten concerts | -2.53% | -4.84% | -5.17% | -4.65% |
+| Without the amplified concert | -1.76% | -3.96% | -4.29% | -3.74% |
+
+- **The held-out set is not fully independent:** `hairy-larry` led to renumbering unused values. The report and the documentation now say so, and the report can leave these recordings out.
