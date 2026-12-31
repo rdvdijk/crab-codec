@@ -47,20 +47,24 @@ impl Folder {
         files
     }
 
-    /// Runs the program inside this folder.
-    fn run(&self, args: &[&str], input: &[u8]) -> Output {
+    /// The program, to run inside this folder.
+    fn command(&self, args: &[&str]) -> Command {
         let program = moved_to().map_or_else(
             || env!("CARGO_BIN_EXE_crab").into(),
             |folder| folder.join("crab.exe"),
         );
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+        command
             .args(args)
             .current_dir(&self.0)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
+            .stderr(Stdio::piped());
+        command
+    }
+
+    fn run(&self, args: &[&str], input: &[u8]) -> Output {
+        let mut child = self.command(args).spawn().unwrap();
         let mut stdin = child.stdin.take().unwrap();
         // The program may stop before it has read everything.
         let _ = stdin.write_all(input);
@@ -266,14 +270,38 @@ fn damage_is_found_and_the_rest_can_be_saved() {
     let lost = 44 + 4 * 88_200..44 + 4 * 176_400;
     assert!(saved[44..lost.start] == original[44..lost.start]);
     assert!(saved[lost.clone()].iter().all(|&byte| byte == 0));
-    assert!(saved[lost.end..] == original[lost.end..original.len() - 26]);
+    assert!(saved[lost.end..] == original[lost.end..]);
 
     let mut without_header = intact.clone();
     without_header[..152].fill(0);
     folder.write("header.crab", &without_header);
     folder.fail(&["test", "header.crab"]);
     folder.fail(&["decode", "header.crab", "--salvage"]);
-    assert!(folder.read("header.wav")[44..] == original[44..original.len() - 26]);
+    assert!(folder.read("header.wav") == original);
+    without_header.extend([0; 128]);
+    folder.write("longer.crab", &without_header);
+    folder.fail(&["decode", "longer.crab", "--salvage"]);
+    assert!(folder.read("longer.wav") == original);
+
+    let mut damaged_tag = intact.clone();
+    let tag = intact.windows(10).position(|bytes| bytes == b"TITLE=Name");
+    damaged_tag[tag.unwrap()] ^= 1;
+    folder.write("tag.crab", &damaged_tag);
+    let output = folder.run(&["decode", "tag.crab"], b"");
+    assert!(output.status.success());
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        errors.contains("some of the metadata is damaged"),
+        "{errors}"
+    );
+    let errors = folder.fail(&["decode", "tag.crab", "--salvage", "-o", "tag2.wav"]);
+    assert!(
+        errors.contains("the original WAV file is now in"),
+        "{errors}"
+    );
+    for name in ["tag.wav", "tag2.wav"] {
+        assert!(folder.read(name) == original);
+    }
 
     for (name, more) in [("end", &[][..]), ("new", &["--discard-wav-data"])] {
         let file = format!("{name}.crab");
@@ -418,4 +446,124 @@ fn files_start_with_a_summary() {
 
     folder.succeed(&["tag", "song.crab", "--set", "TITLE=x"]);
     assert!(folder.read("song.crab")[..128] == file[..128]);
+}
+
+/// The checksum of the file format, one bit at a time.
+fn crc32(bytes: &[u8]) -> u32 {
+    !bytes.iter().fold(u32::MAX, |sum, &byte| {
+        (0..8).fold(sum ^ u32::from(byte), |sum, _| {
+            sum >> 1 ^ (0xEDB8_8320 * (sum & 1))
+        })
+    })
+}
+
+#[test]
+fn a_small_file_does_not_become_huge_without_permission() {
+    let folder = Folder::new("huge");
+    folder.write("song.wav", &wav(1_000));
+    folder.succeed(&["encode", "song.wav", "--discard-wav-data"]);
+    let mut file = folder.read("song.crab");
+    let marker = |bytes: &[u8]| bytes == b"\xCB\xA7\x5DF\0\0\0\0";
+    let frame = file.windows(8).position(marker).unwrap();
+    let footer = file.windows(4).position(|bytes| bytes == b"\xCB\xA7\x5DE");
+    file.truncate(footer.unwrap());
+    // About 1.8 GB of audio before the only frame.
+    file[frame + 4..frame + 8].copy_from_slice(&5_000_u32.to_le_bytes());
+    let checksum = crc32(&file[frame..frame + 24]);
+    file[frame + 24..frame + 28].copy_from_slice(&checksum.to_le_bytes());
+    folder.write("huge.crab", &file);
+    let errors = folder.fail(&["decode", "huge.crab", "--salvage"]);
+    assert!(errors.contains("--allow-huge"), "{errors}");
+    assert_eq!(folder.files(), ["huge.crab", "song.crab", "song.wav"]);
+}
+
+#[test]
+fn messages_that_nobody_reads_do_not_stop_the_work() {
+    let folder = Folder::new("unread");
+    for i in 0..20 {
+        folder.write(&format!("in/{i}.wav"), &wav(1_000));
+    }
+    let mut child = folder
+        .command(&["encode", "-r", "in", "-o", "out"])
+        .spawn()
+        .unwrap();
+    drop(child.stderr.take());
+    drop(child.stdin.take());
+    assert!(child.wait().unwrap().success());
+    let files = folder.files();
+    assert_eq!(
+        files.iter().filter(|file| file.ends_with(".crab")).count(),
+        20
+    );
+    assert!(!files.iter().any(|file| file.ends_with(".tmp")));
+}
+
+#[test]
+fn tags_of_several_lines_are_not_exported() {
+    let folder = Folder::new("lines");
+    folder.write("song.wav", &wav(1_000));
+    folder.succeed(&["encode", "song.wav"]);
+    let lyrics = "LYRICS=one\nARTIST=wrong";
+    folder.succeed(&["tag", "song.crab", "--set", lyrics, "--set", "ALBUM=A"]);
+    let errors = folder.fail(&["tag", "song.crab", "--export-tags", "tags.txt"]);
+    assert!(errors.contains("without LYRICS"), "{errors}");
+    assert_eq!(folder.read("tags.txt"), b"TITLE=Name\nALBUM=A\n");
+}
+
+#[test]
+fn decoding_says_which_metadata_is_left_out() {
+    let folder = Folder::new("left-out");
+    folder.write("song.wav", &wav(1_000));
+    let decode = |more: &[&str]| {
+        folder.succeed(&[&["encode", "song.wav", "-f"], more].concat());
+        let output = folder.run(&["decode", "song.crab", "-f", "-o", "new.wav"], b"");
+        String::from_utf8(output.stderr).unwrap()
+    };
+    assert!(!decode(&[]).contains("without"));
+    assert!(decode(&["--discard-wav-data"]).contains("without the tags"));
+}
+
+#[test]
+fn folders_with_raw_audio_only_handle_raw_files() {
+    let folder = Folder::new("raw-folder");
+    folder.write("in/a.raw", &[1; 400]);
+    folder.write("in/b.wav", &wav(1_000));
+    folder.succeed(&[
+        "encode",
+        "-r",
+        "in",
+        "--raw-format",
+        "44100,2,16",
+        "-o",
+        "out",
+    ]);
+    assert_eq!(folder.files(), ["in/a.raw", "in/b.wav", "out/a.crab"]);
+    let errors = folder.fail(&["encode", "in/b.wav", "--raw-format", "44100,2,16"]);
+    assert!(errors.contains("not raw audio"), "{errors}");
+}
+
+#[test]
+fn skipping_a_file_that_changed_is_mentioned() {
+    let folder = Folder::new("changed");
+    folder.write("in/a.wav", &wav(1_000));
+    let encode = || {
+        let output = folder.run(&["encode", "-r", "in", "-o", "out"], b"");
+        assert!(output.status.success());
+        String::from_utf8(output.stderr).unwrap()
+    };
+    encode();
+    let errors = encode();
+    assert!(errors.contains("0 encoded, 1 skipped"), "{errors}");
+    assert!(!errors.contains("newer"), "{errors}");
+    let file = fs::File::options()
+        .write(true)
+        .open(folder.path("in/a.wav"))
+        .unwrap();
+    file.set_modified(SystemTime::now() + Duration::from_secs(60))
+        .unwrap();
+    let errors = encode();
+    assert!(
+        errors.contains("a.wav: skipped, although it is newer"),
+        "{errors}"
+    );
 }

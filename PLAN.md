@@ -1049,3 +1049,22 @@ A new session without any history of the project reviewed everything. It found n
 | Without the amplified concert | -1.76% | -3.96% | -4.29% | -3.74% |
 
 - **The held-out set is not fully independent:** `hairy-larry` led to renumbering unused values. The report and the documentation now say so, and the report can leave these recordings out.
+
+**Fixed,** each with a test and without changing the format:
+
+- `--salvage` keeps the other data of the original WAV file, and restores that file exactly if no audio is lost.
+- A damaged file header can be replaced even if the end of the file changed as well.
+- Changing tags never writes over the data that restores the original file, so a power cut cannot damage it. For older files, the first change makes a new file.
+- Messages that nobody reads, such as after `2>&1 | head`, no longer stop the program.
+- Tags of several lines are left out of an exported text file, with an error. They came back as separate tags, or not at all.
+- `--salvage` asks for `--allow-huge` before it writes more than 1 GB of mostly silence.
+- `decode` says which tags and pictures are left out, and when some of the metadata is damaged.
+- `--raw-format` refuses WAV, FLAC and CRAB files, and in folders it only takes files with the extension `raw`.
+- Folder mode mentions files that are skipped although they are newer than their output.
+
+**Not changed:**
+
+- [ ] Choose new held-out recordings
+- [ ] Run the fuzzer on GitHub, and make `--seconds` include the time to read its saved inputs
+- Two files whose names differ only in case get the same output on a Windows drive that is used from Linux. Only with `--force`, one can replace the other.
+- `kill` leaves an unfinished `.tmp` file. Handling it would also stop work that was started with `nohup`.

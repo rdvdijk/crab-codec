@@ -1,6 +1,6 @@
 //! Choosing input and output files, and writing output safely.
 
-use crate::{Inputs, Output, Result};
+use crate::{Inputs, Output, Result, terminal};
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
@@ -8,6 +8,7 @@ use std::io::{self, IsTerminal, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 pub fn is_pipe(path: &Path) -> bool {
     path == Path::new("-")
@@ -30,6 +31,8 @@ pub struct Plan {
     /// Files in folders whose output already exists.
     pub skipped: usize,
     pub problems: Vec<String>,
+    /// Not a problem, but good to know.
+    pub notes: Vec<String>,
     /// The folder with all inputs, if only one was given.
     pub from: Option<PathBuf>,
     /// The folder for all outputs, if one was given.
@@ -131,6 +134,13 @@ pub fn plan(inputs: &Inputs, output: &Output, extensions: &[&str], new_extension
             if output_path.exists() && !output.force {
                 if found.in_folder {
                     plan.skipped += 1;
+                    if is_newer(&found.path, &output_path) {
+                        plan.notes.push(format!(
+                            "{}: skipped, although it is newer than {shown}. Use --force to \
+                             convert it again",
+                            found.path.display()
+                        ));
+                    }
                 } else {
                     plan.problems.push(already_exists(&output_path));
                 }
@@ -174,6 +184,17 @@ fn cannot_write(path: &Path, error: &io::Error) -> String {
 
 fn is_same_file(a: &Path, b: &Path) -> bool {
     matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+/// An output gets the time of its input, but some file systems store it in steps of 2 seconds.
+fn is_newer(input: &Path, output: &Path) -> bool {
+    let modified = |path: &Path| fs::metadata(path)?.modified();
+    match (modified(input), modified(output)) {
+        (Ok(input), Ok(output)) => input
+            .duration_since(output)
+            .is_ok_and(|later| later > Duration::from_secs(2)),
+        _ => false,
+    }
 }
 
 fn size(path: &Path) -> u64 {
@@ -243,7 +264,7 @@ pub fn remove_temporary_files_when_interrupted() {
         for file in files.iter() {
             let _ = fs::remove_file(file);
         }
-        eprintln!();
+        terminal::show("\n");
         std::process::exit(130);
     });
     // Without the handler, only unfinished files may stay behind.

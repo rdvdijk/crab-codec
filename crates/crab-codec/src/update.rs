@@ -11,7 +11,7 @@ use std::path::Path;
 ///
 /// This writes only the metadata if there is enough room for it. If not, it writes a new file with
 /// `padding` bytes of room, and replaces the old one when it is complete. If the first way is
-/// interrupted, tags may be lost, but not the audio.
+/// interrupted, tags may be lost, but not the audio or the data that restores the original file.
 ///
 /// Start from [`Decoder::metadata`] to keep the blocks that should not change.
 ///
@@ -56,7 +56,10 @@ fn rewrite(
 /// new one. The file must be open for reading and writing.
 pub fn replace_metadata(file: &mut File, blocks: &[MetadataBlock]) -> Result<bool, Error> {
     let room = audio_start(&mut *file)? - METADATA_START as u64;
-    let mut blocks = without_padding(blocks);
+    let mut blocks = in_safe_order(blocks);
+    let Some(kept) = original_file_bytes(file, &blocks)? else {
+        return Ok(false);
+    };
     let needed = MetadataBlock::write_all(&blocks)?.len() as u64;
     let Some(left) = room.checked_sub(needed) else {
         return Ok(false);
@@ -67,10 +70,32 @@ pub fn replace_metadata(file: &mut File, blocks: &[MetadataBlock]) -> Result<boo
         };
         blocks.push(MetadataBlock::padding(padding as usize));
     }
-    file.seek(SeekFrom::Start(METADATA_START as u64))?;
-    file.write_all(&MetadataBlock::write_all(&blocks)?)?;
+    file.seek(SeekFrom::Start((METADATA_START + kept) as u64))?;
+    file.write_all(&MetadataBlock::write_all(&blocks)?[kept..])?;
     file.sync_all()?;
     Ok(true)
+}
+
+/// The number of bytes of metadata to leave alone, because they restore the original file.
+///
+/// `None` if that data is not at the start of the metadata yet, or changes. Writing it in place
+/// could lose it if the computer stops halfway.
+fn original_file_bytes(file: &mut File, blocks: &[MetadataBlock]) -> Result<Option<usize>, Error> {
+    let is_original = |block: &&MetadataBlock| block.kind == MetadataBlock::ORIGINAL_FILE;
+    file.rewind()?;
+    let before = Decoder::new(&mut *file)?;
+    let had_original = before
+        .metadata_block(MetadataBlock::ORIGINAL_FILE)
+        .is_some();
+    let Some(original) = blocks.first().filter(is_original) else {
+        return Ok((!had_original).then_some(0));
+    };
+    let mut expected = MetadataBlock::write_all(std::slice::from_ref(original))?;
+    expected.truncate(MetadataBlock::HEADER_BYTES + original.data.len());
+    let mut present = vec![0; expected.len()];
+    file.seek(SeekFrom::Start(METADATA_START as u64))?;
+    let is_same = file.read_exact(&mut present).is_ok() && present == expected;
+    Ok(is_same.then_some(expected.len()))
 }
 
 /// Copies a `.crab` file with other metadata, and with `padding` bytes of room for later changes.
@@ -81,7 +106,7 @@ pub fn copy_with_metadata(
     padding: usize,
 ) -> Result<(), Error> {
     let audio_start = audio_start(&mut input)?;
-    let mut blocks = without_padding(blocks);
+    let mut blocks = in_safe_order(blocks);
     blocks.push(MetadataBlock::padding(padding));
     let metadata = MetadataBlock::write_all(&blocks)?;
 
@@ -106,10 +131,13 @@ fn audio_start(mut input: impl Read + Seek) -> Result<u64, Error> {
     Ok(decoder.audio_start())
 }
 
-fn without_padding(blocks: &[MetadataBlock]) -> Vec<MetadataBlock> {
+/// All blocks except padding, with the original file first, where later changes do not move it.
+fn in_safe_order(blocks: &[MetadataBlock]) -> Vec<MetadataBlock> {
     let blocks = blocks.iter();
-    blocks
+    let mut blocks: Vec<_> = blocks
         .filter(|block| block.kind != MetadataBlock::PADDING)
         .cloned()
-        .collect()
+        .collect();
+    blocks.sort_by_key(|block| block.kind != MetadataBlock::ORIGINAL_FILE);
+    blocks
 }

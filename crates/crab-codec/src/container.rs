@@ -291,6 +291,11 @@ impl Footer {
         Self::START_BYTES + 4 * self.frame_bytes.len() + Self::END_BYTES
     }
 
+    /// The copy of the file header, if this seems to be a footer.
+    fn file_header(bytes: &[u8]) -> Option<FileHeader> {
+        FileHeader::parse(bytes.strip_prefix(&FOOTER_MARKER)?).ok()
+    }
+
     /// The first fields of a footer and its size, if they are possible for this file.
     ///
     /// Checking this first avoids reading a lot of data for something that is not a footer.
@@ -524,15 +529,45 @@ impl<R: Read + Seek> Source<R> {
         Ok(())
     }
 
-    /// Reads the copy of the file header at the end of the file, and moves to the metadata.
+    /// Reads the copy of the file header in the footer, and moves to the metadata.
     pub fn read_backup_header(&mut self) -> Result<FileHeader, Error> {
-        let size = self.find_last_footer()?.ok_or(Error::DamagedHeader)?;
-        let start = self.peek(Footer::START_BYTES)?;
-        let header = FileHeader::parse(start.get(4..).ok_or(Error::DamagedHeader)?)?;
-        self.read_last_footer(size, &header)?
-            .ok_or(Error::DamagedHeader)?;
+        let header = match self.header_from_last_footer()? {
+            Some(header) => header,
+            None => self.header_from_any_footer()?.ok_or(Error::DamagedHeader)?,
+        };
         self.seek(METADATA_START as u64)?;
         Ok(header)
+    }
+
+    fn header_from_last_footer(&mut self) -> io::Result<Option<FileHeader>> {
+        let Some(size) = self.find_last_footer()? else {
+            return Ok(None);
+        };
+        let Some(header) = Footer::file_header(self.peek(Footer::START_BYTES)?) else {
+            return Ok(None);
+        };
+        let footer = self.read_last_footer(size, &header)?;
+        Ok(footer.map(|footer| footer.header))
+    }
+
+    /// Searches the whole file, for a footer that is damaged at its end or has other data after it.
+    fn header_from_any_footer(&mut self) -> io::Result<Option<FileHeader>> {
+        self.seek(0)?;
+        while self.find_marker()? {
+            let Some(header) = Footer::file_header(self.peek(Footer::START_BYTES)?) else {
+                continue;
+            };
+            let start = self.peek(Footer::START_BYTES)?;
+            let Some((_, size)) = Footer::parse_start(start, &header) else {
+                continue;
+            };
+            let offset = self.offset;
+            let (bytes, checksums) = self.peek_with_checksums(size)?;
+            if Footer::parse(bytes, &header, |bytes| checksums.of(bytes, offset, 0)).is_some() {
+                return Ok(Some(header));
+            }
+        }
+        Ok(None)
     }
 
     /// Reads the index from the footer, or rebuilds it from the frames if that is not possible.

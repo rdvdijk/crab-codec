@@ -31,6 +31,9 @@ enum Command {
     /// Convert WAV, FLAC or raw audio to CRAB
     Encode(EncodeArgs),
     /// Convert CRAB files to WAV or raw audio
+    ///
+    /// A WAV file comes back exactly as it was, so without changes that were made to the tags in
+    /// the CRAB file. Other WAV files get no tags or pictures.
     Decode(DecodeArgs),
     /// Check whether CRAB files are intact
     Test(TestArgs),
@@ -107,7 +110,8 @@ struct EncodeArgs {
     /// Do not decode the result to check it. Output to a pipe is never checked
     #[arg(long)]
     no_verify: bool,
-    /// Read raw audio: interleaved signed little-endian integers of whole bytes
+    /// Read raw audio: interleaved signed little-endian integers of whole bytes. In folders, this
+    /// handles files with the extension raw
     #[arg(long, value_name = "RATE,CHANNELS,BITS", value_parser = parse_raw_format)]
     raw_format: Option<AudioFormat>,
     /// Room for later changes to the tags, in bytes
@@ -155,6 +159,9 @@ struct DecodeArgs {
     /// Decode damaged files too, with silence in place of the missing audio
     #[arg(long, conflicts_with = "raw")]
     salvage: bool,
+    /// Also salvage files that would become more than 1 GB and 100 times as large
+    #[arg(long, requires = "salvage")]
+    allow_huge: bool,
 }
 
 #[derive(Args)]
@@ -195,7 +202,7 @@ fn main() -> ExitCode {
     files::remove_temporary_files_when_interrupted();
     if !command.is_quiet() {
         // Standard output is only for results, which can go to another program.
-        eprintln!("CRAB {}", env!("CARGO_PKG_VERSION"));
+        terminal::show(concat!("CRAB ", env!("CARGO_PKG_VERSION"), "\n"));
     }
     let result = match command {
         Command::Encode(args) => convert::encode(&args),
@@ -208,7 +215,7 @@ fn main() -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
-            eprintln!("crab: {error}");
+            terminal::show(&format!("crab: {error}\n"));
             ExitCode::FAILURE
         }
     }

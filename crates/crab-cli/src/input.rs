@@ -20,7 +20,11 @@ pub struct RawReader<'a> {
 
 impl<'a> AudioReader<'a> {
     pub fn open(input: &'a mut InputFile, raw_format: Option<AudioFormat>) -> Result<Self> {
+        let start = input.first_bytes()?;
         if let Some(format) = raw_format {
+            if matches!(&start[..], b"RIFF" | b"RF64" | b"BW64" | b"fLaC" | b"CRAB") {
+                return Err("this is not raw audio, so leave out --raw-format".into());
+            }
             let length = input.file.metadata()?.len();
             let moment_bytes = moment_bytes(format);
             if moment_bytes == 0 || !length.is_multiple_of(moment_bytes) {
@@ -32,7 +36,6 @@ impl<'a> AudioReader<'a> {
                 total_samples: length / moment_bytes,
             }));
         }
-        let start = input.first_bytes()?;
         let file = &input.file;
         match &start[..] {
             b"RIFF" | b"RF64" | b"BW64" => Ok(Self::Wav(Box::new(WavReader::new(file)?))),
@@ -64,7 +67,8 @@ impl<'a> AudioReader<'a> {
             Self::Wav(wav) => {
                 let tags = wav.tags().map(|tags| tags.to_block()).transpose()?;
                 let original = keep_wav_data.then(|| wav.original_file());
-                tags.into_iter().chain(original).collect()
+                // First, so that changes to the tags never have to move it.
+                original.into_iter().chain(tags).collect()
             }
             Self::Flac(flac) => flac.metadata().to_vec(),
             Self::Raw(_) => Vec::new(),

@@ -5,7 +5,8 @@ use crate::input::{AudioReader, moment_bytes, sample_bytes, to_raw};
 use crate::progress::{self, FileProgress, size};
 use crate::{DecodeArgs, EncodeArgs, Result, TestArgs};
 use crab_codec::{
-    Decoder, Encoder, EncoderOptions, Error, MetadataBlock, ThreadPool, salvage_wav, write_wav,
+    Decoder, Encoder, EncoderOptions, Error, MetadataBlock, Tags, ThreadPool, WavOutput,
+    salvage_wav, write_wav,
 };
 use std::cell::Cell;
 use std::fs::File;
@@ -13,9 +14,15 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 
 pub const CRAB: &[&str] = &["crab"];
 const AUDIO: &[&str] = &["wav", "wave", "flac"];
+const RAW_AUDIO: &[&str] = &["raw"];
 
 pub fn encode(args: &EncodeArgs) -> Result<bool> {
-    let plan = files::plan(&args.inputs, &args.output, AUDIO, "crab");
+    let extensions = if args.raw_format.is_some() {
+        RAW_AUDIO
+    } else {
+        AUDIO
+    };
+    let plan = files::plan(&args.inputs, &args.output, extensions, "crab");
     let pool = args.inputs.pool();
     let went_well = progress::run(&plan, &args.inputs, "encoded", |job, progress| {
         encode_file(job, args, pool.clone(), progress)
@@ -142,6 +149,7 @@ fn decode_file(
     let written = Cell::new(0);
     let mut output = OutputFile::create(&job.output, args.output.force)?;
     let mut counting = Counting(&mut output, &written, done);
+    let mut is_original = false;
     if args.raw {
         let format = decoder.format();
         while let Some(block) = decoder.read()? {
@@ -149,19 +157,55 @@ fn decode_file(
         }
     } else {
         let result = write_wav(&mut decoder, &mut counting);
-        result.map_err(|error| match error {
+        let result = result.map_err(|error| match error {
             Error::Io(_) => error.to_string(),
             _ => format!("{error}. Use --salvage to decode what is intact"),
         })?;
+        is_original = result == WavOutput::Original;
     }
     output.finish((!is_pipe(&job.input)).then_some(&input.file))?;
 
     let shown = job.shown_output.display();
     let input = job.shown_input.display();
     let size = size(written.get());
+    let left_out = if is_original { "" } else { left_out(&decoder) };
     progress
         .reporter()
-        .note(&format!("{input} -> {shown}: {size}"));
+        .note(&format!("{input} -> {shown}: {size}{left_out}"));
+    if !decoder.metadata_is_intact() {
+        progress.reporter().problem(&format!(
+            "crab: {input}: some of the metadata is damaged, but the output is right"
+        ));
+    }
+    Ok(())
+}
+
+/// What the output cannot hold, for the message about it.
+fn left_out<R: Read>(decoder: &Decoder<R>) -> &'static str {
+    let has_tags = decoder
+        .metadata_block(MetadataBlock::TAGS)
+        .and_then(|block| Tags::parse(&block.data))
+        .is_some_and(|tags| tags.iter().next().is_some());
+    let has_pictures = decoder.metadata_block(MetadataBlock::PICTURE).is_some();
+    match (has_tags, has_pictures) {
+        (true, true) => ", without the tags and pictures",
+        (true, false) => ", without the tags",
+        (false, true) => ", without the pictures",
+        (false, false) => "",
+    }
+}
+
+/// Damaged positions can claim years of silence, which would fill the disk.
+fn check_size(audio_bytes: u64, file_bytes: u64) -> Result<()> {
+    const LARGE: u64 = 1_000_000_000;
+    const MUCH_LARGER: u64 = 100;
+    if audio_bytes > LARGE && audio_bytes / MUCH_LARGER > file_bytes {
+        return Err(format!(
+            "the result would be {}, which is mostly silence. Use --allow-huge if that is right",
+            size(audio_bytes)
+        )
+        .into());
+    }
     Ok(())
 }
 
@@ -174,26 +218,27 @@ fn salvage(
     progress: &FileProgress,
 ) -> Result<()> {
     progress.stage("decoding");
-    let total = audio_bytes(&mut damaged.decoder)?.max(1) as f64;
+    let audio_bytes = audio_bytes(&mut damaged.decoder)?;
+    if !args.allow_huge {
+        check_size(audio_bytes, input.metadata()?.len())?;
+    }
+    let total = audio_bytes.max(1) as f64;
     let done = |written| progress.set(0.5 + 0.5 * written as f64 / total);
     let written = Cell::new(0);
     let mut output = OutputFile::create(&job.output, args.output.force)?;
     let counting = Counting(&mut output, &written, done);
-    let problems = if matches!(damaged.first, Some(Error::DamagedEnd)) {
-        // Everything else is intact, so this can still restore the original file.
-        damaged.problems(|decoder, report| match write_wav(decoder, counting) {
-            Err(error @ Error::DamagedEnd) => {
-                report(error);
-                Ok(())
-            }
-            result => result.map(|_| ()),
-        })?
-    } else {
-        damaged.problems(|decoder, report| salvage_wav(decoder, counting, report))?
-    };
+    let mut result = WavOutput::New;
+    let problems = damaged.problems(|decoder, report| {
+        result = salvage_wav(decoder, counting, report)?;
+        Ok(())
+    })?;
     output.finish((!is_pipe(&job.input)).then_some(input))?;
+    let saved = match result {
+        WavOutput::Original => "the original WAV file",
+        WavOutput::New => "the intact audio",
+    };
     Err(format!(
-        "damaged, but the intact audio is now in {}: {}",
+        "damaged, but {saved} is now in {}: {}",
         job.output.display(),
         join(&problems)
     )
@@ -297,7 +342,13 @@ impl<'a> Damaged<'a> {
             &mut dyn FnMut(Error),
         ) -> std::result::Result<(), Error>,
     ) -> std::result::Result<Vec<Error>, Error> {
-        decode(&mut self.decoder, &mut |error| self.found.push(error))?;
+        let is_mismatch = |error: &Error| matches!(error, Error::OriginalMismatch);
+        decode(&mut self.decoder, &mut |error| {
+            // The check may have found this one already.
+            if !is_mismatch(&error) || !self.found.iter().any(is_mismatch) {
+                self.found.push(error);
+            }
+        })?;
         if self.found.is_empty() {
             self.found.extend(self.first);
         }

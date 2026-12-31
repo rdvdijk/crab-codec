@@ -128,6 +128,32 @@ fn one_changed_byte_loses_at_most_one_frame() {
 }
 
 #[test]
+fn a_damaged_header_is_replaced_if_the_end_of_the_file_changed_too() {
+    let example = Example::new();
+    let mut file = example.file.clone();
+    file[128 + 8] ^= 1;
+    let end = file.len();
+    let mut other_end = file.clone();
+    other_end[end - 1] ^= 1;
+    let without_end = file[..end - 8].to_vec();
+    // The added data looks like the end of another footer.
+    let tail = file[end - 8..].to_vec();
+    let longer = [&file[..], &[0; 100], &tail].concat();
+    for file in [other_end, without_end, longer] {
+        assert!(Decoder::new(&file[..]).is_err());
+        let mut recovered = Decoder::recover(Cursor::new(&file)).unwrap();
+        let blocks = Decoded::read(&mut recovered).blocks.into_iter();
+        assert!(
+            blocks
+                .flat_map(|(_, samples)| samples)
+                .eq(example.samples.iter().copied())
+        );
+    }
+    let without_footer = &file[..end - 20];
+    assert!(Decoder::recover(Cursor::new(without_footer)).is_err());
+}
+
+#[test]
 fn a_removed_or_added_byte_loses_at_most_one_frame() {
     let example = Example::new();
     for_each(&example.positions()[START..], |&at| {
@@ -431,7 +457,7 @@ fn recovery_needs_an_intact_footer() {
     let intact = Decoder::recover(Cursor::new(&example.file)).unwrap();
     assert!(intact.metadata_is_intact());
     for file in [
-        &example.file[..example.file.len() - 1],
+        &example.file[..example.file.len() - 9],
         &example.file[..100],
         b"",
         b"\xFF\xFF\xFF\xFFBARC",

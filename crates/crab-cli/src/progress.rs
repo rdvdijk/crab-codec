@@ -2,7 +2,7 @@
 
 use crate::files::{Job, Plan};
 use crate::{Inputs, Result, terminal};
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
@@ -120,7 +120,7 @@ impl Reporter {
         if is_shown {
             text += &self.draw(&mut state);
         }
-        eprint!("{text}");
+        terminal::show(&text);
     }
 
     fn update(&self, change: impl FnOnce(&mut State)) {
@@ -132,8 +132,7 @@ impl Reporter {
                 .is_none_or(|last| last.elapsed() >= INTERVAL)
         {
             let text = state.clear(self.style) + &self.draw(&mut state);
-            eprint!("{text}");
-            let _ = io::stderr().flush();
+            terminal::show(&text);
         }
     }
 
@@ -332,6 +331,9 @@ pub fn run(
     for problem in &plan.problems {
         reporter.problem(&format!("crab: {problem}"));
     }
+    for note in &plan.notes {
+        reporter.note(note);
+    }
     let next = AtomicUsize::new(0);
     let failed = AtomicUsize::new(plan.problems.len());
     thread::scope(|scope| {
@@ -358,12 +360,12 @@ pub fn run(
 
     let compression = {
         let mut state = reporter.state.lock().unwrap();
-        eprint!("{}", state.clear(reporter.style));
+        terminal::show(&state.clear(reporter.style));
         state.compression()
     };
     let failed = failed.into_inner();
     let succeeded = plan.jobs.len() + plan.problems.len() - failed;
-    if succeeded + failed + plan.skipped > 1 {
+    if succeeded + failed > 1 || plan.skipped > 0 {
         let mut summary = format!("{succeeded} {verb}");
         if plan.skipped > 0 {
             summary += &format!(", {} skipped because the output exists", plan.skipped);

@@ -368,6 +368,38 @@ fn damaged_audio_becomes_silence() {
     }
 }
 
+#[test]
+fn salvaging_keeps_the_other_data_of_the_original() {
+    for (name, wav, _) in unusual_wavs() {
+        let reader = WavReader::new(Cursor::new(&wav)).unwrap();
+        let samples = reader.total_samples();
+        let mut file = encode_wav(Cursor::new(&wav), true).unwrap();
+        let salvage = |file: &[u8]| {
+            let mut decoder = Decoder::new(Cursor::new(file)).unwrap();
+            let (mut wav, mut errors) = (Vec::new(), Vec::new());
+            let result = salvage_wav(&mut decoder, &mut wav, |error| errors.push(error)).unwrap();
+            (result, wav, errors)
+        };
+        let (result, saved, errors) = salvage(&file);
+        assert!(
+            errors.is_empty() && result == WavOutput::Original && saved == wav,
+            "{name}"
+        );
+        if samples == 0 {
+            continue;
+        }
+
+        let frame = file
+            .windows(8)
+            .position(|bytes| bytes == b"\xCB\xA7\x5DF\0\0\0\0");
+        file[frame.unwrap() + 28] ^= 1;
+        let (result, saved, errors) = salvage(&file);
+        assert!(matches!(errors[..], [Error::DamagedAudio { .. }]), "{name}");
+        assert_eq!(result, WavOutput::New, "{name}");
+        assert_eq!(saved.len(), wav.len(), "{name}");
+    }
+}
+
 /// A FLAC file from the test audio, with other metadata before the audio.
 fn flac_with(blocks: &[(u8, &[u8])]) -> Vec<u8> {
     let file = fs::read(testdata().join("audio/violin-live-16bit.flac")).unwrap();
@@ -517,6 +549,44 @@ fn metadata_can_be_changed_in_place() {
     assert!((2..6).contains(&rewrites), "{rewrites}");
     let folder = path.parent().unwrap();
     assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
+}
+
+#[test]
+fn an_interrupted_change_in_place_keeps_the_original_file() {
+    let folder = temporary_folder(env!("CARGO_TARGET_TMPDIR"), "interrupted");
+    let (_, wav, _) = unusual_wavs().swap_remove(0);
+    let reader = WavReader::new(Cursor::new(&wav)).unwrap();
+    let audio = decode(&encode_wav(Cursor::new(&wav), false).unwrap());
+    let tags = |byte| MetadataBlock {
+        kind: MetadataBlock::TAGS,
+        data: vec![byte; 60],
+    };
+    let path = folder.join("audio.crab");
+    // Tags before the original file, as earlier versions wrote them.
+    let blocks = vec![tags(1), reader.original_file(), MetadataBlock::padding(200)];
+    fs::write(&path, encode(reader.format(), fast(blocks), &audio)).unwrap();
+
+    let change = |byte| {
+        let blocks = [tags(byte), tags(byte), reader.original_file()];
+        update_metadata(&path, &blocks, 200).unwrap();
+        fs::read(&path).unwrap()
+    };
+    let before = change(2);
+    let after = change(3);
+    assert_eq!(before.len(), after.len());
+    let changed = (0..before.len()).filter(|&at| before[at] != after[at]);
+    let changed: Vec<_> = changed.collect();
+    assert!(!changed.is_empty());
+    for at in changed {
+        let halfway = [&after[..at], &before[at..]].concat();
+        let (result, restored) = decode_wav(&halfway);
+        assert!(result == WavOutput::Original && restored == wav);
+    }
+
+    // Without the original file, its place can be used.
+    update_metadata(&path, &[tags(4)], 200).unwrap();
+    let (result, _) = decode_wav(&fs::read(&path).unwrap());
+    assert_eq!(result, WavOutput::New);
 }
 
 #[test]

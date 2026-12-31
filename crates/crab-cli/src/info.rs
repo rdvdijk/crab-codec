@@ -4,6 +4,7 @@ use crate::convert::{CRAB, audio_bytes, open};
 use crate::files::{self, InputFile, Job};
 use crate::input::to_raw;
 use crate::progress::{clock, size};
+use crate::terminal::show;
 use crate::{InfoArgs, Result};
 use crab_codec::{MetadataBlock, Picture, Tags, ThreadPool};
 use std::fmt::Write as _;
@@ -14,14 +15,14 @@ pub fn info(args: &InfoArgs) -> Result<bool> {
     let pool = args.inputs.pool().filter(|_| args.md5);
     let mut went_well = plan.problems.is_empty() && !plan.jobs.is_empty();
     for problem in &plan.problems {
-        eprintln!("crab: {problem}");
+        show(&format!("crab: {problem}\n"));
     }
     // One at a time, so that the order stays the same.
     for job in &plan.jobs {
         match describe(job, args.md5, pool.clone()) {
             Ok(text) => print(text.as_bytes())?,
             Err(error) => {
-                eprintln!("crab: {}: {error}", job.input.display());
+                show(&format!("crab: {}: {error}\n", job.input.display()));
                 went_well = false;
             }
         }

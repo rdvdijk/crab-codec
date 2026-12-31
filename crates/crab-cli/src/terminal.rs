@@ -1,4 +1,13 @@
-//! Whether progress can use the codes that move the cursor.
+//! Writing messages, and whether they can use the codes that move the cursor.
+
+use std::io::{self, Write};
+
+/// Writes to standard error. Unlike `eprint!`, this does not stop the program if nobody can read
+/// the messages, such as after `2>&1 | head`.
+pub fn show(text: &str) {
+    let mut out = io::stderr().lock();
+    let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
+}
 
 #[cfg(not(windows))]
 pub fn understands_codes() -> bool {
@@ -10,7 +19,6 @@ pub fn understands_codes() -> bool {
 #[allow(unsafe_code)]
 pub fn understands_codes() -> bool {
     use std::ffi::c_void;
-    use std::io;
     use std::os::windows::io::AsRawHandle;
 
     /// `ENABLE_VIRTUAL_TERMINAL_PROCESSING`

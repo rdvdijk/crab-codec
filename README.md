@@ -59,6 +59,8 @@ CRAB 8 (0.8.0) | normal | 44100 Hz, 16 bits, 2 channels | 4m05s, 10804500 sample
 
 The numbers say the version of the format and of the program, then the preset, the audio, its length, and its size compared with the audio without compression. Tags and pictures don't count.
 
+A WAV file comes back exactly as it was, so changes that you made to the tags of the `.crab` file are not in it. If the original was a FLAC file, the new WAV file has no tags or pictures, and `crab decode` says so.
+
 CRAB does not write FLAC files, but `flac` and `metaflac` can take over the audio and the tags:
 
 ```bash
@@ -91,7 +93,7 @@ Sizes in percent are compared with the audio without compression. They can still
 
 ### Damaged files
 
-`crab test` says which samples are damaged. `crab decode --salvage` writes what is left, with silence in place of the damage. If only the last 8 bytes are damaged, no audio is lost and the original WAV file is still restored.
+`crab test` says which samples are damaged. `crab decode --salvage` writes what is left, with silence in place of the damage. If no audio is lost, the original WAV file is still restored exactly. A damaged file can claim to be much longer than it is, so results of more than 1 GB that are mostly silence need `--allow-huge` as well.
 
 ## Use in a program
 
@@ -101,7 +103,7 @@ The library `crab-codec` reads and writes streams, with or without threads. This
 cargo doc -p crab-codec --no-deps --open
 ```
 
-Broken or malicious files give an error, not a crash, and memory use has a limit. Time does not: silence takes almost no space, and in the worst case that the format allows, a frame of a few kB takes two and a half minutes. A program that accepts files from strangers should stop decoding after a time of its own choice.
+Broken or malicious files give an error, not a crash, and memory use has a limit. Time does not: silence takes almost no space, and in the worst case that the format allows, a frame of a few kB takes two and a half minutes. A small file can also become very large when decoded. A program that accepts files from strangers should set its own limits for the time and the size of the result.
 
 ## Development
 

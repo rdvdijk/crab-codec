@@ -2,6 +2,7 @@
 
 use crate::files::{OutputFile, is_pipe};
 use crate::info::{print, printable};
+use crate::terminal::show;
 use crate::{DEFAULT_PADDING, Result};
 use clap::Args;
 use crab_codec::{
@@ -102,7 +103,7 @@ pub fn tag(args: &TagArgs) -> Result<bool> {
     let mut went_well = true;
     for path in &args.files {
         if let Err(error) = handle(path, args, &imported, cover.as_ref()) {
-            eprintln!("crab: {}: {error}", path.display());
+            show(&format!("crab: {}: {error}\n", path.display()));
             went_well = false;
         }
     }
@@ -165,9 +166,18 @@ fn handle(
         Some(block) => Tags::parse(&block.data).ok_or("the tags are invalid")?,
         None => Tags::new(),
     };
+    let mut left_out = Vec::new();
     if let Some(target) = &args.export_tags {
-        let lines = tags.iter().map(|(name, value)| format!("{name}={value}\n"));
-        export(target, lines.collect::<String>().as_bytes(), args.force)?;
+        let mut lines = String::new();
+        for (name, value) in tags.iter() {
+            // A second line would be read as another tag.
+            if value.contains(['\n', '\r']) {
+                left_out.push(name);
+            } else {
+                lines += &format!("{name}={value}\n");
+            }
+        }
+        export(target, lines.as_bytes(), args.force)?;
     }
     if let Some(target) = &args.export_picture {
         let pictures = blocks
@@ -200,6 +210,13 @@ fn handle(
             out.push('\n');
         }
         print(out.as_bytes())?;
+    }
+    if !left_out.is_empty() {
+        let names = left_out.join(", ");
+        return Err(format!(
+            "exported without {names}, because the text file cannot hold values of several lines"
+        )
+        .into());
     }
     Ok(())
 }

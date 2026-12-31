@@ -89,7 +89,7 @@ Kind 0 ends the metadata. Its size and data checksum are 0. The first frame, or 
 
 FLAC's blocks are described in [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639), sections 8.6 to 8.8. Integers inside them have the byte order that FLAC uses. If a kind that may occur once occurs more often, the first block counts.
 
-All other kinds are reserved for later additions to this document. Decoders skip kinds that they do not know. New kinds do not change the format version, because they do not affect the audio. A program that changes metadata keeps the blocks that it does not know.
+All other kinds are reserved for later additions to this document. Decoders skip kinds that they do not know. Block 4 should come first. A program can then change the tags in the file itself without touching that block, so an interruption cannot damage it. New kinds do not change the format version, because they do not affect the audio. A program that changes metadata keeps the blocks that it does not know.
 
 ### 2.3 Frames
 
@@ -127,7 +127,7 @@ Each frame has this header, followed by its payload (section 3):
 
 - The number of frames is the number of samples per channel divided by the frame length, rounded up. It is at most 536,870,912.
 - **The hash** covers all samples in order of time, and for each moment in order of channel. Each sample is a signed little-endian integer of `sample bytes` bytes, also at 8 bits.
-- **Seeking:** the last 8 bytes of the file give the start of the footer. The frame sizes then give the start of each frame, counted back from the footer.
+- **Seeking:** the last 8 bytes of the file give the start of the footer. If they do not, because of data after the footer or damage, search for the footer from the start of the file. The frame sizes then give the start of each frame, counted back from the footer.
 
 ### 2.5 Damaged files
 
@@ -140,7 +140,7 @@ A decoder must report damage. It should still decode the frames that are intact:
 - **Metadata block with a wrong data checksum:** skip only that block. If its header is wrong, search for the next marker, starting one byte after the last position. Continue there if it starts a metadata block, a frame or a footer whose checksum of the header is right. For a footer, it is enough that its copy of the file header is right.
 - **Footer missing:** the file is incomplete. Its frames can still be found by reading from the start.
 - **Size of the footer or `BARC` wrong or missing,** while the checksum of the footer is right: no audio is lost, but the end of the file is damaged.
-- **File header damaged:** use the copy in the footer.
+- **File header damaged:** use the copy in the footer. If the last 8 bytes of the file do not lead to a valid footer, search for one from the start of the file.
 - **Hash that does not match** although no frame was reported: the audio is not what was encoded.
 
 ### 2.6 Later versions

@@ -310,8 +310,8 @@ impl<'a> Iterator for Chunks<'a> {
 pub enum WavOutput {
     /// The WAV file that was encoded, byte for byte.
     Original,
-    /// A new WAV file with the same audio, because the original was not a WAV file or was not
-    /// stored.
+    /// A WAV file with the same audio, because the original was not a WAV file, was not stored, or
+    /// could not be restored completely.
     New,
 }
 
@@ -338,7 +338,9 @@ pub fn write_wav<R: Read + Seek>(
     };
     let written = match original {
         Some(original) => {
-            write_original(decoder, output, &original, &mut on_error)?;
+            if !write_original(decoder, output, &original, &mut on_error)? {
+                return Err(Error::OriginalMismatch);
+            }
             WavOutput::Original
         }
         None => {
@@ -352,51 +354,93 @@ pub fn write_wav<R: Read + Seek>(
     Ok(written)
 }
 
+/// Writes the original file, and returns whether the result is the same. If `on_error` accepts a
+/// problem, the missing audio becomes silence.
 fn write_original<R: Read + Seek>(
     decoder: &mut Decoder<R>,
     mut output: impl Write,
     original: &OriginalWav,
     mut on_error: impl FnMut(Error) -> Result<(), Error>,
-) -> Result<(), Error> {
-    let bits = decoder.format().bits;
+) -> Result<bool, Error> {
+    let format = decoder.format();
+    let bits = format.bits;
 
     decoder.seek(0)?;
     let mut hasher = blake3::Hasher::new();
-    let mut write = |bytes: &[u8]| {
+    let mut is_complete = true;
+    let mut write = |output: &mut dyn Write, bytes: &[u8]| {
         hasher.update(bytes);
         output.write_all(bytes)
     };
-    write(&original.before_audio)?;
+    write(&mut output, &original.before_audio)?;
     loop {
         match decoder.read() {
-            Ok(Some(block)) => write(&to_bytes(&block.samples, bits, original.sample_bytes))?,
+            Ok(Some(block)) => {
+                let bytes = to_bytes(&block.samples, bits, original.sample_bytes);
+                write(&mut output, &bytes)?;
+            }
             Ok(None) => break,
-            Err(error) => on_error(error)?,
+            Err(error) => {
+                let missing = missing_values(&error, &format);
+                is_complete &= missing == 0;
+                on_error(error)?;
+                write_silence(&mut output, missing, bits, original.sample_bytes)?;
+            }
         }
     }
-    write(&original.after_audio)?;
+    write(&mut output, &original.after_audio)?;
     output.flush()?;
-    if hasher.finalize() != original.hash {
-        return Err(Error::OriginalMismatch);
-    }
-    Ok(())
+    Ok(is_complete && hasher.finalize() == original.hash)
 }
 
-/// Decodes what is left of a damaged file to a new WAV file, with silence for the missing parts.
+/// The number of samples in all channels that a problem leaves out.
+fn missing_values(error: &Error, format: &AudioFormat) -> u64 {
+    match error {
+        Error::DamagedAudio { start, end } => {
+            (end - start).saturating_mul(u64::from(format.channels))
+        }
+        _ => 0,
+    }
+}
+
+/// Decodes what is left of a damaged file to a WAV file, with silence for the missing parts.
+///
+/// If the other data of the original WAV file is intact, and the length of the audio is known, that
+/// data is written too. The result is [`WavOutput::Original`] only if it is the same as the
+/// original, byte for byte.
 ///
 /// `report` gets every problem that is found. This fails only if reading or writing does.
 pub fn salvage_wav<R: Read + Seek>(
     decoder: &mut Decoder<R>,
     output: impl Write,
     mut report: impl FnMut(Error),
-) -> Result<(), Error> {
-    write_new(decoder, output, |error| {
+) -> Result<WavOutput, Error> {
+    let mut lost_audio = false;
+    let mut on_error = |error| {
         if matches!(error, Error::Io(_)) {
             return Err(error);
         }
+        lost_audio |= !matches!(error, Error::DamagedEnd);
         report(error);
         Ok(())
-    })
+    };
+    let bits = decoder.format().bits;
+    let original = decoder
+        .metadata_block(MetadataBlock::ORIGINAL_FILE)
+        .and_then(|block| OriginalWav::parse(&block.data, bits));
+    // The sizes in the original header are wrong for audio that ends too early.
+    let Some(original) = original.filter(|_| decoder.audio_hash().is_ok_and(|hash| hash.is_some()))
+    else {
+        write_new(decoder, output, on_error)?;
+        return Ok(WavOutput::New);
+    };
+    if write_original(decoder, output, &original, &mut on_error)? {
+        return Ok(WavOutput::Original);
+    }
+    if !lost_audio {
+        report(Error::OriginalMismatch);
+    }
+    Ok(WavOutput::New)
 }
 
 /// Decodes to a new WAV file. If `on_error` accepts a problem, the missing audio becomes silence.
@@ -421,19 +465,26 @@ fn write_new<R: Read + Seek>(
             }
             Ok(None) => break,
             Err(error) => {
-                let missing = match error {
-                    Error::DamagedAudio { start, end } => end - start,
-                    _ => 0,
-                };
+                let missing = missing_values(&error, &format);
                 on_error(error)?;
-                let silence = to_bytes(&[0; 1 << 12], format.bits, sample_bytes);
-                let mut silence = Repeated(&silence).take(missing * moment_bytes);
-                io::copy(&mut silence, &mut output)?;
+                write_silence(&mut output, missing, format.bits, sample_bytes)?;
             }
         }
     }
     output.write_all(&[0][..(audio_bytes % 2) as usize])?;
     output.flush()?;
+    Ok(())
+}
+
+fn write_silence(
+    output: &mut impl Write,
+    samples: u64,
+    bits: u8,
+    sample_bytes: usize,
+) -> io::Result<()> {
+    let silence = to_bytes(&[0; 1 << 12], bits, sample_bytes);
+    let bytes = samples.saturating_mul(sample_bytes as u64);
+    io::copy(&mut Repeated(&silence).take(bytes), output)?;
     Ok(())
 }
 
