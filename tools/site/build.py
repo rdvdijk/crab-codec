@@ -88,11 +88,16 @@ def concert_differences():
 
 
 def latest_results(runs):
-    lines = [[SETS[name], *run_differences(runs[0], name)] for name in SETS]
+    def link(target, name):
+        return f'<a href="benchmarks/{target}">{name}</a>'
+
+    lines = [
+        [link(f"report.html?set={name}", shown), *run_differences(runs[0], name)]
+        for name, shown in SETS.items()
+    ]
     independent = run_differences(ROOT / "benchmarks/independent", "independent")
-    link = '<a href="benchmarks/independent/index.html">Independent set</a>'
-    lines.append([link, *independent])
-    lines.append(["Ten concerts", *concert_differences()])
+    lines.append([link("independent/index.html", "Independent set"), *independent])
+    lines.append([link("concerts/report.html", "Ten concerts"), *concert_differences()])
     return table(["Size compared with FLAC", *PRESETS], lines)
 
 
@@ -237,6 +242,7 @@ def check_links():
             file, _, place = target.partition("#")
             if file.startswith(("http:", "https:")):
                 continue
+            file = file.partition("?")[0]
             to = (path.parent / file).resolve() if file else path
             if not to.is_file() or place and f'id="{place}"' not in pages.get(to, ""):
                 sys.exit(f"{path.relative_to(SITE)} links to {target}, which does not exist")

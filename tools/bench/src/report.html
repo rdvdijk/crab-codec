@@ -154,7 +154,9 @@ function select(id, label, options, initial) {
   $("filters").append(el("label", {}, label, input));
 }
 const sets = run.info.sets.split(" ");
-select("set", "Recordings", sets.map(set => [set, SETS[set]]), sets.includes("heldout") ? "heldout" : sets.at(-1));
+const asked = new URLSearchParams(location.search).get("set");
+const firstSet = [asked, "heldout"].find(set => sets.includes(set)) ?? sets.at(-1);
+select("set", "Recordings", sets.map(set => [set, SETS[set]]), firstSet);
 select("padded", "Special files", [["with", "All files"], ["without", "Without 16-bit audio in 24-bit files"], ["gaps", "Without audio that skips sample values"]], "with");
 select("threads", "Processor use", [["1", "One thread"], ["all", `All ${run.info.threads} threads`]], "all");
 
