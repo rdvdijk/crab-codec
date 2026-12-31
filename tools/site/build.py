@@ -66,11 +66,8 @@ def difference(size, baseline):
     return f"{100 * (size / baseline - 1):+.2f}%".replace("-", "−")
 
 
-def run_differences(run, name):
-    """How the presets compare with FLAC in total, where this run measured them."""
-    files = [file for file in rows(run / "sizes.tsv") if file["set"] == name]
-    if not files:
-        return [""] * len(PRESETS)
+def total_differences(files):
+    """How the presets compare with FLAC in total."""
     total = {
         name: sum(int(file[name]) for file in files)
         for name in [BASELINE, *(f"crab {preset}" for preset in PRESETS)]
@@ -78,27 +75,39 @@ def run_differences(run, name):
     return [difference(total[f"crab {preset}"], total[BASELINE]) for preset in PRESETS]
 
 
-def concert_differences():
-    recordings = json.loads((ROOT / "benchmarks/concerts/results.json").read_text())["sizes"]
-    total = {
-        name: sum(recording["sizes"][name] for recording in recordings)
-        for name in [BASELINE, *(f"crab {preset}" for preset in PRESETS)]
-    }
-    return [difference(total[f"crab {preset}"], total[BASELINE]) for preset in PRESETS]
+def median_difference(files, name):
+    return difference(statistics.median(int(file[name]) / int(file[BASELINE]) for file in files), 1)
+
+
+def run_files(run, name):
+    return [file for file in rows(run / "sizes.tsv") if file["set"] == name]
+
+
+def run_differences(run, name):
+    files = run_files(run, name)
+    return total_differences(files) if files else [""] * len(PRESETS)
 
 
 def latest_results(runs):
-    def link(target, name):
-        return f'<a href="benchmarks/{target}">{name}</a>'
-
-    lines = [
-        [link(f"report.html?set={name}", shown), *run_differences(runs[0], name)]
-        for name, shown in SETS.items()
+    concerts = json.loads((ROOT / "benchmarks/concerts/results.json").read_text())["sizes"]
+    sets = [
+        *((f"report.html?set={name}", shown, run_files(runs[0], name)) for name, shown in SETS.items()),
+        (
+            "independent/index.html",
+            "Independent set",
+            run_files(ROOT / "benchmarks/independent", "independent"),
+        ),
+        ("concerts/report.html", "Ten concerts", [concert["sizes"] for concert in concerts]),
     ]
-    independent = run_differences(ROOT / "benchmarks/independent", "independent")
-    lines.append([link("independent/index.html", "Independent set"), *independent])
-    lines.append([link("concerts/report.html", "Ten concerts"), *concert_differences()])
-    return table(["Size compared with FLAC", *PRESETS], lines)
+    lines = [
+        [
+            f'<a href="benchmarks/{target}">{shown}</a>',
+            *total_differences(files),
+            median_difference(files, "crab normal"),
+        ]
+        for target, shown, files in sets
+    ]
+    return table(["Size compared with FLAC", *PRESETS, "Median, normal"], lines)
 
 
 def runs_page(runs):
@@ -146,14 +155,10 @@ def independent_page():
     def change(chosen, name):
         return difference(*(sum(int(file[codec]) for file in chosen) for codec in (name, BASELINE)))
 
-    def median_change(name):
-        ratios = (int(file[name]) / int(file[BASELINE]) for file in files)
-        return difference(statistics.median(ratios), 1)
-
     totals = []
     for name in others:
         smaller = sum(int(file[name]) < int(file[BASELINE]) for file in files)
-        totals.append([escape(name), change(files, name), median_change(name), str(smaller)])
+        totals.append([escape(name), change(files, name), median_difference(files, name), str(smaller)])
 
     shown = [*(f"crab {preset}" for preset in PRESETS), "ofr 10", "mac extra high"]
     recordings = []
@@ -230,6 +235,7 @@ def home_page(runs):
 </ul>
 <h2>Results</h2>
 {latest_results(runs)}
+<p>The first three columns compare the total size. The last one shows the file in the middle (for the concerts, a file is one track), which says more about ordinary music, because a few unusual recordings can change a total a lot. In the tuning set, three tracks of one album became 36 to 46% smaller: the album was amplified after it had its final number of bits, and CRAB can undo that.</p>
 <p>The baseline is <code>{BASELINE}</code>, which makes nearly the smallest files that FLAC can. With the more common <code>flac -8</code>, files are only about 0.1% larger, and encoding is about 25 times as fast. The reports also compare speed and memory use, and other codecs.</p>""",
     )
 
